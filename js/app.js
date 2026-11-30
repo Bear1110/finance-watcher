@@ -636,6 +636,7 @@ function raise(el) {
 
 function openModal(id) {
   const d = document.getElementById(id);
+  refreshCalcInputs(d); // values filled by code: no stale result or error from last time
   if (!d.open) d.showModal();
   raise(document.getElementById('toast-container')); // messages from the form show above it
 }
@@ -1028,7 +1029,6 @@ function setSnapshotMode(mode) {
 function openSnapshotModal(date = todayStr()) {
   const form = document.getElementById('snapshot-form');
   form.reset();
-  form.querySelectorAll('input[data-calc]').forEach(i => delete i.dataset.stored);
   form.querySelector('[name="id"]').value = '';
   form.querySelector('[name="date"]').value = date;
   const carried = date === todayStr() && _overview?.cash; // today's cash estimate; a past month starts empty
@@ -1039,7 +1039,6 @@ function openSnapshotModal(date = todayStr()) {
   document.getElementById('snapshot-modal-title').textContent = '新增資產快照';
   setSnapshotMode('auto');
   document.getElementById('snapshot-cash-hint').hidden = !carried;
-  refreshCalcInputs(form);
   openModal('modal-snapshot');
 }
 
@@ -1049,11 +1048,8 @@ function editSnapshot(id) {
   const form = document.getElementById('snapshot-form');
   form.querySelector('[name="id"]').value = a.id;
   form.querySelector('[name="date"]').value = a.date;
-  for (const f of ['cash_twd', 'cash_usd']) {
-    const input = form.querySelector(`[name="${f}"]`);
-    input.value = a[f] || 0;
-    input.dataset.stored = a[f] || 0; // an old negative balance can be saved again as it is (assets.js decode)
-  }
+  form.querySelector('[name="cash_twd"]').value = a.cash_twd || 0;
+  form.querySelector('[name="cash_usd"]').value = a.cash_usd || 0;
   form.querySelector('[name="stock_tw_value"]').value = a.stock_tw_value || 0;
   form.querySelector('[name="stock_us_value"]').value = a.stock_us_value || 0;
   form.querySelector('[name="usd_twd_rate"]').value = a.usd_twd_rate || 0;
@@ -1062,20 +1058,22 @@ function editSnapshot(id) {
   document.getElementById('snapshot-modal-title').textContent = '編輯資產快照';
   setSnapshotMode('manual'); // editing always shows all fields
   document.getElementById('snapshot-cash-hint').hidden = true;
-  refreshCalcInputs(form);
   openModal('modal-snapshot');
 }
 
 /**
  * Money fields that take a typed sum (`<input data-calc>`, e.g. 120000+35000-500): the result shows
  * under the field as you type, and the form won't submit an unreadable or negative one. The sum is
- * worked out by amount.js calcInfo, the same one the server uses when saving. Phones get the number
- * pad (inputmode="decimal") plus ＋ − × ÷ buttons under the field, since that pad has no operators.
+ * worked out by amount.js calcInfo, the same one the server uses when saving (forms send the text as
+ * typed; amount.js amountField reads it). Phones get the number pad (inputmode="decimal") plus
+ * ＋ − × ÷ buttons under the field while it has focus, since that pad has no operators.
  */
 const CALC_OPS = [['+', '+', '加'], ['-', '−', '減'], ['×', '×', '乘'], ['÷', '÷', '除']]; // [inserted, shown, name]
 
+/** The ＋−×÷ row and the result line under a calc field (made on first use): { ops, out }. */
 function calcParts(input) {
-  let ops = input.nextElementSibling;
+  const anchor = input.closest('.amount-row') || input; // 收支: under the currency + amount row
+  let ops = anchor.nextElementSibling;
   if (!ops?.matches('.calc-ops')) {
     ops = document.createElement('div');
     ops.className = 'calc-ops';
@@ -1091,7 +1089,7 @@ function calcParts(input) {
       input.focus();
       updateCalcInput(input, true);
     });
-    input.after(ops);
+    anchor.after(ops);
   }
   let out = ops.nextElementSibling;
   if (!out?.matches('.calc-out')) {
@@ -1100,16 +1098,22 @@ function calcParts(input) {
     out.setAttribute('aria-live', 'polite');
     ops.after(out);
   }
-  return out;
+  return { ops, out };
+}
+
+/** calcInfo of a field's text (plain numbers only if amount.js didn't load). */
+function calcOf(raw) {
+  if (window.calcInfo) return window.calcInfo(raw);
+  const n = raw ? Number(raw) : NaN;
+  return { value: Number.isFinite(n) ? n : null, sum: false, open: false };
 }
 
 /** typing: still in the field, so a trailing operator (the next term is coming) isn't shown as an error yet. */
 function updateCalcInput(input, typing = false) {
-  const out = calcParts(input);
+  const { out } = calcParts(input);
   const raw = input.value.trim();
-  const n = Number(raw); // fallback if amount.js didn't load: plain numbers only
-  const c = window.calcInfo ? window.calcInfo(raw) : { value: Number.isFinite(n) ? n : null, sum: false, open: false };
-  const negative = c.value < 0 && c.value !== Number(input.dataset.stored); // the stored value as it was is fine
+  const c = calcOf(raw);
+  const negative = c.value < 0 && c.value !== calcOf(input.dataset.stored).value; // as filled in (an old negative balance) is fine
   const err = !raw ? '' : c.value == null ? '看不懂這個算式：只能用數字和 + − × ÷（千分位逗號要三位一組）' : negative ? '不能是負數' : '';
   input.setCustomValidity(err); // still blocks saving while typing
   const quiet = typing && c.open;
@@ -1118,12 +1122,31 @@ function updateCalcInput(input, typing = false) {
   out.classList.toggle('calc-err', !!err);
 }
 
-/** Calc fields set by code (open / edit a form) */
-const refreshCalcInputs = (root) => root.querySelectorAll('input[data-calc]').forEach((i) => updateCalcInput(i));
+/**
+ * Calc fields whose values were set by code (a form opened, filled or reset): what they hold now is
+ * the stored value, which can be saved again as it is even when negative (the server's amountField
+ * allows the same).
+ */
+const refreshCalcInputs = (root) => root.querySelectorAll('input[data-calc]').forEach((i) => {
+  i.dataset.stored = i.value.trim();
+  updateCalcInput(i);
+});
+
+/** A calc field's number for the page's own hints (NaN when empty or unreadable). */
+const calcValue = (input) => calcOf(input.value.trim()).value ?? NaN;
 
 function initCalcInputs() {
-  document.addEventListener('input', (e) => { if (e.target.matches?.('input[data-calc]')) updateCalcInput(e.target, true); });
-  document.addEventListener('change', (e) => { if (e.target.matches?.('input[data-calc]')) updateCalcInput(e.target); });
+  // The markup only says data-calc: text (a sum isn't a number), number pad on phones, no autofill
+  for (const i of document.querySelectorAll('input[data-calc]')) Object.assign(i, { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+  const isCalc = (e) => e.target.matches?.('input[data-calc]');
+  document.addEventListener('input', (e) => { if (isCalc(e)) updateCalcInput(e.target, true); });
+  document.addEventListener('change', (e) => { if (isCalc(e)) updateCalcInput(e.target); });
+  // ＋−×÷ only under the field being typed in (the buttons keep the focus, see calcParts)
+  const showOps = (e, on) => { if (isCalc(e)) calcParts(e.target).ops.classList.toggle('open', on); };
+  document.addEventListener('focusin', (e) => showOps(e, true));
+  document.addEventListener('focusout', (e) => showOps(e, false));
+  // form.reset() changes the values without an input event: clear what the old values showed
+  document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));
 }
 
 async function submitSnapshot(e) {
@@ -1143,11 +1166,11 @@ async function submitSnapshot(e) {
     const usInput = form.querySelector('[name="stock_us_value"]').value;
     const rateInput = form.querySelector('[name="usd_twd_rate"]').value;
     const totalInput = form.querySelector('[name="total_asset_override"]').value;
-    if (twInput) data.stock_tw_value = Number(twInput);
-    if (usInput) data.stock_us_value = Number(usInput);
-    if (twInput || usInput) data.stock_value_twd = (Number(twInput) || 0) + (Number(usInput) || 0);
+    // the money fields may be sums: sent as typed, the server works them out (and totals the two markets)
+    if (twInput) data.stock_tw_value = twInput;
+    if (usInput) data.stock_us_value = usInput;
     if (rateInput) data.usd_twd_rate = Number(rateInput);
-    if (totalInput) data.total_asset = Number(totalInput);
+    if (totalInput) data.total_asset = totalInput;
   }
 
   try {
@@ -1381,7 +1404,7 @@ async function submitHolding(e) {
     symbol,
     market,
     shares: Number(form.querySelector('[name="shares"]').value),
-    avg_cost: Number(form.querySelector('[name="avg_cost"]').value),
+    avg_cost: form.querySelector('[name="avg_cost"]').value, // may be 總成本÷股數: the server works it out
     currency: market === 'US' ? 'USD' : 'TWD',
     date: form.querySelector('[name="date"]').value || '',
     note: form.querySelector('[name="note"]').value.trim(),
@@ -1716,8 +1739,8 @@ async function submitTransaction(e) {
     action: val('action'),
     shares: Number(val('shares')),
     price: Number(val('price')),
-    fee: Number(val('fee')) || 0,
-    tax: Number(val('tax')) || 0,
+    fee: val('fee'),
+    tax: val('tax'),
     auto_fee: form.querySelector('[name="auto_fee"]').checked,
     date: val('date'),
     note: val('note'),
@@ -2113,7 +2136,7 @@ async function submitTrade(e) {
     action: form.querySelector('[name="action"]').value,
     shares: Number(form.querySelector('[name="shares"]').value),
     price: Number(form.querySelector('[name="price"]').value),
-    fee: Number(form.querySelector('[name="fee"]').value) || 0,
+    fee: form.querySelector('[name="fee"]').value,
     auto_fee: form.querySelector('[name="auto_fee"]').checked,
     currency: market === 'TW' ? 'TWD' : 'USD',
     date: form.querySelector('[name="date"]').value,
@@ -2154,6 +2177,7 @@ function fillForm(form, values) {
     if (el.type === 'checkbox') el.checked = !!v;
     else el.value = v;
   });
+  refreshCalcInputs(form);
 }
 
 function enterEditMode(form, { id, values, extra = {}, submitLabel, onCancel }) {
@@ -2930,8 +2954,8 @@ async function submitDividend(e) {
   const form = e.target;
   const data = {
     symbol: form.querySelector('[name="symbol"]').value.trim().toUpperCase(),
-    amount: Number(form.querySelector('[name="amount"]').value),
-    withheld: Number(form.querySelector('[name="withheld"]').value) || 0,
+    amount: form.querySelector('[name="amount"]').value,
+    withheld: form.querySelector('[name="withheld"]').value,
     date: form.querySelector('[name="date"]').value,
     note: form.querySelector('[name="note"]').value,
   };
@@ -3196,7 +3220,7 @@ async function lookupExpenseFx() {
 
 /** ≈ NT$ of the amount at the rate in the field (the hint's source part is set separately). */
 function updateExpenseFxHint() {
-  const amount = Number(expField('amount').value);
+  const amount = calcValue(expField('amount'));
   const rate = Number(expField('fx_rate').value);
   document.getElementById('expense-fx-twd').textContent = expForeign() && amount > 0 && rate > 0 ? `≈ ${fmtTWD(amount * rate)}` : '';
 }
@@ -3347,7 +3371,7 @@ async function submitExpense(e) {
 
   const data = {
     type: form.querySelector('[name="type"]').value || 'expense',
-    amount: Number(form.querySelector('[name="amount"]').value),
+    amount: form.querySelector('[name="amount"]').value, // may be a sum like 120+85: the server works it out
     currency: form.querySelector('[name="currency"]').value,
     fx_rate: Number(form.querySelector('[name="fx_rate"]').value) || 0,
     fx_pending: 'estimated' in expField('fx_rate').dataset ? 1 : 0,
@@ -4348,9 +4372,7 @@ function editOtherAsset(id) {
   const a = _otherAssets.find(x => x.id === id);
   if (!a) return;
   const f = document.getElementById('other-form');
-  f.other_id.value = a.id;
-  f.other_name.value = a.name;
-  f.other_value.value = a.value;
+  fillForm(f, { other_id: a.id, other_name: a.name, other_value: a.value });
   f.querySelector('[type=submit]').textContent = '更新';
   document.getElementById('other-cancel').hidden = false;
   f.other_value.focus();
@@ -4363,7 +4385,7 @@ async function submitOtherAsset(e) {
   try {
     await api(id ? `/api/other-assets/${id}` : '/api/other-assets', {
       method: id ? 'PUT' : 'POST',
-      body: JSON.stringify({ name: f.other_name.value, value: Number(f.other_value.value) }),
+      body: JSON.stringify({ name: f.other_name.value, value: f.other_value.value }),
     });
     showToast(id ? '已更新' : '已新增', 'success');
     loadOtherAssets();
@@ -4809,15 +4831,10 @@ async function submitManagedCash(e) {
   e.preventDefault();
   if (!_currentManagedAccountId) return;
   const form = e.target;
-  const amount = parseFloat(form.amount.value);
-  if (!(amount > 0)) {
-    showToast('金額必須大於 0', 'error');
-    return;
-  }
   const payload = {
     type: form.type.value,
     currency: form.currency.value,
-    amount: amount,
+    amount: form.amount.value,
     date: form.date.value,
     note: form.note.value.trim(),
   };
@@ -4870,8 +4887,8 @@ async function submitManagedAccount(e) {
   const form = e.target;
   const payload = {
     name: form.name.value.trim(),
-    cash_twd: parseFloat(form.cash_twd.value) || 0,
-    cash_usd: parseFloat(form.cash_usd.value) || 0,
+    cash_twd: form.cash_twd.value,
+    cash_usd: form.cash_usd.value,
     note: form.note.value.trim(),
   };
   if (!payload.name) {
@@ -4959,7 +4976,7 @@ async function submitManagedTrade(e) {
     action: form.action.value,
     shares: parseFloat(form.shares.value),
     price: parseFloat(form.price.value),
-    fee: parseFloat(form.fee.value) || 0,
+    fee: form.fee.value,
     currency: market === 'TW' ? 'TWD' : 'USD',
     date: form.date.value,
     note: form.note.value.trim(),

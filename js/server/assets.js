@@ -3,13 +3,13 @@
 import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, refreshAndPersistRate, cmp, storedUSDTWDRate } from './util.js';
-import { calcExpr } from './amount.js';
+import { amountField } from './amount.js';
 import { portfolioValues } from './stocks.js';
 import { performance } from './twr.js';
 import { otherAssetsTotal, includeOtherAssets } from './other_assets.js';
 
-/** Cash can be typed as a sum (the snapshot form's data-calc fields); the rest are plain numbers. */
-const CALC_FIELDS = ['cash_twd', 'cash_usd'];
+/** Money can be typed as a sum (the form's data-calc fields); the rate is a plain number. */
+const CALC_FIELDS = { cash_twd: '台幣現金', cash_usd: '美金現金', stock_tw_value: '台股市值', stock_us_value: '美股市值', total_asset: '總資產' };
 const FIELDS = ['cash_twd', 'cash_usd', 'stock_tw_value', 'stock_us_value', 'stock_value_twd', 'usd_twd_rate', 'total_asset'];
 
 const assetJSON = (s) => ({
@@ -28,13 +28,12 @@ function decode(req, stored) {
   const b = body(req);
   const s = { date: b.date ? String(b.date) : '', note: b.note == null ? '' : String(b.note) };
   for (const f of FIELDS) {
-    if (!CALC_FIELDS.includes(f)) { s[f] = Number(b[f]) || 0; continue; }
-    if (b[f] == null || b[f] === '') { s[f] = 0; continue; }
-    const v = calcExpr(b[f]); // cash may be a typed sum like "120000+35000"
-    if (v == null) throw badRequest(`看不懂「${b[f]}」：只能用數字和 + − × ÷`);
-    if (v < 0 && v !== stored?.[f]) throw badRequest(`現金不能是負數（「${b[f]}」= ${v}）`);
-    s[f] = v;
+    const label = CALC_FIELDS[f];
+    if (!label) { s[f] = Number(b[f]) || 0; continue; }
+    s[f] = amountField(b[f], label, stored?.[f]); // e.g. "120000+35000"
   }
+  // The form sends the two markets (maybe as sums); their total is worked out here
+  if (b.stock_value_twd == null && (s.stock_tw_value || s.stock_us_value)) s.stock_value_twd = s.stock_tw_value + s.stock_us_value;
   if (b.other_assets != null) s.other_assets = Number(b.other_assets) || 0; // else: today's total on create, kept on edit
   return s;
 }

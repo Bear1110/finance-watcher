@@ -498,11 +498,11 @@
             </div>
             <div class="form-group">
               <label>實收金額 (<span class="div-cur">NT$</span>)</label>
-              <input type="number" name="amount" required min="0" step="any">
+              <input data-calc name="amount" required>
             </div>
             <div class="form-group">
               <label>已扣稅費 (<span class="div-cur">NT$</span>，補充保費、美股預扣稅等，僅供參考)</label>
-              <input type="number" name="withheld" value="0" min="0" step="any">
+              <input data-calc name="withheld" value="0">
             </div>
             <div class="form-group">
               <label>入帳日期</label>
@@ -1034,7 +1034,7 @@
         <form id="other-form" class="other-form" onsubmit="submitOtherAsset(event)">
           <input type="hidden" name="other_id">
           <input type="text" name="other_name" class="input-sm" placeholder="名稱，例如 自住房" required>
-          <input type="number" name="other_value" class="input-sm" placeholder="目前價值 NT$" min="0" step="any" required>
+          <input data-calc name="other_value" class="input-sm" placeholder="目前價值 NT$" required>
           <button type="submit" class="btn btn-primary btn-sm">新增</button>
           <button type="button" class="btn btn-outline btn-sm" id="other-cancel" onclick="resetOtherAssetForm()" hidden>取消</button>
         </form>
@@ -1172,20 +1172,20 @@
         <p class="form-hint" id="snapshot-cash-hint" hidden>現金已帶入推算值（上次快照＋之後的股票買賣與股利），請改成實際餘額。</p>
         <div class="form-group">
           <label>台幣現金 (NT$)</label>
-          <input type="text" name="cash_twd" required data-calc inputmode="decimal" autocomplete="off" placeholder="可以打算式，例如 120000+35000+8000">
+          <input data-calc name="cash_twd" required placeholder="可以打算式，例如 120000+35000+8000">
         </div>
         <div class="form-group">
           <label>美金現金 (US$)</label>
-          <input type="text" name="cash_usd" required data-calc inputmode="decimal" autocomplete="off" placeholder="例如 1200+350.5">
+          <input data-calc name="cash_usd" required placeholder="例如 1200+350.5">
         </div>
         <div id="snapshot-manual-fields" style="display:none">
           <div class="form-group">
             <label>台股市值 (NT$)</label>
-            <input type="number" name="stock_tw_value" min="0" step="any" placeholder="台股總市值">
+            <input data-calc name="stock_tw_value" placeholder="台股總市值，可以打算式">
           </div>
           <div class="form-group">
             <label>美股市值 (NT$，已換算台幣)</label>
-            <input type="number" name="stock_us_value" min="0" step="any" placeholder="美股總市值(TWD)">
+            <input data-calc name="stock_us_value" placeholder="美股總市值(TWD)">
           </div>
           <div class="form-group">
             <label>USD/TWD 匯率</label>
@@ -1193,7 +1193,7 @@
           </div>
           <div class="form-group">
             <label>總資產 (NT$，選填，不填則自動計算)</label>
-            <input type="number" name="total_asset_override" min="0" step="any" placeholder="可直接填入已知總資產">
+            <input data-calc name="total_asset_override" placeholder="可直接填入已知總資產">
           </div>
         </div>
         <div class="form-group">
@@ -1234,7 +1234,7 @@
         </div>
         <div class="form-group">
           <label>均價 (<span id="holding-currency-label">TWD</span>)</label>
-          <input type="number" name="avg_cost" required min="0" step="any">
+          <input data-calc name="avg_cost" required placeholder="或打 總成本÷股數">
         </div>
         <div class="form-group">
           <label>買入日期</label>
@@ -1275,7 +1275,7 @@
         </div>
         <div class="form-group">
           <label>手續費</label>
-          <input type="number" name="fee" value="0" min="0" step="any">
+          <input data-calc name="fee" value="0">
         </div>
         <div class="form-group">
           <label class="inline-check"><input type="checkbox" name="auto_fee" checked> 台股自動估算手續費／證交稅（手續費為 0 時）</label>
@@ -1331,11 +1331,11 @@
         </div>
         <div class="form-group">
           <label>手續費</label>
-          <input type="number" name="fee" value="0" min="0" step="any" inputmode="decimal">
+          <input data-calc name="fee" value="0">
         </div>
         <div class="form-group">
           <label>證交稅</label>
-          <input type="number" name="tax" value="0" min="0" step="any" inputmode="decimal">
+          <input data-calc name="tax" value="0">
         </div>
         <div class="form-group">
           <label class="inline-check"><input type="checkbox" name="auto_fee" checked> 台股自動估算手續費／證交稅（兩者都填 0 時）</label>
@@ -1368,12 +1368,12 @@
         </div>
         <div class="form-group">
           <label>台幣現金 (NT$)</label>
-          <input type="number" name="cash_twd" min="0" step="any" value="0">
+          <input data-calc name="cash_twd" value="0">
           <small class="form-hint">尚未投入的台幣餘額；買賣股票時會自動加減</small>
         </div>
         <div class="form-group">
           <label>美金現金 (US$)</label>
-          <input type="number" name="cash_usd" min="0" step="any" value="0">
+          <input data-calc name="cash_usd" value="0">
         </div>
         <div class="form-group">
           <label>備註</label>
@@ -1419,7 +1419,7 @@
         </div>
         <div class="form-group">
           <label>手續費</label>
-          <input type="number" name="fee" value="0" min="0" step="any">
+          <input data-calc name="fee" value="0">
         </div>
         <div class="form-group">
           <label>日期</label>
@@ -1455,7 +1455,7 @@
         </div>
         <div class="form-group">
           <label>金額</label>
-          <input type="number" name="amount" required min="0" step="any" placeholder="輸入正數">
+          <input data-calc name="amount" required placeholder="輸入正數">
           <small class="form-hint" id="mng-cash-current-hint"></small>
         </div>
         <div class="form-group">
@@ -1497,7 +1497,7 @@
           <label for="expense-amount">金額</label>
           <div class="amount-row">
             <select name="currency" id="expense-currency" onchange="onExpenseCurrencyChange()" aria-label="幣別"></select><!-- options: buildCurrencyOptions() -->
-            <input type="number" name="amount" id="expense-amount" required min="0" step="any" inputmode="decimal" oninput="updateExpenseFxHint()">
+            <input data-calc name="amount" id="expense-amount" required oninput="updateExpenseFxHint()">
           </div>
           <!-- Foreign currency only: the date's market rate, editable; empty = looked up when saving -->
           <div class="fx-row" id="expense-fx" hidden>

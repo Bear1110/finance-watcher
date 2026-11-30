@@ -79,3 +79,13 @@ test('app.js: no two top-level functions or consts share a name (a classic scrip
     seen.set(m[1], line);
   }
 });
+
+test('UI: money fields take typed sums (data-calc); shares, prices, rates and % stay plain numbers', () => {
+  const src = readFileSync(new URL('index.html', root), 'utf8');
+  const money = /name="(amount|withheld|fee|tax|avg_cost|cash_\w+|other_value|stock_\w+_value|total_asset\w*)"/;
+  for (const m of src.matchAll(/<input[^>]*>/g)) {
+    if (!money.test(m[0]) || /type="(hidden|checkbox)"/.test(m[0])) continue;
+    assert.ok(/data-calc/.test(m[0]) && !/type="number"/.test(m[0]),
+      `index.html:${lineOf(src, m.index)} money field: use <input data-calc> (not type="number"): ${m[0].slice(0, 80)}`);
+  }
+});

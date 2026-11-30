@@ -1,13 +1,18 @@
-// Typed sums in money fields (資產快照 的現金): amount.js calcInfo / calcExpr, and the snapshot API using it.
+// Typed sums in money fields (<input data-calc>): amount.js calcInfo / calcExpr / amountField, and the APIs using them.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const mem = new Map();
 globalThis.window = { localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } };
 const db = await import('../js/server/db.js');
-const { calcExpr, calcInfo } = await import('../js/server/amount.js');
+const { calcExpr, calcInfo, amountField } = await import('../js/server/amount.js');
 const { handle } = await import('../js/server/router.js');
 await import('../js/server/assets.js');
+await import('../js/server/expenses.js');
+await import('../js/server/dividends.js');
+await import('../js/server/stocks.js');
+await import('../js/server/other_assets.js');
+await import('../js/server/managed.js');
 
 test('calcExpr: + − × ÷ with × ÷ first, no brackets', () => {
   assert.equal(calcExpr('1+23+444+5'), 473);
@@ -70,4 +75,61 @@ test('snapshot API: editing keeps an old negative cash balance and a stored 0 st
   assert.equal(row.cash_usd, -500);
   assert.equal(row.stock_value_twd, 0);
   await assert.rejects(edit({ cash_usd: '-600' }), /負數/); // a new negative is still refused
+});
+
+test('amountField: numbers as they are, text as a sum, empty is 0, unreadable names the field', () => {
+  assert.equal(amountField(1e21, 'x'), 1e21);
+  assert.equal(amountField('120+85', 'x'), 205);
+  assert.equal(amountField('', 'x'), 0);
+  assert.equal(amountField(null, 'x'), 0);
+  assert.throws(() => amountField('12++3', '金額'), /金額看不懂「12\+\+3」/);
+  assert.throws(() => amountField('100-500', '價值'), /價值不能是負數/);
+  assert.equal(amountField('-500', '現金', -500), -500); // the edited row already had it
+  assert.throws(() => amountField('-600', '現金', -500), /負數/);
+});
+
+test('managed account: editing keeps a cash balance trades took below 0; a new negative is refused', async () => {
+  db._reset({});
+  const a = await handle('/api/managed/accounts', { method: 'POST', body: JSON.stringify({ name: '弟弟', cash_twd: '100', cash_usd: '0' }) });
+  db.update('managed_accounts', a.id, { cash_twd: -50 });
+  const put = (cash) => handle(`/api/managed/accounts/${a.id}`, { method: 'PUT', body: JSON.stringify({ name: '弟弟', cash_twd: cash, cash_usd: '0' }) });
+  await put('-50');
+  assert.equal(db.get('managed_accounts', a.id).cash_twd, -50);
+  await assert.rejects(put('-60'), /台幣現金不能是負數/);
+});
+
+test('snapshot API: stock values and the total can be sums; the two markets are totalled', async () => {
+  db._reset({});
+  const r = await handle('/api/assets', { method: 'POST', body: JSON.stringify({
+    date: '2026-01-31', cash_twd: '0', cash_usd: '0', stock_tw_value: '300000+200000', stock_us_value: '100000', usd_twd_rate: 30, total_asset: '600000+1' }) });
+  assert.equal(r.stock_tw_value, 500000);
+  assert.equal(r.stock_value_twd, 600000);
+  assert.equal(r.total_asset, 600001);
+});
+
+test('money fields of the other forms take sums too', async () => {
+  db._reset({});
+  const post = (url, body) => handle(url, { method: 'POST', body: JSON.stringify(body) });
+  const e = await post('/api/expenses', { type: 'expense', amount: '120+85', currency: 'TWD', category: '餐飲', date: '2026-01-05' });
+  assert.equal(db.get('expenses', e.id).amount, 205);
+  await assert.rejects(post('/api/expenses', { amount: '120+', currency: 'TWD', category: '餐飲', date: '2026-01-05' }), /金額看不懂/);
+
+  const d = await post('/api/dividends', { symbol: '0056.TW', amount: '1000+500', withheld: '20+10', date: '2026-01-05' });
+  const div = db.get('dividends', d.id);
+  assert.deepEqual([div.amount, div.withheld], [1500, 30]);
+
+  await post('/api/stocks', { symbol: '2330.TW', market: 'TW', shares: 1000, avg_cost: '600000/1000', currency: 'TWD', date: '2025-01-02' });
+  assert.equal(db.all('stock_transactions')[0].price, 600);
+  const t = await post('/api/transactions', { symbol: '2330.TW', action: 'BUY', shares: 10, price: 700, fee: '20+1', tax: '0', date: '2026-01-05' });
+  assert.equal(db.get('stock_transactions', t.id).fee, 21);
+
+  const o = await post('/api/other-assets', { name: '保單', value: '300000+50000' });
+  assert.equal(o.value, 350000);
+
+  const a = await post('/api/managed/accounts', { name: '弟弟', cash_twd: '10000+5000', cash_usd: '' });
+  assert.deepEqual([a.cash_twd, a.cash_usd], [15000, 0]);
+  await post(`/api/managed/accounts/${a.id}/cash`, { type: 'deposit', currency: 'TWD', amount: '1000*3', date: '2026-01-05' });
+  assert.equal(db.get('managed_accounts', a.id).cash_twd, 18000);
+  await post(`/api/managed/accounts/${a.id}/transactions`, { symbol: '2330.TW', market: 'TW', action: 'BUY', shares: 1, price: 1000, fee: '10+10', date: '2026-01-06' });
+  assert.equal(db.get('managed_accounts', a.id).cash_twd, 18000 - 1020);
 });

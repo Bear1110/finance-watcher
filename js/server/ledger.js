@@ -6,6 +6,7 @@
 
 import * as db from './db.js';
 import { isBonusShares, isCounted, isHistorySell, normalizeSymbolMarket, twFeeDiscount, round4, badRequest, cmp } from './util.js';
+import { amountField } from './amount.js';
 import { lotFromBuy, takeLots, lotsTotal, twTradeCost } from './lots.js';
 
 const actionOrder = (a) => (a === 'BUY' ? 0 : 1);
@@ -130,13 +131,12 @@ export function normalizeTxn(txn) {
   if (txn.action !== 'BUY' && txn.action !== 'SELL') throw badRequest('action must be BUY or SELL');
   txn.shares = Number(txn.shares) || 0;
   txn.price = Number(txn.price) || 0;
-  txn.fee = Number(txn.fee) || 0;
-  txn.tax = Number(txn.tax) || 0;
+  txn.fee = amountField(txn.fee, '手續費'); // the forms may send a sum
+  txn.tax = amountField(txn.tax, '證交稅');
   txn.realized_pl = Number(txn.realized_pl) || 0;
   txn.note = txn.note == null ? '' : String(txn.note);
   if (!(txn.shares > 0)) throw badRequest('股數必須大於 0');
   if (!(txn.price > 0) && !isBonusShares(txn)) throw badRequest('價格必須大於 0（配股的買入可填 0）');
-  if (txn.fee < 0 || txn.tax < 0) throw badRequest('手續費與稅金不可為負');
   return txn;
 }
 

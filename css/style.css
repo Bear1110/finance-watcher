@@ -1964,9 +1964,11 @@ body[data-tab="expenses"] .fab { display: flex; }
 .calc-out { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; color: var(--accent); }
 .calc-out.calc-err { color: var(--red); }
 /* ＋ − × ÷ for the phone number pad, which has no operators; a mouse + keyboard doesn't need them */
-.calc-ops { display: flex; gap: 6px; margin-top: 6px; }
+.calc-ops, .calc-out { flex-basis: 100%; } /* own line in a row of fields (其他資產) */
+.calc-ops { display: none; gap: 6px; margin-top: 6px; }
 .calc-ops .btn { min-width: 44px; font-size: 1rem; }
-@media (hover: hover) and (pointer: fine) { .calc-ops { display: none; } }
+/* phones: the number pad has no operators, so ＋−×÷ show while the field has focus */
+@media not ((hover: hover) and (pointer: fine)) { .calc-ops.open { display: flex; } }
 .snap-row > summary {
   display: flex;
   align-items: baseline;
@@ -2088,7 +2090,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .other-actions { display: flex; align-items: center; gap: 0.5rem; }
 .other-value { font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 0.25rem; }
 .other-form { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 12px; border-top: 1px solid var(--border-color); }
-.other-form input[type=text], .other-form input[type=number] { flex: 1 1 8em; }
+.other-form input[type=text] { flex: 1 1 8em; }
 
 /* --- 總覽 --- */
 .dash-alerts { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }

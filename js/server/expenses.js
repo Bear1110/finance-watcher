@@ -4,6 +4,9 @@ import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, cmp, isDate, storedUSDTWDRate, toTWD } from './util.js';
 import { fetchFxRate } from './market.js';
+import { amountField, EXPENSE_CURRENCIES } from './amount.js';
+
+export { EXPENSE_CURRENCIES }; // 收支 currencies live in amount.js (its currency symbols), shared from here as before
 import { addDays } from './twr_calc.js';
 
 /** Preset categories (add/edit dialog and AI import prompt); the first of each list is that type's default. */
@@ -12,20 +15,6 @@ export const EXPENSE_CATEGORIES = {
   income: ['薪資', '股利', '獎金', '其他收入'],
 };
 
-/**
- * Currencies a record can be in (the add/edit dialog lists them in this order; TWD first = default).
- * aliases: other ways people write it, for AI import.
- */
-export const EXPENSE_CURRENCIES = [
-  { code: 'TWD', flag: '🇹🇼', symbol: 'NT$', name: '台幣', decimals: 0, aliases: ['新台幣', 'ntd', '元'] },
-  { code: 'JPY', flag: '🇯🇵', symbol: '¥', name: '日圓', decimals: 0, aliases: ['日幣', '日元', '円'] },
-  { code: 'USD', flag: '🇺🇸', symbol: 'US$', name: '美金', decimals: 2, aliases: ['美元'] },
-  { code: 'KRW', flag: '🇰🇷', symbol: '₩', name: '韓元', decimals: 0, aliases: ['韓幣', '韓圜'] },
-  { code: 'EUR', flag: '🇪🇺', symbol: '€', name: '歐元', decimals: 2, aliases: [] },
-  { code: 'HKD', flag: '🇭🇰', symbol: 'HK$', name: '港幣', decimals: 2, aliases: ['港元'] },
-  { code: 'THB', flag: '🇹🇭', symbol: '฿', name: '泰銖', decimals: 2, aliases: ['泰幣'] },
-  { code: 'CNY', flag: '🇨🇳', symbol: 'CN¥', name: '人民幣', decimals: 2, aliases: ['rmb'] },
-];
 const CURRENCY_CODES = new Set(EXPENSE_CURRENCIES.map((c) => c.code));
 
 /**
@@ -107,7 +96,7 @@ export function normalizeExpense(e) {
   const currency = e.currency || 'TWD';
   const out = {
     type: e.type || 'expense',
-    amount: Number(e.amount) || 0,
+    amount: amountField(e.amount, '金額'), // the form may send a sum like "120+85"
     currency,
     fx_rate: currency === 'TWD' ? 1 : Number(e.fx_rate) > 0 ? Number(e.fx_rate) : 0,
     fx_pending: currency !== 'TWD' && Number(e.fx_rate) > 0 && e.fx_pending ? 1 : 0,

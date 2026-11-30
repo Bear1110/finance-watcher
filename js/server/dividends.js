@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { route } from './router.js';
 import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';
+import { amountField } from './amount.js';
 import {
   HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, settingFloat,
   storedUSDTWDRate, toTWD,
@@ -11,10 +12,9 @@ import {
 
 function normalizeDividend(d) {
   normalizeSymbolMarket(d);
-  d.amount = Number(d.amount) || 0;
-  d.withheld = Number(d.withheld) || 0;
+  d.amount = amountField(d.amount, '實收金額');
+  d.withheld = amountField(d.withheld, '已扣稅費');
   if (!(d.amount > 0)) throw badRequest('股利金額必須大於 0');
-  if (d.withheld < 0) throw badRequest('已扣稅額不可為負');
   return d;
 }
 

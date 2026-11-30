@@ -11,6 +11,7 @@ import {
 } from './util.js';
 import { replaySymbol, normalizeTxn, applyAutoFee, uncoveredWarnings, fmtShares } from './ledger.js';
 import { estSellCost } from './lots.js';
+import { amountField } from './amount.js';
 
 const activeHoldings = () => db.where('stock_holdings', (h) => h.shares > 0);
 
@@ -155,7 +156,7 @@ async function addHolding(req) {
   // Importing a position is recorded as a BUY, so holdings always derive from trades.
   const txn = normalizeTxn({
     symbol: b.symbol, market: b.market, action: 'BUY',
-    shares: b.shares, price: b.avg_cost, currency: b.currency,
+    shares: b.shares, price: amountField(b.avg_cost, '均價'), currency: b.currency, // e.g. 總成本÷股數
     date: b.date, note: b.note,
   });
   return db.transaction(async () => {

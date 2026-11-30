@@ -1,8 +1,24 @@
 // Reading money amounts people type or paste: "NT$ 120,000", "１２０＋３０", "1200+350.5".
-// Shared by the snapshot form's typed sums (calcInfo / calcExpr: the live result on the page and the
-// saved value are the same calculation) and AI 匯入 (aiimport.js normAmount).
+// Shared by the money fields' typed sums (calcInfo for the live result on the page, amountField when
+// saving: the same calculation) and AI 匯入 (aiimport.js normAmount). Imports nothing but util.js, so
+// the 收支 currencies (whose symbols it strips) are defined here; expenses.js re-exports them.
 
-import { EXPENSE_CURRENCIES } from './expenses.js';
+import { badRequest } from './util.js';
+
+/**
+ * Currencies a record can be in (the add/edit dialog lists them in this order; TWD first = default).
+ * aliases: other ways people write it, for AI import.
+ */
+export const EXPENSE_CURRENCIES = [
+  { code: 'TWD', flag: '🇹🇼', symbol: 'NT$', name: '台幣', decimals: 0, aliases: ['新台幣', 'ntd', '元'] },
+  { code: 'JPY', flag: '🇯🇵', symbol: '¥', name: '日圓', decimals: 0, aliases: ['日幣', '日元', '円'] },
+  { code: 'USD', flag: '🇺🇸', symbol: 'US$', name: '美金', decimals: 2, aliases: ['美元'] },
+  { code: 'KRW', flag: '🇰🇷', symbol: '₩', name: '韓元', decimals: 0, aliases: ['韓幣', '韓圜'] },
+  { code: 'EUR', flag: '🇪🇺', symbol: '€', name: '歐元', decimals: 2, aliases: [] },
+  { code: 'HKD', flag: '🇭🇰', symbol: 'HK$', name: '港幣', decimals: 2, aliases: ['港元'] },
+  { code: 'THB', flag: '🇹🇭', symbol: '฿', name: '泰銖', decimals: 2, aliases: ['泰幣'] },
+  { code: 'CNY', flag: '🇨🇳', symbol: 'CN¥', name: '人民幣', decimals: 2, aliases: ['rmb'] },
+];
 
 const escapeRe = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -55,3 +71,16 @@ export function calcInfo(s) {
 
 /** calcInfo's number, or null. */
 export const calcExpr = (s) => calcInfo(s).value;
+
+/**
+ * A money field of a form that may hold a typed sum (`<input data-calc>`): a number stays as it is
+ * (AI 匯入, restore), text goes through calcExpr, empty is 0. An unreadable sum or a negative is a 400
+ * naming the field, except a negative equal to `keep`: the stored value of the row being edited (an
+ * old negative balance can be saved again as it is, like the form allows).
+ */
+export function amountField(v, label, keep) {
+  const n = v == null || v === '' ? 0 : typeof v === 'number' ? v : calcExpr(v);
+  if (n == null) throw badRequest(`${label}看不懂「${v}」：只能用數字和 + − × ÷`);
+  if (n < 0 && n !== keep) throw badRequest(`${label}不能是負數（${v}）`);
+  return n;
+}

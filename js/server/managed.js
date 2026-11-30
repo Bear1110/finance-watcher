@@ -6,6 +6,7 @@ import * as db from './db.js';
 import { route } from './router.js';
 import { fetchQuotes } from './market.js';
 import { HttpError, badRequest, body, cmp, refreshAndPersistRate, round2, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD } from './util.js';
+import { amountField } from './amount.js';
 import { lotsTotal, estSellCost } from './lots.js';
 import { replayTrades } from './ledger.js';
 
@@ -35,18 +36,24 @@ function listAccounts() {
   return db.all('managed_accounts').sort((a, b) => a.id - b.id).map(accountJSON);
 }
 
+/** An account's cash from the form, which may be typed as sums; trades can take the stored cash below 0, which can be saved again as it is. */
+const accountCash = (a, stored) => ({
+  cash_twd: amountField(a.cash_twd, '台幣現金', stored?.cash_twd), cash_usd: amountField(a.cash_usd, '美金現金', stored?.cash_usd),
+});
+
 function createAccount(req) {
   const a = body(req);
   if (!a.name) throw badRequest('name is required');
-  const row = db.insert('managed_accounts', { name: a.name, cash_twd: a.cash_twd, cash_usd: a.cash_usd, note: a.note });
+  const { cash_twd, cash_usd } = accountCash(a);
+  const row = db.insert('managed_accounts', { name: a.name, cash_twd, cash_usd, note: a.note });
   // Echo the decoded request plus the new id (created_at stays empty)
-  return { id: row.id, name: a.name, cash_twd: Number(a.cash_twd) || 0, cash_usd: Number(a.cash_usd) || 0, note: a.note || '', created_at: a.created_at || '' };
+  return { id: row.id, name: a.name, cash_twd, cash_usd, note: a.note || '', created_at: a.created_at || '' };
 }
 
 function updateAccount(req) {
   const a = body(req);
   if (!a.name) throw badRequest('name is required');
-  db.update('managed_accounts', req.params.id, { name: a.name, cash_twd: a.cash_twd, cash_usd: a.cash_usd, note: a.note });
+  db.update('managed_accounts', req.params.id, { name: a.name, ...accountCash(a, db.get('managed_accounts', req.params.id)), note: a.note });
   return { status: 'updated' };
 }
 
@@ -183,8 +190,8 @@ async function recordCashMovement(req) {
   const m = body(req);
   if (m.type !== 'deposit' && m.type !== 'withdraw') throw badRequest('type must be deposit or withdraw');
   if (m.currency !== 'TWD' && m.currency !== 'USD') throw badRequest('currency must be TWD or USD');
-  const amount = Number(m.amount) || 0;
-  if (amount <= 0) throw badRequest('amount must be positive');
+  const amount = amountField(m.amount, '金額');
+  if (amount <= 0) throw badRequest('金額必須大於 0');
   const date = m.date || db.today();
   getAccount(id);
 
@@ -274,7 +281,7 @@ async function recordTransaction(req) {
   if (!txn.currency) txn.currency = txn.market === 'TW' ? 'TWD' : 'USD';
   const shares = Number(txn.shares) || 0;
   const price = Number(txn.price) || 0;
-  const fee = Number(txn.fee) || 0;
+  const fee = amountField(txn.fee, '手續費');
 
   return db.transaction(async () => {
     const row = db.insert('stock_transactions', {

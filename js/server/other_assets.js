@@ -5,6 +5,7 @@
 import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, cmp } from './util.js';
+import { amountField } from './amount.js';
 
 /** The rows that count toward net worth (when the setting is on). */
 export const countedRows = () => db.where('other_assets', (a) => a.counted !== 0);
@@ -20,9 +21,8 @@ export const countedOtherAssets = () => (includeOtherAssets() ? otherAssetsTotal
 
 function decode(req) {
   const b = body(req);
-  const a = { name: String(b.name ?? '').trim(), value: Number(b.value), note: String(b.note ?? '') };
+  const a = { name: String(b.name ?? '').trim(), value: amountField(b.value, '價值'), note: String(b.note ?? '') };
   if (!a.name) throw badRequest('請填名稱');
-  if (!(a.value >= 0)) throw badRequest('價值不可為負');
   a.updated = db.today();
   return a;
 }
