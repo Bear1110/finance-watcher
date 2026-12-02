@@ -11,8 +11,9 @@
 // fmt() and the money formatters built on it are masked; prices, FX rates
 // and percentages use fmtNum()/fmtPrice()/fmtPct() and stay visible.
 const MASK = '****';
-let privacyMode = false;
-try { privacyMode = localStorage.getItem('privacyMode') === '1'; } catch (e) {}
+// The state lives on <html data-privacy>, owned by togglePrivacy() in index.html so the eye works
+// before this file loads.
+const privacyOn = () => 'privacy' in document.documentElement.dataset;
 
 /** Axis tick/grid style shared by the charts */
 const CHART_AXIS = { ticks: { color: '#8a9ab5', font: { size: 11 } }, grid: { color: 'rgba(42,58,78,0.4)' } }; // ticks: --text-secondary (--text-muted is too dark to read)
@@ -20,7 +21,7 @@ const CHART_AXIS = { ticks: { color: '#8a9ab5', font: { size: 11 } }, grid: { co
 /** Format an amount / share count with commas (masked in privacy mode) */
 function fmt(n, decimals = 0) {
   if (n == null || isNaN(n)) return '--';
-  if (privacyMode) return (n < 0 ? '-' : '') + MASK;
+  if (privacyOn()) return (n < 0 ? '-' : '') + MASK;
   return fmtNum(n, decimals);
 }
 
@@ -80,7 +81,7 @@ function setStat(id, html, sub = '') {
 /** 12.5 萬 style amount for short summaries. */
 function fmtWan(n) {
   if (n == null || isNaN(n)) return '--';
-  if (privacyMode) return MASK;
+  if (privacyOn()) return MASK;
   return n >= 10000 ? `${+(n / 10000).toFixed(n >= 1e6 ? 0 : 1)} 萬` : fmtNum(n);
 }
 
@@ -249,8 +250,6 @@ const ICONS = {
   alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/>',
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
-  'eye-off': '<path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/>',
   pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
@@ -577,19 +576,12 @@ function initTabs() {
 
 }
 
-function applyPrivacyUI() {
-  document.querySelectorAll('.privacy-toggle').forEach(btn => {
-    btn.setAttribute('aria-pressed', privacyMode ? 'true' : 'false');
-    btn.title = privacyMode ? '顯示金額' : '隱藏金額';
-  });
-}
+/** Set once the page has started loading its data (before that there is nothing to redraw). */
+let appStarted = false;
 
-function togglePrivacy() {
-  privacyMode = !privacyMode;
-  try { localStorage.setItem('privacyMode', privacyMode ? '1' : '0'); } catch (e) {}
-  applyPrivacyUI();
-  // Re-render the active tab so every formatted number picks up the new mode
-  onTabActivated(document.body.dataset.tab || 'dashboard');
+/** Called by togglePrivacy() (index.html): redraw so every formatted number picks up the mode. */
+function onPrivacyChange() {
+  if (appStarted) onTabActivated(document.body.dataset.tab || 'dashboard');
 }
 
 /** What each 股票 sub-tab loads when it is shown (only the visible one loads). */
@@ -4469,6 +4461,7 @@ function showLoadFailure() {
 document.addEventListener('DOMContentLoaded', () => {
   // Module scripts run before DOMContentLoaded, so no LocalAPI here means main.js failed
   if (!window.LocalAPI) return showLoadFailure();
+  appStarted = true;
   initFontSize();
   initUpDown();
   applyIcons();

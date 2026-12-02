@@ -43,6 +43,24 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/style.css">
+  <script>
+    // 眼睛（隱藏金額）要在其他程式載入前就能按，才能在數字出來前先決定要不要顯示：
+    // 狀態放在 <html data-privacy>（圖示由 CSS 跟著換），app.js 載入後照這個狀態畫數字。
+    try { if (localStorage.getItem('privacyMode') === '1') document.documentElement.dataset.privacy = ''; } catch (e) {}
+    function applyPrivacyUI() {
+      const on = 'privacy' in document.documentElement.dataset;
+      document.querySelectorAll('.privacy-toggle').forEach((b) => {
+        b.setAttribute('aria-pressed', on);
+        b.title = on ? '顯示金額' : '隱藏金額';
+      });
+    }
+    function togglePrivacy() {
+      const on = document.documentElement.toggleAttribute('data-privacy');
+      try { localStorage.setItem('privacyMode', on ? '1' : '0'); } catch (e) {}
+      applyPrivacyUI();
+      window.onPrivacyChange?.(); // app.js 還沒好就不用重畫：數字還沒畫出來
+    }
+  </script>
   <!-- integrity：CDN 上的檔案被換掉時瀏覽器會拒絕執行（雜湊已與 npm 官方套件比對） -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"
           integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG"
@@ -50,6 +68,11 @@
   <script id="gis" src="https://accounts.google.com/gsi/client" async></script>
 </head>
 <body>
+  <!-- 眼睛圖示直接寫在 HTML，不等 app.js 的圖示表，頁面一出現就看得到 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
+  </svg>
   <!-- Toast Container -->
   <div id="toast-container" popover="manual"></div>
 

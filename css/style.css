@@ -186,7 +186,7 @@ a:hover { color: var(--accent-hover); }
   background: var(--accent-subtle);
 }
 
-/* --- Privacy (eye) toggle: icon follows aria-pressed set by applyPrivacyUI() --- */
+/* --- Privacy (eye) toggle: icon follows <html data-privacy> (set before any JS file loads) --- */
 .privacy-toggle {
   justify-content: center;
   padding: 6px;
@@ -195,9 +195,9 @@ a:hover { color: var(--accent-hover); }
 
 .privacy-toggle svg { width: 20px; height: 20px; }
 .privacy-toggle .eye-closed,
-.privacy-toggle[aria-pressed="true"] .eye-open { display: none; }
-.privacy-toggle[aria-pressed="true"] .eye-closed { display: block; }
-.privacy-toggle[aria-pressed="true"] { color: var(--accent); }
+[data-privacy] .privacy-toggle .eye-open { display: none; }
+[data-privacy] .privacy-toggle .eye-closed { display: block; }
+[data-privacy] .privacy-toggle { color: var(--accent); }
 
 .nav-privacy { margin: 0 0.5rem; }
 
