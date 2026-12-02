@@ -62,7 +62,8 @@
     }
   </script>
   <!-- integrity：CDN 上的檔案被換掉時瀏覽器會拒絕執行（雜湊已與 npm 官方套件比對） -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"
+  <!-- defer：圖表只在頁面程式啟動後才畫，不用讓它擋住頁面第一次顯示（眼睛才能早點出現） -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" defer
           integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG"
           crossorigin="anonymous"></script>
   <script id="gis" src="https://accounts.google.com/gsi/client" async></script>
@@ -105,6 +106,7 @@
       <!-- Net worth hero: how much, how this year went, what it is made of -->
       <div class="hero-card" data-tour="net-worth">
         <div class="hero-label">淨資產 <button type="button" class="privacy-toggle hero-privacy" onclick="togglePrivacy()" aria-label="顯示/隱藏金額" aria-pressed="false"><svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg><svg class="eye-closed" aria-hidden="true"><use href="#i-eye-off"/></svg></button></div>
+        <script>applyPrivacyUI(); // 兩顆眼睛都出現了：先對好「按下」狀態與提示，不等程式載完</script>
         <div class="hero-value" id="dash-net-worth">--</div>
         <div class="hero-year" id="dash-year"></div>
         <div class="hero-year-parts" id="dash-year-parts"></div>

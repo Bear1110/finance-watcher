@@ -4459,8 +4459,10 @@ function showLoadFailure() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-  // Module scripts run before DOMContentLoaded, so no LocalAPI here means main.js failed
-  if (!window.LocalAPI) return showLoadFailure();
+  // Module scripts run before DOMContentLoaded, so no LocalAPI here means main.js failed.
+  // No togglePrivacy means a cached index.html older than this file: it doesn't carry the saved
+  // privacy mode, so drawing now could show amounts the user chose to hide.
+  if (!window.LocalAPI || typeof window.togglePrivacy !== 'function') return showLoadFailure();
   appStarted = true;
   initFontSize();
   initUpDown();
