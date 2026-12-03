@@ -1134,9 +1134,15 @@ function initCalcInputs() {
   document.addEventListener('input', (e) => { if (isCalc(e)) updateCalcInput(e.target, true); });
   document.addEventListener('change', (e) => { if (isCalc(e)) updateCalcInput(e.target); });
   // ＋−×÷ only under the field being typed in (the buttons keep the focus, see calcParts)
-  const showOps = (e, on) => { if (isCalc(e)) calcParts(e.target).ops.classList.toggle('open', on); };
-  document.addEventListener('focusin', (e) => showOps(e, true));
-  document.addEventListener('focusout', (e) => showOps(e, false));
+  document.addEventListener('focusin', (e) => { if (isCalc(e)) calcParts(e.target).ops.classList.add('open'); });
+  // A tap elsewhere takes the focus on mousedown, before its click. Hiding the row right then moves
+  // everything below it up under the finger, so the click misses (收支: the tapped category chip
+  // looked picked but the old one was saved). Hide it once the tap is over.
+  document.addEventListener('focusout', (e) => {
+    if (!isCalc(e)) return;
+    const input = e.target;
+    setTimeout(() => { if (input.isConnected && document.activeElement !== input) calcParts(input).ops.classList.remove('open'); });
+  });
   // form.reset() changes the values without an input event: clear what the old values showed
   document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));
 }

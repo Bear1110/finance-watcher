@@ -638,6 +638,17 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   box-shadow: var(--shadow-lg);
 }
 
+/* Long forms: the save row stays at the bottom of the dialog (phones only change its spacing) */
+.modal .form-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: -1.5rem;
+  margin: 1.25rem -1.5rem -1.5rem;
+  padding: 0.85rem 1.5rem;
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-color);
+}
+
 .modal-header {
   display: flex;
   justify-content: space-between;
@@ -1430,13 +1441,9 @@ body { overflow-x: clip; }
   .modal-close { order: -1; } /* ✕ | title | 儲存 */
   .modal-footer-save { display: none; }
   .modal .form-actions {
-    position: sticky;
     bottom: 0;
-    z-index: 2;
     margin: auto -1rem 0;
     padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-    background: var(--bg-card);
-    border-top: 1px solid var(--border-color);
     flex-wrap: nowrap;
   }
   .modal .form-actions .btn { flex: 1; justify-content: center; }
@@ -1842,7 +1849,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   font-size: 0.88rem;
   cursor: pointer;
 }
-.cat-chip:hover { border-color: var(--accent); }
+@media (hover: hover) { .cat-chip:hover { border-color: var(--accent); } } /* touch: a tap leaves :hover on, which looks picked */
 .cat-chip.active { font-weight: 600; } /* colors: shared with .filter-chip */
 
 /* --- 收支明細: search box, day headers --- */
@@ -1944,7 +1951,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .tag-chips { margin-top: 8px; }
 /* A suggested tag with its ✕ (不再推薦): one pill, the ✕ a separate button on the right */
 .tag-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--border-color); border-radius: 999px; }
-.tag-chip:hover { border-color: var(--accent); }
+@media (hover: hover) { .tag-chip:hover { border-color: var(--accent); } }
 .tag-chip .cat-chip { border: none; padding-right: 4px; }
 .tag-hide {
   display: flex; align-items: center; justify-content: center;
