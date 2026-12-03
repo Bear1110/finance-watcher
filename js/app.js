@@ -626,10 +626,23 @@ function raise(el) {
   el.showPopover();
 }
 
+/**
+ * Where the focus goes when a dialog opens: with a mouse, the first field (type right away); on
+ * touch, the dialog itself, so the keyboard doesn't pop up and the header's ✕ / 儲存 (the first
+ * focusable things) don't get a focus ring. To start somewhere else, focus that field after opening.
+ */
+function focusFirstField(box) {
+  const first = [...box.querySelectorAll('input, textarea, select')].find((el) =>
+    !el.disabled && !['hidden', 'checkbox', 'radio', 'color'].includes(el.type) && el.getClientRects().length);
+  if (first && matchMedia('(hover: hover) and (pointer: fine)').matches) first.focus();
+  else { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+}
+
 function openModal(id) {
   const d = document.getElementById(id);
   refreshCalcInputs(d); // values filled by code: no stale result or error from last time
   if (!d.open) d.showModal();
+  focusFirstField(d.querySelector('.modal'));
   raise(document.getElementById('toast-container')); // messages from the form show above it
 }
 
@@ -1132,16 +1145,19 @@ function initCalcInputs() {
   for (const i of document.querySelectorAll('input[data-calc]')) Object.assign(i, { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
   const isCalc = (e) => e.target.matches?.('input[data-calc]');
   document.addEventListener('input', (e) => { if (isCalc(e)) updateCalcInput(e.target, true); });
-  document.addEventListener('change', (e) => { if (isCalc(e)) updateCalcInput(e.target); });
+  // Leaving the field (a tap elsewhere) takes the focus on mousedown, before that tap's click. Changing
+  // what's under the field right then (the ＋−×÷ row, the result / error line) moves everything below
+  // it under the finger and the click misses (收支: the tapped category chip looked picked but the
+  // old one was saved). So both wait until the tap is over. Saving isn't affected: typing already
+  // set the field's validity.
+  const afterTap = (input, fn) => setTimeout(() => { if (input.isConnected) fn(); });
+  document.addEventListener('change', (e) => { if (isCalc(e)) afterTap(e.target, () => updateCalcInput(e.target)); });
   // ＋−×÷ only under the field being typed in (the buttons keep the focus, see calcParts)
   document.addEventListener('focusin', (e) => { if (isCalc(e)) calcParts(e.target).ops.classList.add('open'); });
-  // A tap elsewhere takes the focus on mousedown, before its click. Hiding the row right then moves
-  // everything below it up under the finger, so the click misses (收支: the tapped category chip
-  // looked picked but the old one was saved). Hide it once the tap is over.
   document.addEventListener('focusout', (e) => {
     if (!isCalc(e)) return;
     const input = e.target;
-    setTimeout(() => { if (input.isConnected && document.activeElement !== input) calcParts(input).ops.classList.remove('open'); });
+    afterTap(input, () => { if (document.activeElement !== input) calcParts(input).ops.classList.remove('open'); });
   });
   // form.reset() changes the values without an input event: clear what the old values showed
   document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));

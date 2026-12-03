@@ -86,13 +86,13 @@ body {
 }
 
 a { color: var(--accent); text-decoration: none; }
-a:hover { color: var(--accent-hover); }
+@media (hover: hover) { a:hover { color: var(--accent-hover); } }
 
 /* --- Scrollbar --- */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: var(--bg-secondary); }
 ::-webkit-scrollbar-thumb { background: var(--border-color); border-radius: 4px; }
-::-webkit-scrollbar-thumb:hover { background: var(--border-light); }
+@media (hover: hover) { ::-webkit-scrollbar-thumb:hover { background: var(--border-light); } }
 
 /* --- Navigation --- */
 #main-nav {
@@ -147,9 +147,11 @@ a:hover { color: var(--accent-hover); }
   transition: all 0.2s;
 }
 
-.font-btn:hover {
-  border-color: var(--accent);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .font-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
 }
 
 
@@ -180,10 +182,12 @@ a:hover { color: var(--accent-hover); }
   flex-shrink: 0;
 }
 
-.tab-btn:hover,
-.privacy-toggle:hover {
-  color: var(--text-primary);
-  background: var(--accent-subtle);
+@media (hover: hover) {
+  .tab-btn:hover,
+  .privacy-toggle:hover {
+    color: var(--text-primary);
+    background: var(--accent-subtle);
+  }
 }
 
 /* --- Privacy (eye) toggle: icon follows <html data-privacy> (set before any JS file loads) --- */
@@ -260,7 +264,7 @@ a:hover { color: var(--accent-hover); }
   border-bottom: 2px solid transparent;
 }
 
-.sub-tab-btn:hover { color: var(--text-primary); }
+@media (hover: hover) { .sub-tab-btn:hover { color: var(--text-primary); } }
 .sub-tab-btn.active {
   color: var(--accent);
   border-bottom-color: var(--accent);
@@ -280,8 +284,10 @@ a:hover { color: var(--accent-hover); }
   transition: border-color var(--transition);
 }
 
-.card:hover {
-  border-color: var(--border-light);
+@media (hover: hover) {
+  .card:hover {
+    border-color: var(--border-light);
+  }
 }
 
 .card-header {
@@ -351,8 +357,10 @@ thead th[data-sort] {
   cursor: pointer;
 }
 
-thead th[data-sort]:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  thead th[data-sort]:hover {
+    color: var(--accent);
+  }
 }
 
 tbody td {
@@ -362,8 +370,10 @@ tbody td {
   white-space: nowrap;
 }
 
-tbody tr:hover {
-  background: var(--bg-card-hover);
+@media (hover: hover) {
+  tbody tr:hover {
+    background: var(--bg-card-hover);
+  }
 }
 
 tbody tr:last-child td {
@@ -508,8 +518,10 @@ select option {
   color: var(--accent-on-tint);
 }
 
-.btn-primary:hover {
-  background: var(--accent-tint-hover);
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--accent-tint-hover);
+  }
 }
 
 .btn-outline {
@@ -518,9 +530,11 @@ select option {
   border: 1px solid var(--border-color);
 }
 
-.btn-outline:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+@media (hover: hover) {
+  .btn-outline:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
 }
 
 /* Outlined red: same box as the filled buttons, but clearly not the red 賣 */
@@ -530,8 +544,10 @@ select option {
   border: 1px solid var(--red);
 }
 
-.btn-danger:hover {
-  background: var(--red-bg);
+@media (hover: hover) {
+  .btn-danger:hover {
+    background: var(--red-bg);
+  }
 }
 
 .btn-buy {
@@ -540,8 +556,10 @@ select option {
   border: 1px solid transparent; /* same box size as outlined buttons */
   font-weight: 600;
 }
-.btn-buy:hover {
-  filter: brightness(0.9);
+@media (hover: hover) {
+  .btn-buy:hover {
+    filter: brightness(0.9);
+  }
 }
 
 .btn-sell {
@@ -550,8 +568,10 @@ select option {
   border: 1px solid transparent;
   font-weight: 600;
 }
-.btn-sell:hover {
-  filter: brightness(0.9);
+@media (hover: hover) {
+  .btn-sell:hover {
+    filter: brightness(0.9);
+  }
 }
 
 .action-buttons {
@@ -626,11 +646,13 @@ dialog.modal-overlay::backdrop { background: transparent; }
 /* The page behind doesn't scroll while a dialog is open */
 body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 
+.modal:focus { outline: none; } /* focusFirstField focuses the dialog itself on touch */
 .modal {
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius);
-  padding: 1.5rem;
+  --modal-pad: 1.5rem; /* --modal-pad: the dialog's padding; the sticky header / save row bleed to the edges with it */
+  padding: var(--modal-pad);
   width: 95%;
   max-width: 480px;
   max-height: 90vh;
@@ -642,9 +664,9 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 .modal .form-actions {
   position: sticky;
   z-index: 2;
-  bottom: -1.5rem;
-  margin: 1.25rem -1.5rem -1.5rem;
-  padding: 0.85rem 1.5rem;
+  bottom: calc(-1 * var(--modal-pad));
+  margin: 1.25rem calc(-1 * var(--modal-pad)) calc(-1 * var(--modal-pad));
+  padding: 0.85rem var(--modal-pad);
   background: var(--bg-card);
   border-top: 1px solid var(--border-color);
 }
@@ -671,7 +693,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   line-height: 1;
 }
 
-.modal-close:hover { color: var(--text-primary); }
+@media (hover: hover) { .modal-close:hover { color: var(--text-primary); } }
 
 /* Header save button: phones only (see the full-screen sheet below) */
 .modal-header-save { display: none; }
@@ -817,9 +839,11 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   transition: all 0.2s;
 }
 
-.chip-btn:hover {
-  border-color: var(--accent);
-  color: var(--text-primary);
+@media (hover: hover) {
+  .chip-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
 }
 
 
@@ -952,8 +976,10 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 }
 
 
-.chart-type-btn:hover:not(.active) {
-  color: var(--text-primary);
+@media (hover: hover) {
+  .chart-type-btn:hover:not(.active) {
+    color: var(--text-primary);
+  }
 }
 
 /* 「更多 ▾」 of a folded segmented select: an invisible native select over the button, so a tap opens the system list */
@@ -1005,8 +1031,10 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   transition: all 0.2s;
 }
 
-.toggle-sm:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .toggle-sm:hover {
+    border-color: var(--accent);
+  }
 }
 
 /* The picked button of every toggle group (font size, chips, segmented/chart toggles): one solid calm
@@ -1055,8 +1083,10 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   transition: background 0.2s;
 }
 
-.llm-check:hover {
-  background: var(--bg-card-hover);
+@media (hover: hover) {
+  .llm-check:hover {
+    background: var(--bg-card-hover);
+  }
 }
 
 .llm-check input:is([type="checkbox"], [type="radio"]) {
@@ -1143,9 +1173,11 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   cursor: pointer;
 }
 
-.perf-table thead th.perf-period-th:hover,
-.perf-table thead th.perf-period-th.active {
-  color: var(--accent);
+.perf-table thead th.perf-period-th.active { color: var(--accent); }
+@media (hover: hover) {
+  .perf-table thead th.perf-period-th:hover {
+    color: var(--accent);
+  }
 }
 
 .perf-risk-table {
@@ -1250,7 +1282,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   cursor: pointer;
   transition: color var(--transition), background var(--transition);
 }
-.sync-pill:hover { background: var(--accent-subtle); }
+@media (hover: hover) { .sync-pill:hover { background: var(--accent-subtle); } }
 .sync-pill svg { width: 22px; height: 22px; flex-shrink: 0; }
 .sync-count { font-weight: 700; font-variant-numeric: tabular-nums; }
 .sync-count:empty { display: none; }
@@ -1305,9 +1337,7 @@ body { overflow-x: clip; }
     z-index: 1000;
     overflow-y: hidden;
   }
-  .tab-btn,
-  .tab-btn:hover {
-    flex: 1 0 auto;
+  .tab-btn { flex: 1 0 auto;
     flex-direction: column;
     justify-content: center;
     gap: 3px;
@@ -1317,7 +1347,21 @@ body { overflow-x: clip; }
     font-size: 0.72rem;
     border-radius: 0;
     border-top: 2px solid transparent;
-    background: none;
+    background: none; }
+  @media (hover: hover) {
+    .tab-btn:hover {
+      flex: 1 0 auto;
+      flex-direction: column;
+      justify-content: center;
+      gap: 3px;
+      min-width: 3.25rem;
+      height: var(--tabbar-h);
+      padding: 0 0.35rem;
+      font-size: 0.72rem;
+      border-radius: 0;
+      border-top: 2px solid transparent;
+      background: none;
+    }
   }
   .tab-btn.active {
     background: var(--accent-subtle);
@@ -1391,7 +1435,7 @@ body { overflow-x: clip; }
     background: var(--bg-card);
     box-shadow: 1px 0 0 var(--border-color);
   }
-  .table-wrap table:not(.as-cards, .m-list) tbody tr:hover td:first-child:not([colspan]) { background: var(--bg-card-hover); }
+  @media (hover: hover) { .table-wrap table:not(.as-cards, .m-list) tbody tr:hover td:first-child:not([colspan]) { background: var(--bg-card-hover); } }
 
   /* --- Dashboard --- */
   .hero-card { padding: 16px; border-radius: 12px; }
@@ -1420,7 +1464,8 @@ body { overflow-x: clip; }
     max-height: none;
     border: none;
     border-radius: 0;
-    padding: calc(1rem + env(safe-area-inset-top)) 1rem 0;
+    --modal-pad: 1rem;
+    padding: calc(var(--modal-pad) + env(safe-area-inset-top)) var(--modal-pad) 0;
     display: flex;
     flex-direction: column;
   }
@@ -1428,10 +1473,10 @@ body { overflow-x: clip; }
   /* Header stays on top while the form scrolls under the on-screen keyboard */
   .modal-header {
     position: sticky;
-    top: calc(-1rem - env(safe-area-inset-top));
+    top: calc(-1 * var(--modal-pad) - env(safe-area-inset-top));
     z-index: 3;
-    margin: calc(-1rem - env(safe-area-inset-top)) -1rem 1rem;
-    padding: calc(0.75rem + env(safe-area-inset-top)) 1rem 0.75rem;
+    margin: calc(-1 * var(--modal-pad) - env(safe-area-inset-top)) calc(-1 * var(--modal-pad)) 1rem;
+    padding: calc(0.75rem + env(safe-area-inset-top)) var(--modal-pad) 0.75rem;
     background: var(--bg-card);
     border-bottom: 1px solid var(--border-color);
     gap: 0.75rem;
@@ -1442,8 +1487,8 @@ body { overflow-x: clip; }
   .modal-footer-save { display: none; }
   .modal .form-actions {
     bottom: 0;
-    margin: auto -1rem 0;
-    padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
+    margin: auto calc(-1 * var(--modal-pad)) 0;
+    padding: 0.75rem var(--modal-pad) calc(0.75rem + env(safe-area-inset-bottom));
     flex-wrap: nowrap;
   }
   .modal .form-actions .btn { flex: 1; justify-content: center; }
@@ -1486,7 +1531,7 @@ body { overflow-x: clip; }
   cursor: pointer;
 }
 
-.cat-row:hover { background: var(--accent-subtle); }
+@media (hover: hover) { .cat-row:hover { background: var(--accent-subtle); } }
 .cat-row.active { background: var(--accent-subtle); box-shadow: inset 0 0 0 1px var(--accent); }
 
 .cat-name {
@@ -1545,7 +1590,7 @@ body { overflow-x: clip; }
 }
 
 body[data-tab="expenses"] .fab { display: flex; }
-.fab:hover { background: var(--accent-fill-hover); }
+@media (hover: hover) { .fab:hover { background: var(--accent-fill-hover); } }
 .fab:active { transform: scale(0.94); }
 .fab svg { width: 26px; height: 26px; }
 
@@ -1642,7 +1687,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   cursor: pointer;
 }
 
-.settings-link:hover { border-color: var(--accent); }
+@media (hover: hover) { .settings-link:hover { border-color: var(--accent); } }
 .settings-link-icon { width: 26px; height: 26px; color: var(--accent); flex-shrink: 0; }
 .settings-link-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .settings-link-text span { font-size: 0.82rem; color: var(--text-secondary); }
@@ -1772,7 +1817,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .tour-body b { color: var(--text-primary); font-weight: 600; }
 .tour-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .tour-skip { background: none; color: var(--text-muted); padding-left: 0; margin-right: auto; }
-.tour-skip:hover { color: var(--text-primary); }
+@media (hover: hover) { .tour-skip:hover { color: var(--text-primary); } }
 @media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
 
 /* --- 持倉總覽的卡片檢視（.as-cards，由 setHoldingsView 切換）：每檔一張卡片，
@@ -1798,7 +1843,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .holdings-table.as-cards td::before { display: block; font-size: 0.72rem; font-weight: 400; color: var(--text-secondary); }
 /* Symbol links to its Google Finance page: looks like the plain symbol, underline on hover */
 .sym-link { color: inherit; }
-.sym-link:hover { color: var(--accent); text-decoration: underline; }
+@media (hover: hover) { .sym-link:hover { color: var(--accent); text-decoration: underline; } }
 .holdings-table.as-cards .c-sym { grid-area: sym; font-size: 1.05rem; }
 /* The name on its own line under the code, cut with … when it doesn't fit (fonts differ: Windows' are wider) */
 .holdings-table.as-cards .c-sym .sym-name { display: block; max-width: 100%; margin-top: 2px; }
@@ -1868,7 +1913,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   transition: color var(--transition);
 }
 .search-clear .i { margin: 0; }
-.search-clear:hover { color: var(--text-primary); } /* same look as the dialogs' ✕ (.modal-close) */
+@media (hover: hover) { .search-clear:hover { color: var(--text-primary); } } /* same look as the dialogs' ✕ (.modal-close) */
 .search-clear svg { width: 16px; height: 16px; }
 .search-field input:placeholder-shown + .search-clear { display: none; }
 .list-search-summary { margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); }
@@ -1910,7 +1955,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   background: none; color: var(--text-primary);
   font: inherit; cursor: pointer; transition: background var(--transition);
 }
-.recent-day:hover { background: var(--bg-card-hover); }
+@media (hover: hover) { .recent-day:hover { background: var(--bg-card-hover); } }
 .recent-day .rd-wd { font-size: 0.72rem; color: var(--text-secondary); white-space: nowrap; }
 .recent-day .rd-date { font-size: 1.1rem; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .recent-day .rd-dots { display: flex; gap: 3px; color: var(--accent); }
@@ -1943,11 +1988,11 @@ body[data-tab="expenses"] .fab { display: flex; }
   text-align: left;
   cursor: pointer;
 }
-.exp-row:hover { background: var(--bg-card-hover); }
+@media (hover: hover) { .exp-row:hover { background: var(--bg-card-hover); } }
 .exp-row .e-cat { font-size: 0.95rem; min-width: 0; }
 .exp-row .e-meta { display: block; margin-top: 2px; font-size: 0.78rem; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .exp-row .e-tag { color: var(--accent); cursor: pointer; }
-.exp-row .e-tag:hover { text-decoration: underline; }
+@media (hover: hover) { .exp-row .e-tag:hover { text-decoration: underline; } }
 .tag-chips { margin-top: 8px; }
 /* A suggested tag with its ✕ (不再推薦): one pill, the ✕ a separate button on the right */
 .tag-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--border-color); border-radius: 999px; }
@@ -1958,7 +2003,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   min-width: 30px; padding: 0 8px 0 2px; border: none; border-radius: 0 999px 999px 0;
   background: none; color: var(--text-secondary); cursor: pointer;
 }
-.tag-hide:hover { color: var(--red); }
+@media (hover: hover) { .tag-hide:hover { color: var(--red); } }
 .tag-hide svg { width: 14px; height: 14px; }
 .exp-row .e-amt { text-align: right; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .exp-row .e-amt .cell-sub { font-size: 0.78rem; font-weight: 400; color: var(--text-secondary); opacity: 1; }
@@ -1995,7 +2040,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .snap-row[open] > summary::before { transform: rotate(90deg); }
 
 .snap-row { border-top: 1px solid var(--divider); }
-.snap-row > summary:hover { background: var(--bg-card-hover); }
+@media (hover: hover) { .snap-row > summary:hover { background: var(--bg-card-hover); } }
 .snap-date { color: var(--text-secondary); font-variant-numeric: tabular-nums; min-width: 3em; }
 .snap-total { flex: 1; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .snap-delta { min-width: 4.8em; text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
@@ -2195,7 +2240,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   background: none; border: 1px solid var(--border-color); border-radius: 6px;
   color: var(--text-muted); width: 28px; height: 28px; cursor: pointer; font-size: 1rem; line-height: 1;
 }
-.profile-del:hover { color: var(--red); border-color: currentColor; }
+@media (hover: hover) { .profile-del:hover { color: var(--red); border-color: currentColor; } }
 .profile-note { width: min(100%, 22em); flex: 1 1 16em; resize: vertical; }
 
 /* ---- 組合分析 › 股市大跌時 ---- */
@@ -2272,9 +2317,11 @@ body[data-tab="expenses"] .fab { display: flex; }
 .snap-streak { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--yellow-bg); color: var(--yellow); font-size: 0.78rem; font-weight: 600; }
 .snap-months { --snap-dot: 26px; display: flex; margin-top: 8px; }
 .snap-month { position: relative; flex: 1 1 0; min-width: 0; white-space: nowrap; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0; border: none; border-radius: 8px; background: none; color: var(--text-muted); font-size: 0.72rem; line-height: 14px; cursor: pointer; }
-.snap-month:hover .snap-dot { transform: scale(1.12); }
-.snap-month:hover { color: var(--text-primary); }
-.snap-month:not(.done):hover .snap-dot { color: var(--accent); border-color: var(--accent); }
+@media (hover: hover) {
+  .snap-month:hover .snap-dot { transform: scale(1.12); }
+  .snap-month:hover { color: var(--text-primary); }
+  .snap-month:not(.done):hover .snap-dot { color: var(--accent); border-color: var(--accent); }
+}
 /* the line on to the next month, behind the stamps (so hiding older months leaves none dangling); solid when both are stamped */
 .snap-month:not(:last-child)::after { content: ''; position: absolute; top: calc(6px + var(--snap-dot) / 2 - 1px); left: 50%; width: 100%; height: 2px; background: var(--border-color); z-index: 0; }
 .snap-month.done:has(+ .done)::after { background: var(--accent-fill); }

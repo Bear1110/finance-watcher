@@ -134,6 +134,9 @@ node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利
 - % 折線圖用 `pctLineChart` / `pctLine`，大盤線顏色用 `BENCH_COLORS`。
 - 彈出視窗用 `<dialog class="modal-overlay">` 包 `.modal`，開關一律用 `openModal(id)` / `closeModal(id)`（瀏覽器內建：Esc 關閉、焦點留在視窗裡、背景不能操作）。開著的視窗在瀏覽器最上層，z-index 蓋不過它：要浮在視窗上面的東西（訊息、點 ⓘ 的說明小框）做成 `popover` 並用 `raise(el)` 拉到最前面。
 - 彈出視窗的表單是**一欄、由上往下讀**，照使用者想的順序排欄位；儲存列（`.form-actions`）固定在視窗底部，長表單捲動時也按得到。
+- 開視窗時焦點放哪由 `openModal` 處理（`focusFirstField`）：有滑鼠的電腦放在第一個欄位，手機放在視窗本身；要從別的欄位開始就在開完後自己 `focus()`（例如收支先填金額）。
+- **滑過效果（`:hover`）一律包在 `@media (hover: hover)` 裡**：手機點一下會一直留著 :hover，看起來像選到。`test/hover.test.mjs` 會擋沒包的。
+- 離開欄位時不要立刻改下面的版面（收起 ＋−×÷、多一行訊息）：手機上點別的按鈕時焦點在按下那一刻就離開，版面一跳點擊就落空，要等點擊結束再改（見 `initCalcInputs` 的 `afterTap`）。
 - 單一勾選框（勾選＋一句說明）用 `<label class="inline-check">`；一組選項清單用 `.llm-check`。
 - **金額欄位可以打算式**（`120+85`、`1860/3`、`總成本÷股數`）：收支、股利、手續費、稅、均價、現金、市值、其他資產這類「錢」的欄位用 `<input data-calc>`（不要 `type="number"`；文字框、手機數字鍵盤由 `initCalcInputs` 設定）。底下會自動出現計算結果，手機點進欄位時多一排 ＋−×÷。送出時傳原本打的文字，由 `js/server/*` 用 `amount.js` 的 `amountField` 算（也擋負數；編輯時原本就是負數的可以照存，畫面上則是開啟／填入表單時的值可以照存）；畫面自己要用數字（例如換算台幣的提示）就用 `calcValue(input)`。股數、成交價、匯率、百分比、年份維持一般數字框。`test/ui.test.mjs` 會擋沒標的金額欄位。
 - 清單要一次刪多筆（交易紀錄、收支明細）用 `app.js` 的 `ListSelect`：標題列放紅框「選取刪除」按鈕（選取中變實心藍「完成」），清單上方放空的 `<div class="select-bar">`（「全選列出的 N 筆」＋「刪除 N 筆」由它產生），每列有 `data-sel` 和 `.sel-box`，點一列的動作交給它的 `open`（不要在列上寫 onclick）；只刪目前列出的，刪除前用 `confirm` 說明會刪什麼。
