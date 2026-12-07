@@ -819,7 +819,7 @@ function renderRecentTx(txList) {
   body.innerHTML = txList.length ? txList.slice(0, 5).map(t => `
     <tr>
       <td>${t.date || '--'}</td>
-      <td>${stockHTML(t.symbol)}</td>
+      <td>${symLinkHTML(t.symbol)}</td>
       <td>${txTagHTML(t)}</td>
       <td>${fmt(t.shares)}</td>
       <td>${t.bonus ? '--' : fmtNum(t.price, 2)}</td>
@@ -1290,7 +1290,7 @@ function renderHoldingRow(s) {
   const dm = divMetrics(s.unrealized_pl || 0, costNative, s.market_value || 0, _divBySymbol[s.symbol]);
   return `
     <tr>
-      <td class="c-sym"><button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(s.symbol)}')" title="看這檔的交易紀錄"><strong>${stockHTML(s.symbol)}</strong></button></td>
+      <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>
       <td class="c-sh">${fmt(s.shares)}<span class="cell-sub">均價 ${fmtPrice(s.avg_cost, cur)}</span>${s.last_buy_date ? `<span class="cell-sub" title="${s.last_buy_date}">上次買 ${recentDate(s.last_buy_date)}</span>` : ''}</td>
       <td class="c-cost">${fmtCur(costNative, cur)}</td>
       <td class="c-px">${fmtPrice(s.current_price, cur)}${s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="較前一交易日收盤">${fmtPct(s.day_change_pct)}</span>` : ''}</td>
@@ -1314,18 +1314,36 @@ function agoText(days) {
   return `${fmtNum(days / 365, 1).replace(/\.0$/, '')} 年前`;
 }
 
-// ---- 個股: one stock's latest trades (tap the stock in 持倉總覽; numbers from /api/stocks/{symbol}/activity) ----
+// ---- 個股: one stock's latest trades (tap the stock in 持倉總覽 or 總覽's 近期交易; numbers from /api/stocks/{symbol}/activity) ----
 let _stockModalSym = '';
+let _holdingsLoaded = false; // _holdings came from /api/stocks at least once (總覽 opens the window before 股票 is visited)
 
-async function openStockModal(symbol) {
-  _stockModalSym = symbol;
+/** A stock that opens 個股 when tapped (持倉總覽, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股比重). */
+function symLinkHTML(sym, bold = false) {
+  const inner = bold ? `<strong>${stockHTML(sym)}</strong>` : stockHTML(sym);
+  return `<button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(sym)}')" title="看這檔的交易紀錄">${inner}</button>`;
+}
+
+/** 個股's position line, buy/sell buttons and quote link, from _holdings. */
+function fillStockModalPosition(symbol) {
   const h = _holdings.find(x => x.symbol === symbol);
-  document.getElementById('stock-modal-title').innerHTML = stockHTML(symbol);
   document.getElementById('stock-modal-pos').innerHTML = h
     ? `持有 ${fmt(h.shares)} 股 · 均價 ${fmtPrice(h.avg_cost, h.currency)}${h.current_price ? ` · 現價 ${fmtPrice(h.current_price, h.currency)}` : ''}`
     : '';
   document.querySelectorAll('#modal-stock .btn-buy, #modal-stock .btn-sell').forEach(b => { b.hidden = !h; });
   document.getElementById('stock-modal-quote').href = quoteURL(h || { symbol });
+}
+
+async function openStockModal(symbol) {
+  _stockModalSym = symbol;
+  document.getElementById('stock-modal-title').innerHTML = stockHTML(symbol);
+  fillStockModalPosition(symbol);
+  if (!_holdingsLoaded) {
+    api('/api/stocks').then(d => {
+      if (!_holdingsLoaded) { _holdings = (d && d.holdings) || []; _holdingsLoaded = true; }
+      if (_stockModalSym === symbol) fillStockModalPosition(symbol);
+    }).catch(() => {}); // the trades below still show without the position line
+  }
   document.getElementById('stock-modal-facts').innerHTML = '';
   document.getElementById('stock-modal-count').textContent = '';
   document.getElementById('stock-modal-all').hidden = true;
@@ -1392,6 +1410,7 @@ async function loadHoldings() {
     _divBySymbol = {};
     (divData.items || []).forEach(d => { _divBySymbol[d.symbol] = d; });
     _holdings = (stockData && stockData.holdings) || [];
+    _holdingsLoaded = true;
     renderHoldingsSummary(stockData);
     renderHoldingsTable();
     const fetchedEl = document.getElementById('quote-fetched-at');
@@ -1672,7 +1691,7 @@ function renderRealizedSummary() {
     const fc = s.currency === 'TWD' ? fmtTWD : fmtUSD;
     return `
       <tr>
-        <td><strong>${stockHTML(s.symbol)}</strong></td>
+        <td>${symLinkHTML(s.symbol, true)}</td>
         <td>${s.market === 'TW' ? '台股' : '美股'}</td>
         <td>${s.total_trades}</td>
         <td>${fmt(s.total_shares_sold)}</td>
@@ -2056,7 +2075,7 @@ function renderPortfolioWeights(rows) {
     ].filter(Boolean).join(' · ');
     return `<div class="pf-row pf-mkt-${mkt.cls}">
       <div class="pf-row-head">
-        <span class="pf-sym">${stockHTML(r.symbol)}</span>
+        <span class="pf-sym">${symLinkHTML(r.symbol)}</span>
         <span class="pf-mkt">${mkt.short}</span>
         ${flag ? `<span class="pf-flag ${flag[1]}">${flag[0]}</span>` : ''}
         <span class="pf-weight">${r.weight.toFixed(1)}%</span>
@@ -2954,7 +2973,7 @@ function renderDividends() {
     return `
       <tr>
         <td>${d.date}</td>
-        <td><strong>${stockHTML(d.symbol)}</strong></td>
+        <td>${symLinkHTML(d.symbol, true)}</td>
         <td>${d.market === 'TW' ? '台股' : '美股'}</td>
         <td class="positive">${fc(d.amount)}</td>
         <td>${d.withheld ? fc(d.withheld) : '--'}</td>
