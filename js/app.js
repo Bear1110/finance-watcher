@@ -117,6 +117,8 @@ function fmtMoney(n, code) {
 
 /** YYYY-MM-DD → MM/DD */
 const shortDate = (d) => (d || '').slice(5).replace('-', '/');
+/** YYYY-MM-DD → MM/DD this year, YYYY/MM/DD before */
+const recentDate = (d) => (!d ? '--' : d.startsWith(`${new Date().getFullYear()}-`) ? shortDate(d) : fullDate(d));
 /** YYYY-MM-DD → YYYY/MM/DD */
 const fullDate = (d) => (d || '').replace(/-/g, '/');
 /** YYYY-MM-DD → MM/DD（三） */
@@ -806,15 +808,21 @@ function renderGrowthYears(years) {
     : '<p class="form-hint">要有兩個時間點的快照（或一筆快照加上今天）才算得出成長。</p>';
 }
 
+/** A trade's 買／賣 tag; 配股 and 匯入持倉 (js/server/stocks.js txnJSON flags) are named as such. */
+function txTagHTML(t) {
+  const label = t.transfer ? '匯入持倉' : t.bonus ? '配股' : t.action === 'BUY' ? '買' : '賣';
+  return `<span class="${t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${label}</span>`;
+}
+
 function renderRecentTx(txList) {
   const body = document.getElementById('dash-tx-body');
   body.innerHTML = txList.length ? txList.slice(0, 5).map(t => `
     <tr>
       <td>${t.date || '--'}</td>
       <td>${stockHTML(t.symbol)}</td>
-      <td><span class="${t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${t.action === 'BUY' ? '買' : '賣'}</span></td>
+      <td>${txTagHTML(t)}</td>
       <td>${fmt(t.shares)}</td>
-      <td>${t.bonus ? '配股' : fmtNum(t.price, 2)}</td>
+      <td>${t.bonus ? '--' : fmtNum(t.price, 2)}</td>
     </tr>`).join('') : '<tr><td colspan="5" class="empty-state">尚無交易紀錄</td></tr>';
 }
 
@@ -1282,8 +1290,8 @@ function renderHoldingRow(s) {
   const dm = divMetrics(s.unrealized_pl || 0, costNative, s.market_value || 0, _divBySymbol[s.symbol]);
   return `
     <tr>
-      <td class="c-sym"><a class="sym-link" href="${quoteURL(s)}" target="_blank" rel="noopener" title="在 Google 財經查看"><strong>${stockHTML(s.symbol)}</strong></a></td>
-      <td class="c-sh">${fmt(s.shares)}<span class="cell-sub">均價 ${fmtPrice(s.avg_cost, cur)}</span></td>
+      <td class="c-sym"><button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(s.symbol)}')" title="看這檔的交易紀錄"><strong>${stockHTML(s.symbol)}</strong></button></td>
+      <td class="c-sh">${fmt(s.shares)}<span class="cell-sub">均價 ${fmtPrice(s.avg_cost, cur)}</span>${s.last_buy_date ? `<span class="cell-sub" title="${s.last_buy_date}">上次買 ${recentDate(s.last_buy_date)}</span>` : ''}</td>
       <td class="c-cost">${fmtCur(costNative, cur)}</td>
       <td class="c-px">${fmtPrice(s.current_price, cur)}${s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="較前一交易日收盤">${fmtPct(s.day_change_pct)}</span>` : ''}</td>
       <td class="c-mv">${fmtCur(s.market_value, cur)}</td>
@@ -1296,6 +1304,84 @@ function renderHoldingRow(s) {
 }
 
 let _holdings = []; // last /api/stocks holdings, for the search box
+
+/** "今天" / "3 天前" / "2 個月前" / "1.5 年前": how long ago a day was, roughly. */
+function agoText(days) {
+  if (days == null) return '';
+  if (days <= 0) return '今天';
+  if (days < 60) return `${days} 天前`;
+  if (days < 365) return `${Math.round(days / 30)} 個月前`;
+  return `${fmtNum(days / 365, 1).replace(/\.0$/, '')} 年前`;
+}
+
+// ---- 個股: one stock's latest trades (tap the stock in 持倉總覽; numbers from /api/stocks/{symbol}/activity) ----
+let _stockModalSym = '';
+
+async function openStockModal(symbol) {
+  _stockModalSym = symbol;
+  const h = _holdings.find(x => x.symbol === symbol);
+  document.getElementById('stock-modal-title').innerHTML = stockHTML(symbol);
+  document.getElementById('stock-modal-pos').innerHTML = h
+    ? `持有 ${fmt(h.shares)} 股 · 均價 ${fmtPrice(h.avg_cost, h.currency)}${h.current_price ? ` · 現價 ${fmtPrice(h.current_price, h.currency)}` : ''}`
+    : '';
+  document.querySelectorAll('#modal-stock .btn-buy, #modal-stock .btn-sell').forEach(b => { b.hidden = !h; });
+  document.getElementById('stock-modal-quote').href = quoteURL(h || { symbol });
+  document.getElementById('stock-modal-facts').innerHTML = '';
+  document.getElementById('stock-modal-count').textContent = '';
+  document.getElementById('stock-modal-all').hidden = true;
+  document.getElementById('stock-modal-tx').innerHTML = '<tr><td colspan="5" class="empty-state">載入中...</td></tr>';
+  openModal('modal-stock');
+  try {
+    const a = await api(`/api/stocks/${encodeURIComponent(symbol)}/activity`);
+    if (_stockModalSym === symbol) renderStockModal(a);
+  } catch (err) {
+    if (_stockModalSym !== symbol) return; // another stock was opened meanwhile
+    document.getElementById('stock-modal-tx').innerHTML = `<tr><td colspan="5" class="empty-state">載入失敗：${escapeHtml(err.message)}</td></tr>`;
+  }
+}
+
+function renderStockModal(a) {
+  const cur = a.currency;
+  const last = (x, what) => x
+    ? `<strong>${recentDate(x.date)}</strong><span>${agoText(x.days_ago)} · ${fmt(x.shares)} 股 @ ${fmtPrice(x.price, cur)}</span>`
+    : `<strong>--</strong><span>還沒有${what}紀錄</span>`;
+  const facts = [
+    `<div><span>上次買入</span>${last(a.last_buy, '買入')}</div>`,
+    `<div><span>上次賣出</span>${last(a.last_sell, '賣出')}</div>`,
+    `<div><span>已實現損益</span><strong>${a.sells ? plSpan(a.realized_pl, v => fmtPLCur(v, cur)) : '--'}</strong><span>${a.sells ? `賣出 ${a.sells} 次` : '還沒賣過'}</span></div>`,
+    `<div><span>已領股利</span><strong>${a.dividends.count ? fmtCur(a.dividends.total, cur) : '--'}</strong><span>${a.dividends.count ? `${a.dividends.count} 次 · 最近 ${recentDate(a.dividends.last_date)}` : '還沒有股利紀錄'}</span></div>`,
+  ];
+  document.getElementById('stock-modal-facts').innerHTML = facts.join('');
+  document.getElementById('stock-modal-count').textContent = a.count
+    ? `共 ${a.count} 筆${a.first_date ? `，從 ${a.first_date} 起` : ''}` : '';
+  const more = document.getElementById('stock-modal-all');
+  more.hidden = a.count <= a.transactions.length;
+  more.textContent = `在交易紀錄看全部 ${a.count} 筆`;
+  document.getElementById('stock-modal-tx').innerHTML = a.transactions.length ? a.transactions.map(t => `
+    <tr>
+      <td title="${t.date}">${recentDate(t.date)}</td>
+      <td>${txTagHTML(t)}</td>
+      <td>${fmt(t.shares)}</td>
+      <td>${t.bonus ? '--' : fmtPrice(t.price, cur)}</td>
+      <td class="${plClass(t.realized_pl)}">${t.action === 'SELL' && t.realized_pl ? fmtPLCur(t.realized_pl, cur) : ''}</td>
+    </tr>`).join('') : '<tr><td colspan="5" class="empty-state">沒有交易紀錄</td></tr>';
+}
+
+/** 「在交易紀錄看全部」: 交易紀錄 searched for this stock, all years. */
+function showStockTransactions() {
+  closeModal('modal-stock');
+  goToTab('stocks', 'transactions');
+  document.getElementById('tx-year-filter').value = '';
+  document.getElementById('tx-search').value = '';
+  setTxSymbol(_stockModalSym);
+}
+
+function tradeFromStockModal(side) {
+  const h = _holdings.find(x => x.symbol === _stockModalSym);
+  if (!h) return;
+  closeModal('modal-stock');
+  openTradeModal(side, h.symbol, h.market, h.currency, h.shares, h.current_price || 0);
+}
 
 async function loadHoldings() {
   try {
@@ -1813,6 +1899,16 @@ async function loadTransactions() {
 
 const onTxSearch = debounce(() => renderTransactions());
 
+let _txSymbol = ''; // 交易紀錄 shows only this stock (個股 window's 「看全部」); '' = all
+
+function setTxSymbol(symbol) {
+  _txSymbol = symbol;
+  const chip = document.getElementById('tx-symbol-chip');
+  chip.hidden = !symbol;
+  chip.textContent = symbol ? `只看 ${stockText(symbol)} ✕` : '';
+  renderTransactions();
+}
+
 /** Search: every word must appear in the symbol, its name, note, date or 買／賣 (台股 / 美股 too). */
 function txMatches(t, words) {
   const text = [t.symbol, stockName(t.symbol), t.note, t.date, t.action === 'BUY' ? '買入' : '賣出', t.market === 'TW' ? '台股' : '美股']
@@ -1823,13 +1919,13 @@ function txMatches(t, words) {
 function renderTransactions() {
   const year = document.getElementById('tx-year-filter').value;
   const words = searchWords('tx-search');
-  const inYear = _txAll.filter(t => !year || (t.date || '').startsWith(year));
+  const inYear = _txAll.filter(t => (!year || (t.date || '').startsWith(year)) && (!_txSymbol || t.symbol === _txSymbol));
   const list = words.length ? inYear.filter(t => txMatches(t, words)) : inYear;
   document.getElementById('tx-count').textContent = _txAll.length ? `${year ? `${year} 年 ` : ''}${inYear.length} 筆` : '';
 
   const summary = document.getElementById('tx-search-summary');
-  summary.hidden = !words.length;
-  if (words.length) {
+  summary.hidden = !words.length && !_txSymbol;
+  if (!summary.hidden) {
     const { count, buys, sells, net_shares: net } = txnListSummary(list); // js/server/stocks.js
     summary.textContent = [`找到 ${count} 筆`, buys && sells ? `買 ${buys} · 賣 ${sells}` : '',
       net != null ? `合計${net >= 0 ? '買進' : '賣出'} ${fmt(Math.abs(net))} 股` : ''].filter(Boolean).join(' · ');
@@ -1850,9 +1946,9 @@ function renderTransactions() {
           <td class="sel-col"><span class="sel-box"></span></td>
           <td>${t.date || '--'}</td>
           <td><strong>${stockHTML(t.symbol)}</strong></td>
-          <td><span class="${t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${t.action === 'BUY' ? '買' : '賣'}</span></td>
+          <td>${txTagHTML(t)}</td>
           <td>${fmt(t.shares)}</td>
-          <td>${t.bonus ? '配股' : fmtNum(t.price, 2)}</td>
+          <td>${t.bonus ? '--' : fmtNum(t.price, 2)}</td>
           <td${feeTitle}>${fees ? fmt(fees, 0) : '--'}</td>
           <td class="${plClass(t.realized_pl)}">${t.realized_pl ? fmtPLCur(t.realized_pl, t.currency) : '--'}</td>
           <td>${escapeHtml(t.note || '')}</td>

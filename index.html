@@ -437,6 +437,7 @@
             <h3>交易紀錄 <small class="card-meta" id="tx-count"></small></h3>
             <div class="header-actions">
               <select id="tx-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderTransactions()"></select>
+              <button type="button" id="tx-symbol-chip" class="filter-chip" hidden onclick="setTxSymbol('')" title="看全部股票"></button>
               <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
               <button class="btn btn-outline btn-sm" onclick="openAIImport('transactions')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
               <button class="btn btn-primary btn-sm" onclick="openTxModal()">+ 補登交易</button>
@@ -1275,6 +1276,39 @@
           <button type="button" class="btn btn-outline" onclick="closeModal('modal-holding')">取消</button>
         </div>
       </form>
+    </div>
+  </dialog>
+
+  <!-- 個股: one holding's latest trades (tap a stock in 持倉總覽; openStockModal) -->
+  <dialog id="modal-stock" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="stock-modal-title">個股</h3>
+        <button class="modal-close" onclick="closeModal('modal-stock')" aria-label="關閉">&times;</button>
+      </div>
+      <p class="form-hint" id="stock-modal-pos"></p>
+      <div class="trend-summary stock-facts" id="stock-modal-facts"></div>
+      <h4 class="stock-modal-sub">最近交易 <small class="card-meta" id="stock-modal-count"></small></h4>
+      <div class="table-wrap">
+        <table class="m-list">
+          <thead>
+            <tr>
+              <th data-m="top">日期</th>
+              <th data-m="top">操作</th>
+              <th>股數</th>
+              <th>價格</th>
+              <th data-m="end">損益</th>
+            </tr>
+          </thead>
+          <tbody id="stock-modal-tx"></tbody>
+        </table>
+      </div>
+      <p class="form-hint chart-note"><a href="#" id="stock-modal-all" onclick="showStockTransactions(); return false"></a></p>
+      <div class="form-actions">
+        <a class="btn btn-outline" id="stock-modal-quote" target="_blank" rel="noopener">Google 財經</a>
+        <button type="button" class="btn btn-buy" onclick="tradeFromStockModal('BUY')">買</button>
+        <button type="button" class="btn btn-sell" onclick="tradeFromStockModal('SELL')">賣</button>
+      </div>
     </div>
   </dialog>
 

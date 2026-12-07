@@ -8,6 +8,7 @@ import { fetchQuotes, invalidateCache, lastFetchTime } from './market.js';
 import { dividendsBySymbol } from './dividends.js';
 import {
   HttpError, badRequest, body, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD, fmtLocal, round2, cmp, sellCostBasis, sellReturnPct, isBonusShares,
+  daysBetween,
 } from './util.js';
 import { replaySymbol, normalizeTxn, applyAutoFee, uncoveredWarnings, fmtShares } from './ledger.js';
 import { estSellCost } from './lots.js';
@@ -38,6 +39,7 @@ export function txnJSON(t) {
   if (t.auto_fee) out.auto_fee = true;
   if (t.manual_pl) out.manual_pl = true;
   if (isBonusShares(t)) out.bonus = true; // 配股
+  if (t.is_transfer === 1) out.transfer = true; // 匯入持倉
   Object.assign(out, {
     currency: t.currency, date: t.date, realized_pl: t.realized_pl,
     note: t.note ?? '', created_at: t.created_at ?? '',
@@ -56,6 +58,50 @@ export function txnListSummary(list) {
   const oneStock = new Set(list.map((t) => t.symbol)).size === 1;
   const net = oneStock ? list.reduce((sum, t) => sum + (t.action === 'BUY' ? t.shares : -t.shares), 0) : null;
   return { count: list.length, buys, sells: list.length - buys, net_shares: net };
+}
+
+/** 上次買: a real purchase, not 配股 (price 0) or 匯入持倉 (its date is when it was typed in, not bought). */
+const isPurchase = (t) => t.action === 'BUY' && !isBonusShares(t) && t.is_transfer !== 1;
+
+/** Own-account trades (of one stock when `symbol` is given), newest first: 交易紀錄 and the 個股 window. */
+function ownTrades(symbol) {
+  return db.where('stock_transactions', (t) => t.account_id == null && (!symbol || t.symbol === symbol))
+    .sort((a, b) => cmp(b.date, a.date) || cmp(b.created_at, a.created_at) || b.id - a.id);
+}
+
+/** symbol -> date of the latest real purchase (持倉 table's 「上次買」). */
+function lastBuyDates() {
+  const out = new Map();
+  for (const t of db.where('stock_transactions', (x) => x.account_id == null && x.date && isPurchase(x))) {
+    if (!out.has(t.symbol) || t.date > out.get(t.symbol)) out.set(t.symbol, t.date);
+  }
+  return out;
+}
+
+/**
+ * 個股 window: one stock's latest trades and what they add up to — last buy / sell (and how many
+ * days ago), total realized P&L and dividends received, in the stock's own currency.
+ * `recent` caps how many trades come back (the rest are in 交易紀錄).
+ */
+export function stockActivity(symbol, recent = 8) {
+  const txns = ownTrades(symbol);
+  const today = db.today();
+  const when = (t) => (t ? { date: t.date, days_ago: t.date ? daysBetween(t.date, today) : null, shares: t.shares, price: t.price } : null);
+  const sells = txns.filter((t) => t.action === 'SELL');
+  // The holding's currency (the trades' as a fallback); dividends in another currency aren't added in
+  const currency = db.findBy('stock_holdings', 'symbol', symbol)?.currency || txns[0]?.currency || '';
+  const div = dividendsBySymbol().find((x) => x.symbol === symbol && x.currency === currency);
+  return {
+    currency,
+    count: txns.length,
+    sells: sells.length,
+    first_date: txns.at(-1)?.date || '',
+    last_buy: when(txns.find(isPurchase)),
+    last_sell: when(sells[0]),
+    realized_pl: round2(sells.reduce((sum, t) => sum + (t.realized_pl || 0), 0)),
+    dividends: { count: div?.count || 0, total: round2(div?.total || 0), last_date: div?.last_date || '' },
+    transactions: txns.slice(0, recent).map(txnJSON),
+  };
 }
 
 export async function portfolioValues() {
@@ -99,9 +145,11 @@ export async function listHoldings() {
   const markets = new Map();
   // Dividends received from what is held (same currency as the holding), for 含股利報酬
   const divs = new Map(dividendsBySymbol().map((x) => [`${x.symbol}\u0000${x.currency}`, x.total]));
+  const lastBuys = lastBuyDates();
 
   for (const h of holdings) {
     const d = holdingDetail(h);
+    d.last_buy_date = lastBuys.get(h.symbol) || '';
     const q = quotes[h.symbol];
     const day = q ? q.change * h.shares : 0; // native currency
     const cost = h.avg_cost * h.shares;
@@ -178,8 +226,7 @@ async function addHolding(req) {
 
 /** Own-account transactions, newest first; ?limit=N for the latest N (the page filters and searches itself). */
 function listTransactions(req) {
-  const txns = db.where('stock_transactions', (t) => t.account_id == null);
-  txns.sort((a, b) => cmp(b.date, a.date) || cmp(b.created_at, a.created_at));
+  const txns = ownTrades();
   const limit = Number(req.query.get('limit')) || txns.length;
   return txns.slice(0, limit).map(txnJSON);
 }
@@ -442,6 +489,7 @@ export function summarizeRealized(yearFilter = '') {
 
 route('GET', '/api/stocks', listHoldings);
 route('POST', '/api/stocks', addHolding);
+route('GET', '/api/stocks/{symbol}/activity', (req) => stockActivity(req.params.symbol));
 route('GET', '/api/transactions', listTransactions);
 route('POST', '/api/transactions', recordTransaction);
 route('PUT', '/api/transactions/{id}', updateTransaction);

@@ -197,3 +197,29 @@ test('only the history SELLs the BUYs can cover are promoted', () => {
   assert.equal(isHistory(ids[2]), true);
   assert.equal(holding('E.TW').shares, 0);
 });
+
+test('stock activity: latest trades, last real purchase, realized P&L and dividends', async () => {
+  insertTxns('A.TW',
+    { action: 'BUY', shares: 100, price: 50, date: '2025-01-02', is_transfer: 1 }, // 匯入持倉
+    { action: 'BUY', shares: 10, price: 60, date: '2026-03-01' },
+    { action: 'SELL', shares: 20, price: 70, date: '2026-04-01' },
+    { action: 'BUY', shares: 3, price: 0, date: '2026-07-15' }, // 配股
+  );
+  insertTxns('B.TW', { action: 'BUY', shares: 1, price: 10, date: '2026-08-01' });
+  db.insert('stock_transactions', { symbol: 'A.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 5, price: 65, fee: 0, tax: 0, realized_pl: 0, date: '2026-09-01', account_id: 9 }); // 代管帳戶
+  db.insert('dividends', { symbol: 'A.TW', currency: 'TWD', amount: 120, date: '2026-07-20' });
+  db.insert('dividends', { symbol: 'A.TW', currency: 'USD', amount: 5, date: '2026-08-20' }); // other currency: not added in
+  replaySymbol('A.TW');
+
+  const a = await handle('/api/stocks/A.TW/activity', { method: 'GET' });
+  assert.equal(a.count, 4);
+  assert.deepEqual(a.transactions.map((t) => t.date), ['2026-07-15', '2026-04-01', '2026-03-01', '2025-01-02']);
+  assert.equal(a.transactions[0].bonus, true);
+  assert.equal(a.transactions[3].transfer, true);
+  assert.equal(a.last_buy.date, '2026-03-01'); // not 配股, not 匯入持倉, not the managed account
+  assert.equal(a.last_sell.date, '2026-04-01');
+  assert.equal(a.realized_pl, 20 * 70 - 20 * 50);
+  assert.deepEqual(a.dividends, { count: 1, total: 120, last_date: '2026-07-20' });
+  assert.equal(a.first_date, '2025-01-02');
+  assert.equal(a.currency, 'TWD');
+});

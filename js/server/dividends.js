@@ -104,8 +104,10 @@ export function dividendsBySymbol() {
   const groups = new Map();
   for (const d of db.all('dividends')) {
     const k = `${d.symbol}\u0000${d.currency}`;
-    const it = groups.get(k) || { symbol: d.symbol, currency: d.currency, total: 0, ttm: 0 };
+    const it = groups.get(k) || { symbol: d.symbol, currency: d.currency, total: 0, ttm: 0, count: 0, last_date: '' };
     it.total += d.amount;
+    it.count++;
+    if (d.date > it.last_date) it.last_date = d.date;
     if (d.date >= cutoff) it.ttm += d.amount;
     groups.set(k, it);
   }
