@@ -1130,6 +1130,10 @@
 
       <div class="card">
         <div class="card-header"><h3><span class="i" data-icon="info"></span>關於</h3></div>
+        <div class="settings-row" id="install-row" hidden>
+          <div><strong>加到主畫面</strong><p class="form-hint">像 App 一樣從手機主畫面（或電腦桌面）開啟，全螢幕、沒有網址列。資料一樣存在這台裝置和你的試算表。</p></div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="installApp()"><span class="i" data-icon="download"></span>加到主畫面</button>
+        </div>
         <div class="settings-row">
           <div><strong>版本</strong> <span id="settings-version" class="text-muted">--</span><p class="form-hint">主畫面 App 沒有重新整理鈕時，用「重新載入」拿到最新版。</p></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="reloadApp()">重新載入</button>
@@ -1308,6 +1312,20 @@
         <a class="btn btn-outline" id="stock-modal-quote" target="_blank" rel="noopener">Google 財經</a>
         <button type="button" class="btn btn-buy" onclick="tradeFromStockModal('BUY')">買</button>
         <button type="button" class="btn btn-sell" onclick="tradeFromStockModal('SELL')">賣</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 加到主畫面的步驟（瀏覽器不能直接安裝時） -->
+  <dialog id="modal-install" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>加到主畫面</h3>
+        <button class="modal-close" onclick="closeModal('modal-install')" aria-label="關閉">&times;</button>
+      </div>
+      <ol id="install-steps" class="install-steps"></ol>
+      <div class="form-actions">
+        <button type="button" class="btn btn-primary" onclick="closeModal('modal-install')">知道了</button>
       </div>
     </div>
   </dialog>

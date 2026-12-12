@@ -254,6 +254,8 @@ const ICONS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
   pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
   trash: '<path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M10 11v6M14 11v6"/>',
+  share: '<path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2h-1"/>',
+  'add-box': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/>',
   'chevron-left': '<path d="m15 18-6-6 6-6"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
@@ -4413,9 +4415,44 @@ function escapeHtml(text) {
 // SECTION: Settings
 // ============================================================
 
+// 加到主畫面：Chrome / Edge / Android 會先發出 beforeinstallprompt，留著等使用者按按鈕再跳安裝；
+// Safari、Firefox 沒有這個事件，就照裝置顯示步驟。已經從主畫面開啟時整列不顯示。
+let _installPrompt = null;
+const isStandaloneApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOSDevice = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); _installPrompt = e; });
+window.addEventListener('appinstalled', () => { _installPrompt = null; });
+
+/** 不能直接安裝時，照裝置列出的步驟（HTML） */
+function installSteps() {
+  const ua = navigator.userAgent;
+  if (isIOSDevice()) return [`<span class="i">${svgIcon('share')}</span>在 Safari 點下方的「分享」按鈕`, `<span class="i">${svgIcon('add-box')}</span>選「加入主畫面」，再按「新增」`];
+  if (/Android/i.test(ua)) return ['打開瀏覽器右上角的選單（⋮）', '選「安裝應用程式」或「加到主畫面」'];
+  if (/Firefox/i.test(ua)) {
+    const key = /Mac/i.test(navigator.platform) ? '⌘ + D' : 'Ctrl + D';
+    return [`Firefox 電腦版不能安裝網頁 App，可以按 ${key} 加入書籤`, '或改用 Chrome／Edge 開啟再安裝'];
+  }
+  return [`Chrome／Edge：點網址列右邊的「安裝」圖示，或在瀏覽器選單裡找「安裝 Finance Watcher」`, 'Mac 的 Safari：選單列「檔案 › 加入 Dock」'];
+}
+
+async function installApp() {
+  if (_installPrompt) {
+    const prompt = _installPrompt;
+    _installPrompt = null;  // 每個事件只能跳一次
+    prompt.prompt();
+    const { outcome } = await prompt.userChoice;
+    if (outcome === 'accepted') showToast('已加到主畫面', 'success');
+    return;
+  }
+  document.getElementById('install-steps').innerHTML = installSteps().map(s => `<li>${s}</li>`).join('');
+  openModal('modal-install');
+}
+
 async function loadSettings() {
   try {
     window.renderCloudStatus?.();
+    document.getElementById('install-row').hidden = isStandaloneApp();
 
     // Version
     try {

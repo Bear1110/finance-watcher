@@ -2377,3 +2377,6 @@ body[data-tab="expenses"] .fab { display: flex; }
   .m-list td[data-m="wide"] { flex-basis: 100%; }
   .m-list td[colspan]:not([data-m]) { order: 0; flex-basis: 100%; }
 }
+
+/* 加到主畫面的步驟 */
+.install-steps { margin: 0 0 8px; padding-inline-start: 1.4rem; display: flex; flex-direction: column; gap: 10px; }
