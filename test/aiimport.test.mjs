@@ -19,11 +19,21 @@ const CLOSES = {
   '00881.TW': { '2024-10-18': 25.0, '2024-11-14': 24.3 },
   '4128.TWO': { '2023-08-22': 48.0, '2023-09-05': 49.0 }, // 上櫃: only .TWO exists
   'JPYTWD=X': { '2026-10-02': 0.21, '2026-10-05': 0.215 }, // 10/3–4 is a weekend
+  'CNYTWD=X': { '2026-12-11': 4.95 }, // Yahoo keeps only the latest day of this pair
+  'USDTWD=X': { '2026-10-02': 32.4, '2026-10-05': 32.5 },
+  'CNY=X': { '2026-10-02': 7.2, '2026-10-05': 7.25 },
+  'EURTWD=X': { '2026-12-11': 36 }, // answered whatever the range (see IGNORES_RANGE)
+  'EUR=X': { '2026-10-05': 0.9 },
+  'THB=X': { '2026-10-05': 32.5 },  // no THBTWD=X at all: 404
 };
+const IGNORES_RANGE = new Set(['EURTWD=X']);
 globalThis.fetch = async (url) => {
   const sym = decodeURIComponent((String(url).match(/\/chart\/([^?]+)/) || [])[1] || '');
-  const bars = Object.entries(CLOSES[sym] || {});
-  if (!bars.length) return new Response('not found', { status: 404 });
+  if (!CLOSES[sym]) return new Response('not found', { status: 404 });
+  const q = new URL(url).searchParams;
+  const [from, to] = [Number(q.get('period1')) || 0, Number(q.get('period2')) || Infinity];
+  const bars = Object.entries(CLOSES[sym])
+    .filter(([d]) => { if (IGNORES_RANGE.has(sym)) return true; const t = Date.parse(`${d}T01:00:00Z`) / 1000; return t >= from && t < to; });
   const ts = bars.map(([d]) => Date.parse(`${d}T01:00:00Z`) / 1000);
   return Response.json({ chart: { result: [{ meta: { gmtoffset: 28800 }, timestamp: ts, indicators: { quote: [{ close: bars.map(([, c]) => c) }] } }], error: null } });
 };
@@ -98,6 +108,23 @@ test('expenses: foreign currency gets the market rate of its date (or the last t
   assert.deepEqual(r.errors.map((e) => e.index), [2, 3]);
   assert.match(r.errors[0].error, /KRW 匯率/);
   assert.match(r.errors[1].error, /不支援的幣別/);
+});
+
+test('expenses: a pair without history (CNY) goes through the US dollar', async () => {
+  const text = JSON.stringify({ expenses: [{ date: '2026-10-05', category: '飲食', amount: 100, currency: 'CNY' }] });
+  const r = (await parseImport(text)).expenses;
+  assert.equal(r.errors.length, 0);
+  assert.equal(r.records[0].fx_rate.toFixed(4), (32.5 / 7.25).toFixed(4));
+});
+
+test('expenses: a later day\'s direct rate or a 404 still goes through the US dollar', async () => {
+  const text = JSON.stringify({ expenses: [
+    { date: '2026-10-05', category: '飲食', amount: 10, currency: 'EUR' }, // only a 12/11 bar comes back
+    { date: '2026-10-05', category: '飲食', amount: 10, currency: 'THB' }, // THBTWD=X: 404
+  ] });
+  const r = (await parseImport(text)).expenses;
+  assert.equal(r.errors.length, 0);
+  assert.deepEqual(r.records.map((e) => e.fx_rate.toFixed(4)), [(32.5 / 0.9).toFixed(4), (32.5 / 32.5).toFixed(4)]);
 });
 
 test('a bare array is read as the requested kind', async () => {

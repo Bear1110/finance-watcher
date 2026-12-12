@@ -249,9 +249,35 @@ export async function fetchFxRate(currency, date) {
   let out;
   if (proxy) {
     const utc = (d) => new Date(`${d}T00:00:00Z`);
-    const bars = await fetchDailyCloses(symbol, utc(addDays(date, -10)), utc(addDays(date, 1)));
-    const bar = bars.filter((b) => b.date <= date).pop() || bars[0];
-    if (!bar) throw new Error(`查不到 ${currency} 匯率`);
+    // { onOrBefore: that day's or the last trading day's bar, any: the first bar } (nulls if none)
+    const closesNear = async (sym) => {
+      const bars = await fetchDailyCloses(sym, utc(addDays(date, -10)), utc(addDays(date, 1)));
+      return { onOrBefore: bars.filter((b) => b.date <= date).pop() || null, any: bars[0] || null };
+    };
+    // A direct pair with no data (empty, 404 or a Yahoo error) still tries the US dollar route
+    let direct = { onOrBefore: null, any: null };
+    let directErr = null;
+    try {
+      direct = await closesNear(symbol);
+    } catch (err) {
+      directErr = err;
+    }
+    let bar = direct.onOrBefore;
+    if (!bar && currency !== 'USD') {
+      // Yahoo keeps almost no history for some pairs (CNYTWD=X has only the latest day):
+      // go through the US dollar, 1 CNY = (TWD per USD) / (CNY per USD)
+      try {
+        const [usd, cur] = await Promise.all([closesNear(USDTWD_SYMBOL), closesNear(`${currency}=X`)]);
+        if (usd.onOrBefore && cur.onOrBefore) {
+          const d = usd.onOrBefore.date < cur.onOrBefore.date ? usd.onOrBefore.date : cur.onOrBefore.date;
+          bar = { close: usd.onOrBefore.close / cur.onOrBefore.close, date: d };
+        }
+      } catch (err) {
+        if (!direct.any) throw directErr || err; // offline: keep the network error
+      }
+    }
+    bar ||= direct.any; // last resort: the direct pair's nearest bar after the date
+    if (!bar) throw directErr || new Error(`查不到 ${currency} 匯率`);
     out = { rate: bar.close, date: bar.date };
   } else {
     const price = (await fallbackQuotes([symbol]))[symbol]?.price;

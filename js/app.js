@@ -3338,7 +3338,10 @@ async function lookupExpenseFx() {
     if (r.estimated) {
       // Offline: saved as an estimate (fx_pending) and replaced by the market rate once online
       rate.dataset.estimated = '';
-      setFxSource(`離線，先用${r.date ? ` ${shortDate(r.date)} ` : '之前'}的匯率估算，有網路時自動更新`);
+      const since = r.date ? ` ${shortDate(r.date)} ` : '之前';
+      setFxSource(navigator.onLine
+        ? `查不到當天匯率，先用${since}的匯率估算，之後會自動再查`
+        : `離線，先用${since}的匯率估算，有網路時自動更新`);
     } else {
       delete rate.dataset.estimated;
       setFxSource(`${shortDate(r.date)} 市場匯率`);
@@ -3552,7 +3555,7 @@ function editExpense(id) {
     const rate = expField('fx_rate');
     delete rate.dataset.manual;
     rate.dataset.estimated = '';
-    setFxSource('離線估算，有網路時自動更新');
+    setFxSource('估算的匯率，查得到當天匯率時自動更新');
   }
 
 
@@ -3855,7 +3858,7 @@ function setCategoryFilter(cat) {
 /** TWD records as before; foreign ones in their currency with the TWD value underneath. */
 function expAmountCell(e) {
   if ((e.currency || 'TWD') === 'TWD') return fmtTWD(e.amount);
-  const est = e.fx_pending ? '<span title="離線時記的，用之前的匯率估算；有網路時自動更新"> · 估算</span>' : '';
+  const est = e.fx_pending ? '<span title="記的時候查不到當天匯率（離線或沒有資料），先用之前的匯率估算；查得到時自動更新"> · 估算</span>' : '';
   return `${fmtMoney(e.amount, e.currency)}<span class="cell-sub">≈ ${fmtTWD(e.amount_twd)}${est}</span>`;
 }
 
