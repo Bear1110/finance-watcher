@@ -4416,13 +4416,19 @@ function escapeHtml(text) {
 // ============================================================
 
 // 加到主畫面：Chrome / Edge / Android 會先發出 beforeinstallprompt，留著等使用者按按鈕再跳安裝；
-// Safari、Firefox 沒有這個事件，就照裝置顯示步驟。已經從主畫面開啟時整列不顯示。
+// Safari、Firefox 沒有這個事件，就照裝置顯示步驟。已經從主畫面開啟、或剛從這個分頁裝好時整列不顯示。
 let _installPrompt = null;
-const isStandaloneApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let _appInstalled = false; // 從這個分頁裝好了（分頁本身還是瀏覽器模式，standalone 判斷不出來）
+const isStandaloneApp = () => _appInstalled || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function markInstalled() {
+  _installPrompt = null;
+  _appInstalled = true;
+  document.getElementById('install-row').hidden = true;
+}
 const isIOSDevice = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); _installPrompt = e; });
-window.addEventListener('appinstalled', () => { _installPrompt = null; });
+window.addEventListener('appinstalled', markInstalled);
 
 /** 不能直接安裝時，照裝置列出的步驟（HTML） */
 function installSteps() {
@@ -4442,7 +4448,7 @@ async function installApp() {
     _installPrompt = null;  // 每個事件只能跳一次
     prompt.prompt();
     const { outcome } = await prompt.userChoice;
-    if (outcome === 'accepted') showToast('已加到主畫面', 'success');
+    if (outcome === 'accepted') { markInstalled(); showToast('已加到主畫面', 'success'); }
     return;
   }
   document.getElementById('install-steps').innerHTML = installSteps().map(s => `<li>${s}</li>`).join('');
