@@ -1307,7 +1307,10 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
    Responsive: phone < 600px, tablet ≥ 600px, desktop ≥ 900px
    ============================================================ */
 :root {
-  --tabbar-h: 56px;
+  --tabbar-h: 60px;
+  --tabbar-gap: 10px; /* 手機底部分頁膠囊離邊緣多遠 */
+  --tabbar-dot: 48px; /* 縮起來的小圓 */
+  --tabbar-space: calc(var(--tabbar-h) + var(--tabbar-gap) + env(safe-area-inset-bottom)); /* 內容底下要讓出多少 */
 }
 
 /* Never let one wide element scroll the whole page sideways. */
@@ -1326,57 +1329,62 @@ body { overflow-x: clip; }
   .nav-brand span { display: inline; }
   .nav-privacy { margin: 0 0.25rem 0 auto; }
 
+  /* 底部分頁列：浮在內容上的毛玻璃膠囊。往下滑縮成左下角一顆小圓（只剩現在這頁的圖示），往上滑、點它、換頁、回到最上面再展開（js/tabbar.js） */
   .nav-tabs {
+    --pill-w: calc(100% - 2 * var(--tabbar-gap) - env(safe-area-inset-left) - env(safe-area-inset-right));
     position: fixed;
-    left: 0; right: 0; bottom: 0;
-    height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
-    padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
-    background: var(--bg-secondary);
-    border-top: 1px solid var(--border-color);
-    gap: 0;
+    left: calc(var(--tabbar-gap) + env(safe-area-inset-left));
+    bottom: calc(var(--tabbar-gap) + env(safe-area-inset-bottom));
+    width: var(--pill-w);
+    height: var(--tabbar-h);
+    padding: 4px;
+    gap: 2px;
+    border-radius: 999px;
+    background: var(--bg-secondary); /* 不支援 color-mix 的瀏覽器：實心 */
+    background: color-mix(in srgb, var(--bg-secondary) 72%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+    border: 1px solid var(--border-color);
+    border-color: color-mix(in srgb, var(--border-color) 80%, transparent);
+    box-shadow: var(--shadow-lg);
     z-index: 1000;
-    overflow-y: hidden;
+    overflow: hidden;
+    transition: width 0.32s cubic-bezier(.3, .7, .2, 1), height 0.32s cubic-bezier(.3, .7, .2, 1);
   }
-  .tab-btn { flex: 1 0 auto;
+  .tab-btn {
+    flex: 1 1 0;
+    min-width: 0;
     flex-direction: column;
     justify-content: center;
-    gap: 3px;
-    min-width: 3.25rem;
-    height: var(--tabbar-h);
-    padding: 0 0.35rem;
-    font-size: 0.72rem;
-    border-radius: 0;
-    border-top: 2px solid transparent;
-    background: none; }
-  @media (hover: hover) {
-    .tab-btn:hover {
-      flex: 1 0 auto;
-      flex-direction: column;
-      justify-content: center;
-      gap: 3px;
-      min-width: 3.25rem;
-      height: var(--tabbar-h);
-      padding: 0 0.35rem;
-      font-size: 0.72rem;
-      border-radius: 0;
-      border-top: 2px solid transparent;
-      background: none;
-    }
+    gap: 2px;
+    height: 100%;
+    padding: 0;
+    font-size: 0.68rem;
+    border-radius: 999px;
+    background: none;
+    overflow: hidden;
+    transition: flex-grow 0.32s cubic-bezier(.3, .7, .2, 1), opacity 0.2s, visibility 0.32s, background-color 0.2s, color 0.2s;
   }
-  .tab-btn.active {
-    background: var(--accent-subtle);
-    border-top-color: var(--accent);
+  .tab-btn.active { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .tab-btn .tab-icon { width: 22px; height: 22px; }
+  .tab-label { transition: opacity 0.2s; }
+
+  .tabbar-collapsed .nav-tabs { --pill-w: var(--tabbar-dot); height: var(--tabbar-dot); padding: 0; gap: 0; cursor: pointer; }
+  .tabbar-collapsed .tab-btn:not(.active) { flex-grow: 0; opacity: 0; visibility: hidden; } /* visibility：看不見的也不能用 Tab 鍵、報讀器點到 */
+  .tabbar-collapsed .tab-label { opacity: 0; position: absolute; }
+  .tabbar-collapsed .tab-btn.active { background: none; }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-tabs, .tab-btn, .tab-label { transition: none; }
   }
-  .tab-btn .tab-icon { width: 20px; height: 20px; }
 
   #app-content {
     margin-top: calc(var(--nav-height) + env(safe-area-inset-top));
-    padding: 0.75rem 0.75rem calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1.25rem);
+    padding: 0.75rem 0.75rem calc(var(--tabbar-space) + 1.25rem);
   }
 
   #toast-container {
     top: auto;
-    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 0.75rem);
+    bottom: calc(var(--tabbar-space) + 0.75rem);
     left: 0.75rem;
     right: 0.75rem;
   }
@@ -1603,7 +1611,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 @media (max-width: 599px) {
   .fab {
     right: 1rem;
-    bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 1rem);
+    bottom: calc(var(--tabbar-space) + 1rem);
   }
 }
 

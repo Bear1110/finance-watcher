@@ -7,6 +7,7 @@ import { badRequest, body } from './server/util.js';
 import { calcInfo } from './server/amount.js';
 import { VERSION } from './version.js';
 import { watchForUpdate } from './update.js';
+import { initTabbar } from './tabbar.js';
 import * as sync from './cloud/sync.js';
 import { BACKUP_FORMAT, BACKUP_GROUPS } from './server/settings.js';
 
@@ -275,6 +276,7 @@ db.onChange(() => { window.invalidatePerf?.(); window.invalidateDataCheck?.(); }
 
 db.onChange(() => renderCloudStatus());
 sync.initSync();
+initTabbar(); // 手機底部分頁列：往下滑縮成左下角小圓（js/tabbar.js，來源：reze-helper）
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch((e) => console.warn('sw register failed', e));
