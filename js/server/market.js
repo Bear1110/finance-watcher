@@ -6,6 +6,11 @@
 // proxy, quotes and the USD/TWD rate fall back to a provider registered by the
 // cloud layer (GOOGLEFINANCE in the user's sheet); history and dividends are
 // then unavailable.
+//
+// US prices: Yahoo only has the regular session plus pre/post-market, not the
+// overnight session (23-hour trading since 2026-12-06). The proxy's /live route
+// (Tiingo's 24x5 feed) has every session, so US quotes take their price from it
+// when it answers; without it (worker has no Tiingo token) they stay Yahoo's.
 
 import { DEFAULT_YAHOO_PROXY } from '../config.js';
 import { today } from './db.js';
@@ -162,14 +167,64 @@ export async function fetchQuotes(symbols) {
     }
     return results;
   }
-  await Promise.all(toFetch.map(async (s) => {
-    try {
-      results[s] = await fetchQuote(s);
-    } catch (e) {
-      console.warn(`failed to fetch quote for ${s}:`, e.message);
-    }
-  }));
+  const [, live] = await Promise.all([
+    Promise.all(toFetch.map(async (s) => {
+      try {
+        results[s] = await fetchQuote(s);
+      } catch (e) {
+        console.warn(`failed to fetch quote for ${s}:`, e.message);
+      }
+    })),
+    fetchLiveUS(toFetch),
+  ]);
+  // The quote objects are the cached ones, so the live price stays for the cache's lifetime
+  for (const [s, l] of Object.entries(live)) if (results[s]) applyLive(results[s], l);
   return results;
+}
+
+// ---------------------------------------------------------------- US live price (every session)
+
+// Yahoo's US symbols have no exchange suffix (2330.TW, USDTWD=X and ^GSPC are not US stocks)
+const isUSTicker = (s) => /^[A-Z][A-Z0-9-]*$/.test(s);
+
+const ET_CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+/** US trading session at a time: 'pre' 04:00–09:30, 'regular' to 16:00, 'post' to 20:00, else 'overnight' (New York time). */
+export function usSession(ms) {
+  const [h, m] = ET_CLOCK.format(ms).split(':').map(Number);
+  const t = h * 60 + m;
+  if (t >= 4 * 60 && t < 9 * 60 + 30) return 'pre';
+  if (t >= 9 * 60 + 30 && t <= 16 * 60) return 'regular'; // the closing print is stamped 16:00
+  if (t > 16 * 60 && t < 20 * 60) return 'post';
+  return 'overnight';
+}
+
+/** Latest US prices from the proxy's /live route: { SYM: { price, prevClose, at } }; {} when unavailable. */
+async function fetchLiveUS(symbols) {
+  const us = symbols.filter(isUSTicker);
+  if (!us.length) return {};
+  let rows;
+  try {
+    rows = await proxyGetJSON(`/live?tickers=${us.join(',')}`, 'live');
+  } catch {
+    return {}; // proxy without a Tiingo token (404), rate limit or network: Yahoo's price stays
+  }
+  const out = {};
+  for (const r of Array.isArray(rows) ? rows : []) {
+    const at = Date.parse(r.timestamp);
+    if (r.tngoLast > 0 && !Number.isNaN(at)) out[String(r.ticker).toUpperCase()] = { price: r.tngoLast, prevClose: r.prevClose, at };
+  }
+  return out;
+}
+
+/** Puts a live price on a Yahoo quote: price, change vs the last regular close, and its session. */
+function applyLive(q, l) {
+  const prevClose = l.prevClose > 0 ? l.prevClose : q.price - q.change;
+  q.price = l.price;
+  q.change = prevClose > 0 ? l.price - prevClose : 0;
+  q.change_percent = prevClose > 0 ? q.change / prevClose * 100 : 0;
+  q.session = usSession(l.at);
+  q.price_at = new Date(l.at).toISOString();
 }
 
 // ---------------------------------------------------------------- forex

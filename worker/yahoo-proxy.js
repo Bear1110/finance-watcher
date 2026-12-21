@@ -10,6 +10,9 @@
 //     （ETF 前十大成分股；Yahoo 這支要 cookie + crumb，由 Worker 代為取得）
 //   GET https://<worker>/tw-names?codes=2330,0050,00679B
 //     （台股中文名稱，來自證交所的公開資料（上市清單＋ISIN 查詢）；回傳 { "2330": "台積電", ... }）
+//   GET https://<worker>/live?tickers=AAPL,VOO
+//     （美股即時價，含盤前、盤後、夜盤：Tiingo 的 24x5 報價，原樣回傳。Yahoo 沒有夜盤價。
+//      要先設 Tiingo 的 API token：`npx wrangler secret put TIINGO_TOKEN`；沒設時回 404，網頁改用 Yahoo）
 
 // 允許的網站來源；自己的 GitHub Pages 網域與本機開發。
 const ALLOWED_ORIGINS = [
@@ -98,6 +101,36 @@ async function twNames(codes, ctx) {
   return out;
 }
 
+// ---- 美股即時價（Tiingo 24x5）：免費方案每小時 50 次，所以同一組代號快取 60 秒
+const LIVE_TTL = 60;
+const US_TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+
+async function liveResponse(url, origin, env, ctx) {
+  if (!env.TIINGO_TOKEN) return new Response('not configured', { status: 404, headers: cors(origin) });
+  const tickers = [...new Set((url.searchParams.get('tickers') || '').toUpperCase().split(','))]
+    .filter((t) => US_TICKER_RE.test(t)).sort().slice(0, 100);
+  if (!tickers.length) return new Response('bad request', { status: 400, headers: cors(origin) });
+  const upstream = `https://api.tiingo.com/tiingo/equity/intraday/?tickers=${tickers.join(',')}`;
+  const cacheKey = new Request(upstream); // 不含 token
+  let resp = await caches.default.match(cacheKey);
+  if (!resp) {
+    try {
+      resp = await fetch(upstream, { headers: { Authorization: `Token ${env.TIINGO_TOKEN}` } });
+    } catch (e) {
+      resp = new Response(`upstream error: ${e.message}`, { status: 502 });
+    }
+    if (resp.ok) {
+      resp = new Response(resp.body, resp);
+      resp.headers.delete('Set-Cookie');
+      resp.headers.set('Cache-Control', `public, max-age=${LIVE_TTL}`);
+      ctx.waitUntil(caches.default.put(cacheKey, resp.clone()));
+    }
+  }
+  const out = new Response(resp.body, resp);
+  for (const [k, v] of Object.entries(cors(origin))) out.headers.set(k, v);
+  return out;
+}
+
 async function twNamesResponse(url, origin, ctx) {
   const codes = (url.searchParams.get('codes') || '').toUpperCase().split(',').filter((c) => TW_CODE_RE.test(c)).slice(0, 300);
   if (!codes.length) return new Response('bad request', { status: 400, headers: cors(origin) });
@@ -178,6 +211,7 @@ export default {
 
     const url = new URL(request.url);
     if (url.pathname === '/tw-names') return twNamesResponse(url, origin, ctx);
+    if (url.pathname === '/live') return liveResponse(url, origin, env, ctx);
 
     const r = route(url);
     if (!r) return new Response('bad request', { status: 400, headers: cors(origin) });

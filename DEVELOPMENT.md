@@ -61,7 +61,7 @@
 
 ## 行情
 
-Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求經過代理轉送：大多是 Yahoo chart API（`/v8/finance/chart`），穿透持股另用 `quoteSummary` 的 `topHoldings`（`/v10/finance/quoteSummary`，Yahoo 要 cookie + crumb，由 Worker 代拿；只允許 `quoteType`、`topHoldings` 兩個模組）。台股中文名稱走 Worker 的 `/tw-names?codes=2330,0050`（Worker 用證交所的上市每日收盤清單，查不到的上櫃／興櫃再逐一查證交所 ISIN 頁；結果快取一天。櫃買中心的 openapi 會擋 Cloudflare，不能用）。Worker 改過要重新部署：
+Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求經過代理轉送：大多是 Yahoo chart API（`/v8/finance/chart`），穿透持股另用 `quoteSummary` 的 `topHoldings`（`/v10/finance/quoteSummary`，Yahoo 要 cookie + crumb，由 Worker 代拿；只允許 `quoteType`、`topHoldings` 兩個模組）。台股中文名稱走 Worker 的 `/tw-names?codes=2330,0050`（Worker 用證交所的上市每日收盤清單，查不到的上櫃／興櫃再逐一查證交所 ISIN 頁；結果快取一天。櫃買中心的 openapi 會擋 Cloudflare，不能用）。美股現價另外走 Worker 的 `/live?tickers=AAPL,VOO`（Tiingo 24x5 報價）：Yahoo 只有正規盤和盤前／盤後，沒有 2026-12-06 起的夜盤；Tiingo 有每個時段，報價會帶時段（盤前／盤後／夜盤，畫面標在漲跌幅旁）。token 存在 Worker 的 secret（`cd worker && npx wrangler secret put TIINGO_TOKEN`），不進 repo；沒設或 Tiingo 不回（免費方案每小時 50 次）時，美股照舊用 Yahoo 的價格。Worker 改過要重新部署：
 
 1. Cloudflare 後台 → Workers → 建立 → 貼上 `worker/yahoo-proxy.js` → 部署
 2. 把 `ALLOWED_ORIGINS` 改成自己的 GitHub Pages 網域

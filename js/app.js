@@ -1286,16 +1286,20 @@ function quoteURL(s) {
   return `https://www.google.com/search?q=${encodeURIComponent(`${code} 股價`)}`;
 }
 
+// 美股報價的時段（正規盤不標）
+const SESSION_LABEL = { pre: '盤前', post: '盤後', overnight: '夜盤' };
+
 function renderHoldingRow(s) {
   const cur = s.currency;
   const costNative = (s.avg_cost || 0) * (s.shares || 0);
   const dm = divMetrics(s.unrealized_pl || 0, costNative, s.market_value || 0, _divBySymbol[s.symbol]);
+  const session = SESSION_LABEL[s.price_session];
   return `
     <tr>
       <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>
       <td class="c-sh">${fmt(s.shares)}<span class="cell-sub">均價 ${fmtPrice(s.avg_cost, cur)}</span>${s.last_buy_date ? `<span class="cell-sub" title="${s.last_buy_date}">上次買 ${recentDate(s.last_buy_date)}</span>` : ''}</td>
       <td class="c-cost">${fmtCur(costNative, cur)}</td>
-      <td class="c-px">${fmtPrice(s.current_price, cur)}${s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="較前一交易日收盤">${fmtPct(s.day_change_pct)}</span>` : ''}</td>
+      <td class="c-px">${fmtPrice(s.current_price, cur)}${s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="${session ? `${session}價，` : ''}較前一交易日收盤">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>` : ''}</td>
       <td class="c-mv">${fmtCur(s.market_value, cur)}</td>
       ${plCell(s.unrealized_pl, s.pl_percent, cur)}${divCells(dm, cur)}
       <td class="c-act action-buttons">

@@ -160,6 +160,7 @@ export async function listHoldings() {
       d.type = q.type;
       d.day_change_twd = toTWD(day, h.currency, rate);
       d.day_change_pct = q.change_percent;
+      d.price_session = q.session || ''; // US only, from the live feed: pre / regular / post / overnight
       d.market_value = q.price * h.shares;
       // Net of what selling now would cost (台股 fee + tax), like a broker app's 預估損益
       d.unrealized_pl = (q.price - h.avg_cost) * h.shares - estSellCost(h.market, h.symbol, h.shares, q.price, discount);
