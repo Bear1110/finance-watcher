@@ -694,6 +694,18 @@
         </div>
       </div>
 
+      <!-- 跟過去的自己比 (spending.js): follows the period above -->
+      <div class="card" id="exp-insight-card" hidden>
+        <div class="card-header">
+          <h3><span id="exp-insight-title"></span> <small class="card-meta" id="exp-insight-meta"></small></h3>
+        </div>
+        <ul class="insight-list" id="exp-insight-list"></ul>
+        <details class="insight-history" id="exp-history">
+          <summary>歷年分類支出</summary>
+          <div class="table-wrap" id="exp-history-table"></div>
+        </details>
+      </div>
+
       <div class="grid-2" style="margin-bottom:20px">
         <div class="card">
           <div class="card-header">
@@ -704,7 +716,7 @@
             </div>
           </div>
           <div id="exp-cat-list" class="cat-rank"></div>
-          <p class="form-hint chart-note">點分類可篩選下方明細。</p>
+          <p class="form-hint chart-note" id="exp-cat-note">點分類可篩選下方明細。</p>
         </div>
         <div class="card">
           <div class="card-header">

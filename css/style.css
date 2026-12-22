@@ -1526,7 +1526,7 @@ body { overflow-x: clip; }
   display: grid;
   grid-template-columns: 5.5em 1fr auto 3.6em;
   align-items: center;
-  gap: 10px;
+  gap: 2px 10px;
   width: 100%;
   padding: 7px 8px;
   border: none;
@@ -1573,9 +1573,37 @@ body { overflow-x: clip; }
 .filter-chip,
 .cat-chip.active { border-color: var(--accent); background: var(--accent-subtle); color: var(--accent); }
 
-@media (max-width: 599px) {
-  .cat-row { grid-template-columns: 4.5em 1fr auto 3.2em; gap: 8px; }
+/* Under a row: records and what the period is compared with (跟過去的自己比) */
+.cat-track { position: relative; }
+.cat-base { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text-primary); opacity: 0.75; }
+.cat-sub { grid-column: 1 / -1; font-size: 0.75rem; color: var(--text-muted); line-height: 1.4; }
+.cat-flag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--yellow-bg);
+  color: var(--yellow);
 }
+
+@media (max-width: 599px) {
+  .cat-row { grid-template-columns: 4.5em 1fr auto 3.2em; column-gap: 8px; }
+}
+
+/* 跟過去的自己比 */
+.insight-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; line-height: 1.55; }
+.insight { display: flex; gap: 8px; }
+.insight::before { flex: none; width: 1em; text-align: center; content: '•'; color: var(--text-muted); }
+.insight-warn::before { content: '▲'; color: var(--yellow); font-size: 0.75em; line-height: 2.1; }
+.insight-down::before { content: '▼'; color: var(--text-secondary); font-size: 0.75em; line-height: 2.1; }
+.insight-ok::before { content: '✓'; color: var(--green); }
+.insight strong { font-weight: 600; color: var(--text-heading); }
+.insight-history { margin-top: 14px; }
+.insight-history > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
+.insight-history[open] > summary { margin-bottom: 8px; }
+.history-table th, .history-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.history-table th:not(:first-child), .history-table td:not(:first-child) { text-align: right; }
+.history-table .total-row td { font-weight: 600; border-top: 1px solid var(--border-color); }
 
 /* Floating add button (收支 tab only) */
 .fab {

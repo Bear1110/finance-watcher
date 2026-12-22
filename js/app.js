@@ -3629,6 +3629,7 @@ function stepExpPeriod(delta) {
 let _expCatType = 'expense';   // category ranking shows expense or income
 let _expCatFilter = null;      // raw category clicked in the ranking ('' = 未分類); null = no filter
 let _expStats = null;          // /api/expenses/stats of the selected year
+let _expInsights = null;       // /api/expenses/insights of the selected period (spending.js)
 let _expAll = [];              // /api/expenses
 let _expMonthlyChart = null;
 
@@ -3712,16 +3713,28 @@ async function loadExpenseStats() {
   }
 }
 
-/** Everything below the period selector, from the cached data (no fetch). */
-function renderExpensePage() {
+/**
+ * Everything below the period selector from the cached year's stats, right away; then this period's
+ *「跟過去的自己比」(spending.js), which also adds the lines under the ranking.
+ */
+let _expInsightSeq = 0;
+async function renderExpensePage() {
   if (!_expStats) return; // not loaded yet
+  const year = expYear();
   const month = expMonth();
+  if (_expInsights && (_expInsights.year !== year || _expInsights.month !== month)) _expInsights = null; // another period's
   document.getElementById('exp-prev').disabled = !nextExpPeriod(-1);
   document.getElementById('exp-next').disabled = !nextExpPeriod(1);
   renderExpenseSummary(_expStats, month);
   renderCategoryRank(_expStats, month);
   renderMonthlyChart(_expStats, month);
   renderExpenseTable(month);
+  const seq = ++_expInsightSeq;
+  const insights = await api(`/api/expenses/insights?year=${year}&month=${month}`).catch(() => null);
+  if (seq !== _expInsightSeq) return; // the period changed meanwhile
+  _expInsights = insights;
+  renderInsights(insights);
+  renderCategoryRank(_expStats, month);
 }
 
 /** Percent change vs. a previous value, or '' when there is nothing to compare. */
@@ -3731,7 +3744,9 @@ function changeText(cur, prev, label) {
   return `${label} ${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
 }
 
-const savingRate = (income, expense) => (income > 0 ? `${((income - expense) / income * 100).toFixed(1)}%` : '--');
+/** A saving rate % (or null without income) as text. */
+const rateText = (v) => (v == null ? '--' : `${v.toFixed(1)}%`);
+const savingRate = (income, expense) => rateText(income > 0 ? (income - expense) / income * 100 : null);
 
 function renderExpenseSummary(stats, month) {
   const sumOf = (ms, k) => ms.reduce((s, m) => s + m[k], 0);
@@ -3777,20 +3792,157 @@ function renderCategoryRank(stats, month) {
   }
   const rows = Object.entries(totals).sort((a, b) => b[1] - a[1]);
   const el = document.getElementById('exp-cat-list');
+  document.getElementById('exp-cat-note').textContent = month && _expInsights?.base
+    ? '點分類可篩選下方明細；長條上的細線是你平常一個月花多少。' : '點分類可篩選下方明細。';
   if (!rows.length) {
     el.innerHTML = `<p class="empty-state">這段期間沒有${_expCatType === 'income' ? '收入' : '支出'}紀錄</p>`;
     return;
   }
   const sum = rows.reduce((s, r) => s + r[1], 0);
   const max = rows[0][1];
+  const info = new Map((_expInsights?.categories || []).filter(c => c.type === _expCatType).map(c => [c.category, c]));
   el.style.setProperty('--cat-color', seriesColor(_expCatType));
-  el.innerHTML = rows.map(([c, v]) => `
+  el.innerHTML = rows.map(([c, v]) => {
+    const ins = info.get(c);
+    const base = ins?.base?.kind === 'regular'
+      ? `<i class="cat-base" style="left:${Math.min(100, ins.base.median / max * 100).toFixed(1)}%"></i>` : '';
+    return `
     <button type="button" class="cat-row${c === _expCatFilter ? ' active' : ''}" data-cat="${escapeAttr(c)}" onclick="setCategoryFilter(this.dataset.cat)">
       <span class="cat-name">${escapeHtml(catDisplay(c))}</span>
-      <span class="source-bar cat-track"><span style="width:${(v / max * 100).toFixed(1)}%"></span></span>
+      <span class="source-bar cat-track"><span style="width:${(v / max * 100).toFixed(1)}%"></span>${base}</span>
       <span class="cat-amt">${fmtTWD(v)}</span>
       <span class="cat-pct">${(v / sum * 100).toFixed(1)}%</span>
-    </button>`).join('');
+      ${catRowSub(ins, month)}
+    </button>`;
+  }).join('');
+}
+
+/** 平常 of a category as text: NT$ 6,000～8,000, or one amount when the middle half is flat. */
+function usualRange(b) {
+  return Math.round(b.low) === Math.round(b.high) ? fmtTWD(b.median) : `${fmtTWD(b.low)}～${fmt(b.high)}`;
+}
+
+/** +52% / −8%: a change rounded to whole percent. */
+const changePct = (v) => (v == null ? '--' : `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}%`);
+
+/**
+ * The small line under a ranking row: records, and what this period is compared with — 平常 for a
+ * month, the same days of last year for a year (spending.js; #標籤 records are left out of both).
+ */
+function catRowSub(c, month) {
+  if (!c) return '';
+  const parts = [`${c.count} 筆`];
+  if (month && c.base) {
+    parts.push(c.base.kind === 'regular' ? `平常 ${usualRange(c.base)}` : `偶發，${c.base.months} 個月中 ${c.base.active} 個月有`);
+  } else if (!month && _expInsights.prev) {
+    parts.push(c.prev ? `去年同期 ${fmtTWD(c.prev)}（${changePct(c.change)}）` : '去年同期沒有');
+  } else if (c.count > 1) {
+    parts.push(`每筆 ${fmtTWD(c.amount / c.count)}`);
+  }
+  if (c.amount > c.plain) parts.push(c.plain ? `含 #標籤 ${fmtTWD(c.amount - c.plain)}` : '都是 #標籤');
+  const flag = c.high ? '<span class="cat-flag">高於平常</span>' : c.streak ? `<span class="cat-flag">連續 ${c.streak} 個月偏高</span>` : '';
+  return `<span class="cat-sub">${flag}${parts.join(' · ')}</span>`;
+}
+
+/** The ⓘ of「跟過去的自己比」, from the thresholds spending.js uses (ins.rules). */
+function insightTip(ins) {
+  const r = ins.rules;
+  return ins.month
+    ? `平常＝前 ${r.base_months} 個月（記帳還不到 ${r.base_months} 個月就用已有的月份）每個月花多少的中位數，範圍是中間一半的月份。\n`
+      + `高於平常＝超過範圍的高點，而且比中位數多 ${r.high_pct}%、多 NT$${fmtNum(r.high_min)} 以上；連續偏高＝連續幾個月都超過範圍的高點、多 NT$${fmtNum(r.high_min)} 以上。`
+      + '只看經常花的分類（至少 2/3 的月份有花）；偶爾才花的（送禮、醫療）不判斷高低。\n'
+      + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不算進平常，另外列出。'
+    : '跟去年同一段日期比（今年還沒過完時只比到今天）。\n'
+      + '工作收入＝薪資＋獎金；股利這類不一定每年都有的收入不算。\n'
+      + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不拿來比，另外列出。';
+}
+
+const mdText = (date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+const ymText = (ym) => `${ym.slice(0, 4)}/${Number(ym.slice(5, 7))}`;
+const insightCat = (c) => `<strong>${escapeHtml(catDisplay(c.category))}</strong>`;
+const tagLink = (tag) => `<span class="e-tag" data-tag="${escapeAttr(tag)}" onclick="searchExpenseTag(event, this.dataset.tag)" title="看這個標籤的所有紀錄">${escapeHtml(tag)}</span>`;
+
+/** 「跟過去的自己比」: a few sentences for the period (each { level, html }), the years table under them. */
+function renderInsights(ins) {
+  const card = document.getElementById('exp-insight-card');
+  card.hidden = !ins || !ins.history.years.some(y => y.income || y.expense);
+  if (card.hidden) return;
+  const h3 = document.getElementById('exp-insight-title').parentElement;
+  h3.title = insightTip(ins);
+  document.getElementById('exp-insight-title').textContent = ins.month ? '跟平常比 ⓘ' : '跟去年同期比 ⓘ';
+  document.getElementById('exp-insight-meta').textContent = ins.month
+    ? (ins.base ? `平常＝${ymText(ins.base.from)}～${ymText(ins.base.to)}` : '')
+    : (ins.prev ? `${ins.prev.from.slice(0, 4)}/${mdText(ins.prev.from)}～${mdText(ins.prev.to)}` : '');
+  const items = ins.month ? monthInsights(ins) : yearInsights(ins);
+  if (ins.tags.length) {
+    items.push({ level: 'info', html: `一次性（#標籤）不算在內：${ins.tags.slice(0, 3).map(t => `${tagLink(t.tag)} ${fmtTWD(t.amount)}`).join('、')}${ins.tags.length > 3 ? ` 等 ${ins.tags.length} 個` : ''}` });
+  }
+  document.getElementById('exp-insight-list').innerHTML = items.map(i => `<li class="insight insight-${i.level}"><span>${i.html}</span></li>`).join('');
+  renderSpendingHistory(ins.history);
+}
+
+/** A month against 平常: the categories above it, then the ones above the median for months in a row. */
+function monthInsights(ins) {
+  if (!ins.base) return [{ level: 'info', html: '記帳滿 3 個月後，這裡會比較每個分類和你平常一個月花多少。' }];
+  const rows = ins.categories.filter(c => c.base);
+  const out = rows.filter(c => c.high).map(c => ({
+    level: 'warn',
+    html: `${insightCat(c)} ${fmtTWD(c.plain)}，平常 ${usualRange(c.base)}${c.streak ? `；已經連續 ${c.streak} 個月偏高` : ''}`,
+  }));
+  for (const c of rows.filter(c => !c.high && c.streak)) {
+    const upTo = c.streak_to === ins.from.slice(0, 7) ? '' : `到 ${Number(c.streak_to.slice(5))} 月`;
+    out.push({ level: 'warn', html: `${insightCat(c)} ${upTo}已經連續 ${c.streak} 個月比平常多（這個月目前 ${fmtTWD(c.plain)}，平常 ${usualRange(c.base)}）` });
+  }
+  if (!out.length) out.push({ level: 'ok', html: ins.in_progress ? '到目前為止，各分類都在平常的範圍內' : '各分類都在平常的範圍內' });
+  return out;
+}
+
+/** A year against the same days of last year (spending.js): spending vs work income, the categories that moved most and why. */
+function yearInsights(ins) {
+  const t = ins.totals;
+  if (ins.prev.empty) {
+    return [{ level: 'info', html: ins.in_progress ? `${ins.year - 1} 年同期沒有紀錄，明年起就能跟今年比。` : `${ins.year - 1} 年沒有紀錄可以比。` }];
+  }
+  const out = [];
+  if (ins.prev.partial) out.push({ level: 'info', html: `${ins.year - 1} 年從 ${mdText(ins.prev.first)} 才開始記，比較只供參考` });
+  let line = `支出 ${fmtTWD(t.plain)}，去年同期 ${fmtTWD(t.prev_plain)}（${changePct(t.plain_change)}）`;
+  if (t.work_change != null) line += `；工作收入 ${changePct(t.work_change)}`;
+  out.push({ level: 'info', html: line });
+  if (t.creep) out.push({ level: 'warn', html: `支出增加得比工作收入快（${changePct(t.plain_change)} 對 ${changePct(t.work_change)}）` });
+  const bigger = (a, b) => Math.abs(b.plain - b.prev) - Math.abs(a.plain - a.prev);
+  for (const c of ins.categories.filter(c => c.move === 'up').sort(bigger).slice(0, 3)) {
+    const why = c.why === 'count' ? `主要是次數變多（${c.prev_count} → ${c.plain_count} 筆）`
+      : c.why === 'price' ? `主要是每筆變貴（平均 ${fmtTWD(c.prev / c.prev_count)} → ${fmtTWD(c.plain / c.plain_count)}）` : '';
+    out.push({ level: 'warn', html: c.prev
+      ? `${insightCat(c)} 多了 ${fmtTWD(c.plain - c.prev)}（${changePct(c.change)}），${why}`
+      : `${insightCat(c)} 去年同期沒有，今年 ${fmtTWD(c.plain)}` });
+  }
+  const down = ins.categories.filter(c => c.move === 'down').sort(bigger).slice(0, 2);
+  if (down.length) out.push({ level: 'down', html: `減少：${down.map(c => `${insightCat(c)} ${changePct(c.change)}（−${fmtTWD(c.prev - c.plain)}）`).join('、')}` });
+  if (!ins.categories.some(c => c.move)) out.push({ level: 'ok', html: `各分類都和去年同期差不多（增減都在 ${ins.rules.move_pct}% 或 NT$${fmtNum(ins.rules.move_min)} 以內）` });
+  if (t.income > t.work && t.work > 0) {
+    out.push({ level: 'info', html: `只看薪資＋獎金的儲蓄率 ${rateText(t.work_saving_rate)}${t.prev_work_saving_rate != null ? `（去年同期 ${rateText(t.prev_work_saving_rate)}）` : ''}` });
+  }
+  return out;
+}
+
+/** 歷年分類支出: each expense category per year (#標籤 included: it is what was spent), totals at the bottom. */
+function renderSpendingHistory(h) {
+  const details = document.getElementById('exp-history');
+  details.hidden = h.years.length < 2 || !h.rows.length;
+  if (details.hidden) return;
+  const part = (y) => (y.partial_from ? `${mdText(y.partial_from)} 起` : y.partial_to ? `至 ${mdText(y.partial_to)}` : '');
+  const head = h.years.map(y => `<th>${y.year}${part(y) ? `<small class="cell-sub">${part(y)}</small>` : ''}</th>`).join('');
+  const row = (label, amounts, cls = '') => `<tr class="${cls}"><td>${label}</td>${amounts.map(v => `<td>${v ? fmt(v) : '-'}</td>`).join('')}</tr>`;
+  document.getElementById('exp-history-table').innerHTML = `
+    <table class="history-table scroll-grid">
+      <thead><tr><th>分類（NT$）</th>${head}</tr></thead>
+      <tbody>
+        ${h.rows.map(r => row(escapeHtml(catDisplay(r.category)), r.amounts)).join('')}
+        ${row('支出合計', h.years.map(y => y.expense), 'total-row')}
+        ${row('收入合計', h.years.map(y => y.income), 'total-row')}
+      </tbody>
+    </table>`;
 }
 
 function renderMonthlyChart(stats, month) {

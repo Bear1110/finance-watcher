@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateFinancialPrompt } from '../js/server/llm.js';
+import { spendingForPrompt } from '../js/server/spending.js';
+import { noteTags } from '../js/server/expenses.js';
 
 const overview = {
   today: '2026-11-06', net_worth: 1_000_000, cash: { date: '2026-11-01' },
@@ -74,4 +76,21 @@ test('prompt: ETF look-through table, held-period note on a late market, fixed �
   assert.match(p, /行動總結[\s\S]*A\. 立即處理[\s\S]*D\. 優先順序表/);
   assert.match(p, /\| 最差 \| -6\.80%（到 2025-05-02） \|/); // rolling 1-year: only the series that have it
   assert.match(p, /\| 抱一年虧錢的比例 \| 12% \|/);
+});
+
+test('prompt 收支: history, same period last year, 平常 with flags, #標籤 apart', () => {
+  const r = (date, amount, category = '購物', type = 'expense', note = '') => ({ date, amount_twd: amount, category, type, note, tags: noteTags(note) });
+  const records = [r('2025-03-05', 50_000, '薪資', 'income'), r('2026-03-05', 52_000, '薪資', 'income'), r('2026-03-06', 9_000, '股利', 'income')];
+  for (let m = 1; m <= 12; m++) records.push(r(`2025-${String(m).padStart(2, '0')}-10`, 5_000));
+  for (let m = 1; m <= 6; m++) records.push(r(`2026-0${m}-10`, m >= 4 ? 9_000 : 5_000));
+  records.push(r('2026-05-01', 40_000, '娛樂', 'expense', '#日本2026'));
+  const p = generateFinancialPrompt({ sections: new Set(['expenses']), rate: 30, overview, warnings: [], spending: spendingForPrompt(records, '2026-06-20') });
+  assert.match(p, /工作收入（薪資＋獎金）NT\$ 52,000/);
+  assert.match(p, /\| 2026（至 6\/20） \| 61,000 \| 82,000 \|/);
+  assert.match(p, /\| 購物 \| 42,000 \| 6 \| 7,000 \| 30,000 \| 6 \| 5,000 \| \+40\.00% \| 增加：每筆變貴 \|/);
+  assert.match(p, /\| 購物 \| 經常性 \| 5,000 \| 5,000～5,000 \| 9,000 \| 高於平常、到 2026-06 連續 3 個月高於平常 \|/);
+  assert.match(p, /#標籤（一次性） \|.* 40,000 /);
+  assert.match(p, /- #日本2026: NT\$ 40,000（1 筆）/);
+  assert.doesNotMatch(p, /沒有記滿|\| 娛樂 \| 0 \| 0 \|/); // started in January; 娛樂 is all #標籤
+  assert.match(p, /## 1\. 收支與消費行為/);
 });

@@ -10,7 +10,7 @@ import { performance } from './twr.js';
 import { annualizePct } from './twr_calc.js';
 import { xirrHandler } from './performance.js';
 import { check } from './datacheck.js';
-import { expenseTWD } from './expenses.js';
+import { allRecords, spendingForPrompt, catName, RULES } from './spending.js';
 import { lookThroughData, REST, BOND } from './lookthrough.js';
 import { allNames, ownSymbols, refreshNames } from './names.js';
 import { getProfile, missing, LABELS, CHOICES, BIG_EXPENSE_YEARS } from './profile.js';
@@ -22,7 +22,6 @@ export async function generateAutoPrompt(sections) {
     sections = ['assets', 'portfolio', 'realized', 'expenses'];
   }
   const set = new Set(sections);
-  const year = new Date().getFullYear();
   const soft = (p) => p.catch(() => null); // a missing quote proxy only drops that part
   const overviewP = soft(buildOverview());
   const namesP = soft(refreshNames(ownSymbols())); // names not looked up yet, so the prompt has them like the pages
@@ -50,7 +49,7 @@ export async function generateAutoPrompt(sections) {
     xirr,
     lookthrough,
     realized: set.has('realized') ? summarizeRealized() : null,
-    expenses: set.has('expenses') ? db.where('expenses', (e) => e.date.startsWith(`${year}-`)) : [],
+    spending: set.has('expenses') ? spendingForPrompt(allRecords(), db.today()) : null,
     warnings: ((checks && checks.checks) || []).filter((c) => c.level === 'warn').map((c) => c.title),
   });
 }
@@ -243,34 +242,75 @@ function realizedSection(data) {
   return ['交易績效（已實現損益）', sb];
 }
 
+const MOVE_TEXT = { up: '增加', down: '減少', count: '增加：次數變多', price: '增加：每筆變貴' };
+const md = (date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+const rateText = (v) => (v == null ? '--' : `${f(v, 1)}%`);
+const avg = (amount, count) => (count ? money(amount / count) : '--');
+
+/** 收支: the same comparisons as the 收支 page's「跟過去的自己比」(spending.js), plus the recent months. */
 function expensesSection(data) {
-  const ov = data.overview;
-  if (!(data.expenses && data.expenses.length > 0)) return null;
-  let sb = '';
-  let totalIncome = 0, totalExpense = 0;
-  const incomeCats = new Map();
-  const expenseCats = new Map();
-  for (const e of data.expenses) {
-    const cat = e.category || '未分類';
-    const m = e.type === 'income' ? incomeCats : expenseCats;
-    const v = expenseTWD(e);
-    if (e.type === 'income') totalIncome += v; else totalExpense += v;
-    m.set(cat, (m.get(cat) || 0) + v);
-  }
-  sb += `總收入: NT$ ${money(totalIncome)} / 總支出: NT$ ${money(totalExpense)} / 結餘: NT$ ${money(totalIncome - totalExpense)}`;
-  if (totalIncome > 0) sb += `（儲蓄率 ${f((totalIncome - totalExpense) / totalIncome * 100, 1)}%）`;
-  sb += '\n';
-  const sp = ov && ov.spending;
-  if (sp && sp.monthly_expense) {
-    sb += `每月生活費約 NT$ ${money(sp.monthly_expense)}（${sp.source === 'setting' ? '使用者自填' : '依近 12 個月紀錄估算'}）`;
-    if (sp.cash_months != null) sb += `，現金可撐 ${f(sp.cash_months, 1)} 個月`;
+  const sp = data.spending;
+  if (!sp || !sp.year.history.years.some((y) => y.income || y.expense)) return null;
+  const { year: yr, month: mo, recent } = sp;
+  const thisYear = yr.year;
+  const t = yr.totals;
+  let sb = `今年至 ${md(sp.today)}：收入 NT$ ${money(t.income)} / 支出 NT$ ${money(t.expense)} / 結餘 NT$ ${smoney(t.income - t.expense)}（儲蓄率 ${rateText(t.saving_rate)}）\n`;
+  sb += `工作收入（薪資＋獎金）NT$ ${money(t.work)}，只看工作收入的儲蓄率 ${rateText(t.work_saving_rate)}\n`;
+  const living = data.overview && data.overview.spending;
+  if (living && living.monthly_expense) {
+    sb += `每月生活費約 NT$ ${money(living.monthly_expense)}（${living.source === 'setting' ? '使用者自填' : '依近 12 個月紀錄估算'}）`;
+    if (living.cash_months != null) sb += `，現金可撐 ${f(living.cash_months, 1)} 個月`;
     sb += '\n';
   }
-  sb += '\n';
-  const list = (m) => [...m].sort((a, b) => b[1] - a[1]).map(([cat, total]) => `- ${cat}: NT$ ${money(total)}`).join('\n');
-  if (incomeCats.size > 0) sb += `### 收入分類\n${list(incomeCats)}\n\n`;
-  if (expenseCats.size > 0) sb += `### 支出分類\n${list(expenseCats)}\n\n`;
-  return ['收支狀況（今年，依使用者的記帳紀錄，可能不完整）', sb];
+  sb += '有 #標籤 的紀錄（旅行、專案）是使用者標記的一次性支出：「平常」與各項比較都不含它們，另外列在最後。\n\n';
+
+  sb += '### 歷年收支（含 #標籤）\n| 年度 | 收入 | 支出 | 結餘 | 儲蓄率 |\n|---|---|---|---|---|\n';
+  for (const y of yr.history.years) {
+    if (!y.income && !y.expense) continue;
+    sb += `| ${y.year}${y.partial_from ? `（${md(y.partial_from)} 起才開始記）` : ''}${y.partial_to ? `（至 ${md(y.partial_to)}）` : ''} | ${money(y.income)} | ${money(y.expense)} | ${smoney(y.income - y.expense)} | ${rateText(y.saving_rate)} |\n`;
+  }
+  const hist = yr.history;
+  if (hist.rows.length && hist.years.length > 1) {
+    sb += `\n### 各分類歷年支出（含 #標籤）\n| 分類 | ${hist.years.map((y) => `${y.year}${y.partial_to ? ' 至今' : ''}`).join(' | ')} |\n|---|${hist.years.map(() => '---|').join('')}\n`;
+    for (const r of hist.rows) sb += `| ${catName(r.category)} | ${r.amounts.map(money).join(' | ')} |\n`;
+  }
+
+  if (!yr.prev.empty) {
+    sb += `\n### 今年至今 vs 去年同期（${md(yr.prev.from)}～${md(yr.prev.to)}，不含 #標籤）\n`;
+    if (yr.prev.partial) sb += `去年這段期間沒有記滿（紀錄從 ${yr.prev.first} 才開始），比較只供參考。\n`;
+    sb += `支出 NT$ ${money(t.plain)}（去年同期 ${money(t.prev_plain)}，${pct(t.plain_change)}）；工作收入 NT$ ${money(t.work)}（去年同期 ${money(t.prev_work)}，${pct(t.work_change)}）\n`;
+    if (t.creep) sb += '→ 支出成長明顯比工作收入快。\n';
+    sb += `「明顯變動」＝增減 ${RULES.move_pct}% 以上且超過 NT$${money(RULES.move_min)}；增加時註明主要是次數變多還是每筆變貴。\n`;
+    sb += '| 分類 | 今年至今 | 筆數 | 每筆平均 | 去年同期 | 筆數 | 每筆平均 | 變化 | 明顯變動 |\n|---|---|---|---|---|---|---|---|---|\n';
+    for (const c of yr.categories) {
+      if (c.type !== 'expense' || !(c.plain || c.prev)) continue;
+      sb += `| ${catName(c.category)} | ${money(c.plain)} | ${c.plain_count} | ${avg(c.plain, c.plain_count)} | ${money(c.prev)} | ${c.prev_count} | ${avg(c.prev, c.prev_count)} | ${pct(c.change)} | ${MOVE_TEXT[c.why || c.move] || '-'} |\n`;
+    }
+  }
+
+  if (recent.rows.length) {
+    const label = (ym, i) => (i === recent.months.length - 1 ? `${ym} 至 ${md(sp.today)}` : ym);
+    sb += `\n### 近 ${recent.months.length} 個月各分類支出（不含 #標籤）\n| 分類 | ${recent.months.map(label).join(' | ')} |\n|---|${recent.months.map(() => '---|').join('')}\n`;
+    for (const r of recent.rows) sb += `| ${catName(r.category)} | ${r.amounts.map(money).join(' | ')} |\n`;
+    if (recent.tagged.some((v) => v)) sb += `| #標籤（一次性） | ${recent.tagged.map(money).join(' | ')} |\n`;
+  }
+
+  const based = mo.categories.filter((c) => c.base);
+  if (mo.base && based.length) {
+    sb += `\n### 個人基準：本月（至 ${md(sp.today)}）vs 平常（${mo.base.from}～${mo.base.to}，${mo.base.months} 個月，不含 #標籤）\n`;
+    sb += '經常性＝至少 2/3 的月份有這類支出；偶發＝其他（不判斷高低）。\n';
+    sb += '| 分類 | 類型 | 平常每月（中位數） | 一般範圍（中間一半的月份） | 本月至今 | 狀態 |\n|---|---|---|---|---|---|\n';
+    for (const c of based) {
+      const b = c.base;
+      const status = [c.high && '高於平常', c.streak && `到 ${c.streak_to} 連續 ${c.streak} 個月高於平常`].filter(Boolean).join('、') || '-';
+      sb += `| ${catName(c.category)} | ${b.kind === 'regular' ? '經常性' : `偶發（${b.active}/${b.months} 個月）`} | ${money(b.median)} | ${money(b.low)}～${money(b.high)} | ${money(c.plain)} | ${status} |\n`;
+    }
+  }
+
+  if (yr.tags.length) {
+    sb += `\n### 今年的 #標籤 支出（一次性）\n${yr.tags.map((g) => `- ${g.tag}: NT$ ${money(g.amount)}（${g.count} 筆）`).join('\n')}\n`;
+  }
+  return [`收支狀況（依使用者的記帳紀錄，可能不完整；${thisYear} 年還沒結束的部分標了「至今」）`, sb + '\n'];
 }
 
 /** Build the analysis prompt from the same numbers the app shows. data.sections is a Set (null = all). */
@@ -326,8 +366,15 @@ export function generateFinancialPrompt(data) {
     sb += '- 從勝率、獲利因子、賺賠比與每筆期望值看，交易品質如何？有沒有「賺小賠大」或過度交易的跡象？\n\n';
   }
   if (inc('expenses')) {
-    sb += `## ${n++}. 收支與儲蓄\n`;
-    sb += '- 儲蓄率是否足夠？支出結構有無優化空間？\n\n';
+    sb += `## ${n++}. 收支與消費行為\n`;
+    sb += '- 以使用者自己的歷史為基準（歷年、去年同期、個人基準），不要只套用一般人的生活費標準。\n';
+    sb += '- 負擔能力以工作收入為準：股利、資產出售、一次性收入不當成可持續的收入。儲蓄率是否足夠？\n';
+    sb += '- 生活成本是否逐年上升？支出成長是否比工作收入快（生活膨脹）？\n';
+    sb += '- 哪些分類增加最多？是筆數變多還是每筆變貴？是持續的改變，還是 #標籤 這類一次性支出？\n';
+    sb += '- 「高於平常」或連續偏高的分類：先列可能原因（旅行、節慶、年度費用、物價），再判斷要不要處理。\n';
+    sb += '- 哪些支出值得保留、哪些值得檢查？有沒有省過頭、可能影響生活品質的地方？\n';
+    sb += '- 金額高不代表浪費、支出增加不代表失控、儲蓄率高也不代表生活最好；沒有購買目的與使用頻率的資料時，不要斷定是浪費。\n';
+    sb += '- 年度還沒結束、或去年資料不完整時，比較要打折並說明限制；資料不足以下結論時，提出最關鍵的補充問題。\n\n';
   }
   sb += `## ${n}. 行動總結（最重要，一定要有）
 - **A. 立即處理**：已經存在、會影響財務安全或組合風險的問題（沒有就寫「無」）。

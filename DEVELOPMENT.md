@@ -17,6 +17,7 @@
 | `twr.js` / `twr_calc.js` / `performance.js` / `datacheck.js` | 投資績效（TWR / XIRR）與資料檢查 |
 | `market.js` | 報價、匯率、歷史股價、股利歷史、ETF 前十大成分股 |
 | `portfolio.js` / `lookthrough.js` | 組合分析：集中度、美元佔比；穿透持股（ETF 拆成分股，跟直接持有合併並記下來源） |
+| `spending.js` | 收支「跟過去的自己比」：每個支出分類的「平常」（前 12 個月的中位數與中間一半的範圍；至少 2/3 的月份有花才算經常性）、高於平常、連續偏高的月數，年度跟去年同一段日期比（工作收入＝薪資＋獎金），歷年分類支出；有 #標籤 的紀錄算一次性，不算進平常也不拿來比。收支頁、總覽提醒、AI 提示詞共用（`/api/expenses/insights`） |
 | `profile.js` | 關於你：使用者自填的財務狀況（存成一個 `profile` 設定；每月生活費仍是 `monthly_expense`），帶進 AI 提示詞；「股市大跌時」壓力測試（`/api/profile/stress`） |
 | `names.js` | 股票名稱（代號旁的「台積電」「Apple Inc.」）：台股用證交所公開資料的中文名稱（經代理的 `/tw-names`），其他用 Yahoo 的名稱；存在本機快取表 `stock_names`（不同步），頁面和 AI 提示詞共用。畫面上一律用 `app.js` 的 `stockHTML` / `stockText` 顯示股票 |
 | `aiimport.js` | AI 匯入（收支、股票交易、資產快照）：產生只有格式說明的提示詞、寬鬆解析 AI 回覆、預覽與判斷重複、整批寫入；過去日期的資產快照用績效序列補當天的股票市值與匯率 |
@@ -82,7 +83,7 @@ Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求�
 
 ```sh
 python -m http.server 8000   # ES modules 必須透過 HTTP 載入
-node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利估算、收支統計、AI 匯入）
+node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利估算、收支統計與跟過去比、AI 匯入）
 ```
 
 `sw.js` 的 `SHELL`（預先快取的檔案清單）有增減時把 `VERSION` 加一，例如新增或刪除 `js/` 底下的檔案、換圖示檔名。

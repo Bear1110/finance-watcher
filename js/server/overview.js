@@ -6,8 +6,8 @@ import { storedUSDTWDRate, toTWD, daysBetween } from './util.js';
 import { listSnapshots, afterSnapshot, tradeCash, carriedCash, netWorthOf } from './assets.js';
 import { listHoldings } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
-import { expenseTWD } from './expenses.js';
 import { portfolioStats, ttmDividendsTWD } from './portfolio.js';
+import { spendingInsights, allRecords, catName } from './spending.js';
 
 /**
  * Net worth change from base to end, split into 股價 (stock value change − net buys: cash turned
@@ -165,9 +165,10 @@ export function snapshotStreak(snaps, today) {
 
 /**
  * Things worth acting on, most important first. Each: { level: 'warn'|'info', text, action }.
- * Snapshots have their own strip on 總覽 (snapshotMonths), so none here.
+ * Snapshots have their own strip on 總覽 (snapshotMonths), so none here. streaks: expense categories
+ * above their usual several months in a row up to this month { category, streak } (spending.js).
  */
-export function buildAlerts({ today, topHolding, spending, month, otherAssets }) {
+export function buildAlerts({ today, topHolding, spending, month, otherAssets, streaks = [] }) {
   const out = [];
   if (topHolding && topHolding.level === 'danger') {
     out.push({ level: 'warn', text: `${topHolding.symbol} 佔股票 ${topHolding.weight.toFixed(0)}%，高度集中`, action: 'portfolio' });
@@ -178,6 +179,9 @@ export function buildAlerts({ today, topHolding, spending, month, otherAssets })
   if (month.last_record) {
     const days = daysBetween(month.last_record, today);
     if (days > 14) out.push({ level: 'info', text: `收支已經 ${days} 天沒記`, action: 'expenses' });
+  }
+  for (const c of streaks) {
+    out.push({ level: 'info', text: `「${catName(c.category)}」已經連續 ${c.streak} 個月花得比平常多`, action: 'expenses' });
   }
   for (const a of otherAssets) {
     const days = a.updated ? daysBetween(a.updated, today) : Infinity;
@@ -202,8 +206,10 @@ export async function buildOverview() {
   const ttmTWD = ttmDividendsTWD(rate);
   const pf = portfolioStats({ holdings: stocks.holdings, ttmTWD, cash, rate, other });
 
-  const expenses = db.all('expenses').map((e) => ({ ...e, amount_twd: expenseTWD(e) }));
+  const expenses = allRecords();
   const month = monthSummary(expenses, today);
+  const streaks = spendingInsights(expenses, { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)), today, history: false })
+    .categories.filter((c) => c.streak);
   const spending = spendingStats({
     cashTWD: cash ? cash.twd + cash.usd * rate : null,
     setting: Number(db.getSetting('monthly_expense')) || 0,
@@ -227,7 +233,7 @@ export async function buildOverview() {
     spending,
     snapshot_months: snapshotMonths(snaps, today),
     snapshot_streak: snapshotStreak(snaps, today),
-    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [] }),
+    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [], streaks }),
   };
   return { overview, stocks, portfolio: pf };
 }

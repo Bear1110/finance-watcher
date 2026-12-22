@@ -94,10 +94,12 @@ test('buildAlerts: concentration, low cash, stale 收支 and 其他資產', () =
     spending: { cash_months: 2.1 },
     month: { last_record: '2026-10-01' },
     otherAssets: [{ name: '自住房', updated: '2025-10-01' }, { name: '車', updated: '2026-10-01' }],
+    streaks: [{ category: '購物', streak: 3 }],
   });
-  assert.deepEqual(a.map((x) => x.action), ['portfolio', 'settings', 'expenses', 'settings']);
+  assert.deepEqual(a.map((x) => x.action), ['portfolio', 'settings', 'expenses', 'expenses', 'settings']);
+  assert.match(a[3].text, /「購物」已經連續 3 個月花得比平常多/);
   assert.match(a[0].text, /0050\.TW 佔股票 42%/);
-  assert.match(a[3].text, /自住房/);
+  assert.match(a[4].text, /自住房/);
   assert.deepEqual(buildAlerts({ today: '2026-11-06', topHolding: { weight: 30, level: 'warn' },
     spending: {}, month: { last_record: '' }, otherAssets: [] }), []);
 });
