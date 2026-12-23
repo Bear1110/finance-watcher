@@ -159,10 +159,13 @@ async function refreshPendingRates() {
 
 // ---------------------------------------------------------------- #tags
 // "#日本2026" in the note groups records (a trip, a project). Phone keyboards often type the
-// full-width ＃; both count. A tag ends at a space or punctuation ("（#日本2026）" is #日本2026).
+// full-width ＃; both count. A tag ends at a space or punctuation ("（#日本2026）" is #日本2026). A
+// half-width # right after a letter isn't one ("咖啡店#信義店" pasted from a card statement), unless that is
+// another tag ("#日本#出差"); the full-width ＃ is only typed on purpose, so it always counts ("拉麵＃日本").
 // Shared with the page (main.js puts these on window): the list, search and the dialog's chips.
 
-export const TAG_RE = /[#＃]([^\s#＃,，、。.;；:：!！?？()（）[\]【】「」『』《》<>"'“”]+)/g;
+const TAG_CHAR = String.raw`[^\s#＃,，、。.;；:：!！?？()（）[\]【】「」『』《》<>"'“”]`;
+export const TAG_RE = new RegExp(String.raw`(?:(?<![\p{L}\p{N}])[#＃]|(?<=[#＃]${TAG_CHAR}+)[#＃]|＃)(${TAG_CHAR}+)`, 'gu');
 export const noteTags = (note) => [...String(note || '').matchAll(TAG_RE)].map((m) => `#${m[1]}`);
 
 // Tags the user stopped the dialog from suggesting (✕ on a chip): lower-case, a JSON array in the

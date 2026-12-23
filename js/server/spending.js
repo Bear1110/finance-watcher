@@ -5,6 +5,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
+import { daysBetween } from './util.js';
 import { expenseTWD, noteTags } from './expenses.js';
 
 /** Income that pays for daily life (股利、其他收入 aren't counted on to come back every year). */
@@ -17,8 +18,17 @@ const STREAK_MIN = 3; // months in a row above the usual worth saying (fewer: st
 const MOVE_PCT = 20; // a year's category moved: ±20%+ against last year…
 const MOVE_MIN = 3000; // …and NT$3,000+
 const CREEP_PTS = 5; // spending grew 5+ points faster than work income
+const YEARLY_SHARE = 0.7; // last year's same month was also high and within 70%–143% of it: a yearly bill (tax, insurance)
+const COUNT_RATIO = 2; // the two periods' record counts differ 2x+: recorded differently (a month as one record)
+const MIN_PACE_DAYS = 60; // the year's pace from 2 months on
+const VAGUE_PCT = 15; // 其他支出 + 未分類 at 15%+ of spending hide where it went
+/** Categories that don't say what the money was for. */
+const VAGUE = ['其他支出', ''];
 /** The thresholds above, for the page's ⓘ and the AI prompt to explain them in their own words. */
-export const RULES = { base_months: BASE_MONTHS, high_pct: Math.round((HIGH_RATIO - 1) * 100), high_min: HIGH_MIN, move_pct: MOVE_PCT, move_min: MOVE_MIN };
+export const RULES = {
+  base_months: BASE_MONTHS, high_pct: Math.round((HIGH_RATIO - 1) * 100), high_min: HIGH_MIN,
+  move_pct: MOVE_PCT, move_min: MOVE_MIN, yearly_pct: YEARLY_SHARE * 100,
+};
 
 const pad = (n) => String(n).padStart(2, '0');
 const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
@@ -98,7 +108,12 @@ const earliest = (records) => records.reduce((mn, e) => (e.date < mn ? e.date : 
  * The year (up to today while it is this year) is compared with the same days of last year (prev;
  * partial when records started after its first month).
  * per expense category whether it moved (move up/down: ±20% and NT$3,000+; why: 'count' more often /
- * 'price' more each time), and whether spending outgrew work income (totals.creep).
+ * 'price' more each time; only when both years have about as many records: prev.counts_comparable), whether
+ * spending outgrew work income (totals.creep) and, from the year's 60th day while it is in progress, the whole
+ * year at this pace (totals.projected) against last year's (totals.prev_year_plain, projected_change).
+ * A month that would be high but cost about as much the same month last year is a yearly bill (yearly: last
+ * year's amount) instead. days: how far into a period in progress today is. totals.vague: 其他支出 and
+ * 未分類 when they carry 15%+ of the spending (category: the bigger of the two, to look at).
  * Both: the period's #標籤 spending (tags) and, unless history is false, the expense per category of
  * each year so far (history).
  */
@@ -120,6 +135,10 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
     const partial = first.slice(0, 7) > `${year - 1}-01` && first <= pto;
     prevSums = sumByCategory(inRange(recs, `${year - 1}-01-01`, pto));
     prev = { from: `${year - 1}-01-01`, to: pto, partial, first: partial ? first : null, empty: !prevSums.size };
+    // record counts only compare when both years were recorded alike (not some months as one record each)
+    const count = (sums) => [...sums].reduce((n, [k, s]) => n + (k.startsWith('expense') ? s.plain_count : 0), 0);
+    const [a, b] = [count(curSums), count(prevSums)];
+    prev.counts_comparable = a > 0 && b > 0 ? Math.max(a, b) / Math.min(a, b) < COUNT_RATIO : null; // null: nothing to compare
   }
 
   // 平常: plain expense of each of the months before this one
@@ -128,15 +147,22 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
   const m = year * 12 + month - 1;
   if (month) {
     const start = Math.max(m - BASE_MONTHS, monthIndex(first));
-    if (m - start >= MIN_BASE_MONTHS) base = { from: monthOf(start), to: monthOf(m - 1), months: m - start };
+    const totalBy = new Map(); // monthIndex -> plain amount
     for (const e of recs) {
       const i = monthIndex(e.date);
       if (i < start || i > m || !isExpense(e) || isTagged(e)) continue;
       const c = e.category || '';
       if (!monthly.has(c)) monthly.set(c, new Map());
       monthly.get(c).set(i, (monthly.get(c).get(i) || 0) + e.amount_twd);
+      totalBy.set(i, (totalBy.get(i) || 0) + e.amount_twd);
+    }
+    if (m - start >= MIN_BASE_MONTHS) {
+      const totals = Array.from({ length: m - start }, (_, k) => totalBy.get(start + k) || 0).sort((a, b) => a - b);
+      base = { from: monthOf(start), to: monthOf(m - 1), months: m - start, total_median: quantile(totals, 0.5) };
     }
   }
+  // how far into the period today is (the page says「已過 23／31 天」, the year is projected from it)
+  const days = inProgress ? { done: daysBetween(from, today) + 1, total: daysBetween(from, end) + 1 } : null;
 
   // Every category of the period, plus last year's (one dropped is the biggest decrease) and the usual
   // ones (a run up to last month still shows before this month has a record)
@@ -152,7 +178,7 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
       if (type === 'expense' && Math.abs(diff) >= MOVE_MIN && (row.change == null || Math.abs(row.change) >= MOVE_PCT)) {
         row.move = diff > 0 ? 'up' : 'down';
         // spent more: more often, or more each time?
-        if (diff > 0 && row.prev_count) row.why = row.plain_count / row.prev_count >= (row.plain / row.plain_count) / (row.prev / row.prev_count) ? 'count' : 'price';
+        if (diff > 0 && row.prev_count && prev.counts_comparable) row.why = row.plain_count / row.prev_count >= (row.plain / row.plain_count) / (row.prev / row.prev_count) ? 'count' : 'price';
       }
     }
     if (base && type === 'expense') {
@@ -160,10 +186,16 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
       const values = Array.from({ length: base.months }, (_, i) => byMonth.get(m - base.months + i) || 0);
       row.base = baselineOf(values);
       row.high = isHigh(row.plain, row.base);
+      // the same month last year cost about as much: a yearly bill (tax, insurance), not a change
+      const lastYear = m - 12 >= m - base.months ? byMonth.get(m - 12) || 0 : 0;
+      // (last year's month was itself well above the usual: an ordinary month always looks like last year's)
+      const similar = aboveUsual(lastYear, row.base) && lastYear >= row.plain * YEARLY_SHARE && lastYear * YEARLY_SHARE <= row.plain;
+      if (row.high && similar) Object.assign(row, { high: false, yearly: lastYear });
       if (row.base.kind === 'regular') {
         // not merely above the median: 3 of those in a row happen by chance 1 time in 8
-        const above = (i) => aboveUsual(i === m ? row.plain : byMonth.get(i) || 0, row.base);
-        const end = inProgress && !above(m) ? m - 1 : m;
+        // a yearly bill's month isn't part of a run
+        const above = (i) => (i === m ? !row.yearly && aboveUsual(row.plain, row.base) : aboveUsual(byMonth.get(i) || 0, row.base));
+        const end = (inProgress || row.yearly) && !above(m) ? m - 1 : m;
         let i = end;
         while (i >= m - base.months && above(i)) i--;
         if (end - i >= STREAK_MIN) Object.assign(row, { streak: end - i, streak_to: monthOf(end) });
@@ -189,6 +221,11 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
   }
 
   const totals = totalsOf(curSums);
+  // 其他支出 / 未分類 carrying a big part of the spending: the comparisons can't see into it
+  const vague = VAGUE.map((c) => [c, curSums.get(`expense\t${c}`)?.plain || 0]).sort((a, b) => b[1] - a[1]);
+  const vagueSum = vague[0][1] + vague[1][1];
+  const vaguePct = totals.plain > 0 ? (vagueSum / totals.plain) * 100 : 0;
+  totals.vague = vaguePct >= VAGUE_PCT ? { amount: vagueSum, pct: vaguePct, category: vague[0][0] } : null;
   totals.saving_rate = savingRate(totals.income, totals.expense);
   totals.work_saving_rate = savingRate(totals.work, totals.expense);
   if (prev) {
@@ -199,10 +236,17 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
     totals.prev_work_saving_rate = savingRate(totals.prev_work, totals.prev_expense);
     // lifestyle creep: spending grows clearly faster than the pay that funds it
     totals.creep = totals.plain_change > 0 && totals.work_change != null && totals.plain_change - totals.work_change >= CREEP_PTS;
+    // at this year's pace, against last year's whole year: only once there is enough of this year to
+    // go on (one January bill × 365 says nothing) and when last year was recorded from its start
+    if (days && days.done >= MIN_PACE_DAYS && first <= `${year - 1}-01-31`) {
+      totals.projected = (totals.plain / days.done) * days.total;
+      totals.prev_year_plain = recs.reduce((s, e) => s + (e.date.startsWith(`${year - 1}-`) && isExpense(e) && !isTagged(e) ? e.amount_twd : 0), 0);
+      totals.projected_change = pctChange(totals.projected, totals.prev_year_plain);
+    }
   }
 
   return {
-    year, month, from, to, in_progress: inProgress, prev, base, categories, totals, rules: RULES,
+    year, month, from, to, in_progress: inProgress, days, prev, base, categories, totals, rules: RULES,
     tags: [...tags.values()].sort((a, b) => b.amount - a.amount),
     history: history ? yearHistory(recs, year, today, first) : null,
   };

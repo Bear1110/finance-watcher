@@ -3840,8 +3840,17 @@ function catRowSub(c, month) {
     parts.push(`每筆 ${fmtTWD(c.amount / c.count)}`);
   }
   if (c.amount > c.plain) parts.push(c.plain ? `含 #標籤 ${fmtTWD(c.amount - c.plain)}` : '都是 #標籤');
-  const flag = c.high ? '<span class="cat-flag">高於平常</span>' : c.streak ? `<span class="cat-flag">連續 ${c.streak} 個月偏高</span>` : '';
+  if (c.yearly) parts.push(`去年同月 ${fmtTWD(c.yearly)}`);
+  const flag = c.high ? '<span class="cat-flag">高於平常</span>' : c.streak ? `<span class="cat-flag">連續 ${c.streak} 個月偏高</span>`
+    : c.yearly ? '<span class="cat-flag cat-flag-calm">每年這時候</span>' : '';
   return `<span class="cat-sub">${flag}${parts.join(' · ')}</span>`;
+}
+
+/** Tapping a line of「跟過去的自己比」: the records of that category in this period, below. */
+function showCategoryRecords(cat) {
+  if (_expCatType !== 'expense') setCategoryType('expense');
+  if (_expCatFilter !== cat) setCategoryFilter(cat);
+  document.getElementById('exp-card').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 
 /** The ⓘ of「跟過去的自己比」, from the thresholds spending.js uses (ins.rules). */
@@ -3850,7 +3859,8 @@ function insightTip(ins) {
   return ins.month
     ? `平常＝前 ${r.base_months} 個月（記帳還不到 ${r.base_months} 個月就用已有的月份）每個月花多少的中位數，範圍是中間一半的月份。\n`
       + `高於平常＝超過範圍的高點，而且比中位數多 ${r.high_pct}%、多 NT$${fmtNum(r.high_min)} 以上；連續偏高＝連續幾個月都超過範圍的高點、多 NT$${fmtNum(r.high_min)} 以上。`
-      + '只看經常花的分類（至少 2/3 的月份有花）；偶爾才花的（送禮、醫療）不判斷高低。\n'
+      + '只看經常花的分類（至少 2/3 的月份有花）；偶爾才花的（送禮、醫療）不判斷高低。'
+      + `去年同一個月也花了差不多（${r.yearly_pct}% 以上）的，算每年這時候的固定費用（稅金、保費），不算高於平常。\n`
       + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不算進平常，另外列出。'
     : '跟去年同一段日期比（今年還沒過完時只比到今天）。\n'
       + '工作收入＝薪資＋獎金；股利這類不一定每年都有的收入不算。\n'
@@ -3874,26 +3884,38 @@ function renderInsights(ins) {
     ? (ins.base ? `平常＝${ymText(ins.base.from)}～${ymText(ins.base.to)}` : '')
     : (ins.prev ? `${ins.prev.from.slice(0, 4)}/${mdText(ins.prev.from)}～${mdText(ins.prev.to)}` : '');
   const items = ins.month ? monthInsights(ins) : yearInsights(ins);
+  if (ins.totals.vague) {
+    const v = ins.totals.vague;
+    items.push({ level: 'warn', cat: v.category, html: `「其他支出」和未分類佔支出 ${v.pct.toFixed(0)}%（${fmtTWD(v.amount)}），比較時看不出錢花在哪；點這行看「${escapeHtml(catLabel(v.category))}」的紀錄，可以改成更明確的分類` });
+  }
   if (ins.tags.length) {
     items.push({ level: 'info', html: `一次性（#標籤）不算在內：${ins.tags.slice(0, 3).map(t => `${tagLink(t.tag)} ${fmtTWD(t.amount)}`).join('、')}${ins.tags.length > 3 ? ` 等 ${ins.tags.length} 個` : ''}` });
   }
-  document.getElementById('exp-insight-list').innerHTML = items.map(i => `<li class="insight insight-${i.level}"><span>${i.html}</span></li>`).join('');
+  document.getElementById('exp-insight-list').innerHTML = items.map(i => i.cat == null
+    ? `<li class="insight insight-${i.level}"><span>${i.html}</span></li>`
+    : `<li class="insight insight-${i.level} insight-link" role="button" tabindex="0" data-cat="${escapeAttr(i.cat)}" onclick="showCategoryRecords(this.dataset.cat)" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }" title="看這個分類的紀錄"><span>${i.html}</span></li>`).join('');
   renderSpendingHistory(ins.history);
 }
 
-/** A month against 平常: the categories above it, then the ones above the median for months in a row. */
+/** A month against 平常: the month so far, the categories above it, runs above it, yearly bills. */
 function monthInsights(ins) {
   if (!ins.base) return [{ level: 'info', html: '記帳滿 3 個月後，這裡會比較每個分類和你平常一個月花多少。' }];
   const rows = ins.categories.filter(c => c.base);
-  const out = rows.filter(c => c.high).map(c => ({
-    level: 'warn',
+  const so = ins.days ? `到目前 ${fmtTWD(ins.totals.plain)}，平常一個月約 ${fmtTWD(ins.base.total_median)}（已過 ${ins.days.done}／${ins.days.total} 天）`
+    : `花了 ${fmtTWD(ins.totals.plain)}，平常一個月約 ${fmtTWD(ins.base.total_median)}`;
+  const out = [{ level: 'info', html: `這個月${so}` }];
+  out.push(...rows.filter(c => c.high).map(c => ({
+    level: 'warn', cat: c.category,
     html: `${insightCat(c)} ${fmtTWD(c.plain)}，平常 ${usualRange(c.base)}${c.streak ? `；已經連續 ${c.streak} 個月偏高` : ''}`,
-  }));
+  })));
   for (const c of rows.filter(c => !c.high && c.streak)) {
     const upTo = c.streak_to === ins.from.slice(0, 7) ? '' : `到 ${Number(c.streak_to.slice(5))} 月`;
-    out.push({ level: 'warn', html: `${insightCat(c)} ${upTo}已經連續 ${c.streak} 個月比平常多（這個月目前 ${fmtTWD(c.plain)}，平常 ${usualRange(c.base)}）` });
+    out.push({ level: 'warn', cat: c.category, html: `${insightCat(c)} ${upTo}已經連續 ${c.streak} 個月比平常多（這個月目前 ${fmtTWD(c.plain)}，平常 ${usualRange(c.base)}）` });
   }
-  if (!out.length) out.push({ level: 'ok', html: ins.in_progress ? '到目前為止，各分類都在平常的範圍內' : '各分類都在平常的範圍內' });
+  for (const c of rows.filter(c => c.yearly)) {
+    out.push({ level: 'info', cat: c.category, html: `${insightCat(c)} ${fmtTWD(c.plain)} 比平常多，但去年 ${ins.month} 月也有 ${fmtTWD(c.yearly)}，看起來是每年這時候的固定費用` });
+  }
+  if (out.length === 1) out.push({ level: 'ok', html: ins.in_progress ? '到目前為止，各分類都在平常的範圍內' : '各分類都在平常的範圍內' });
   return out;
 }
 
@@ -3908,14 +3930,20 @@ function yearInsights(ins) {
   let line = `支出 ${fmtTWD(t.plain)}，去年同期 ${fmtTWD(t.prev_plain)}（${changePct(t.plain_change)}）`;
   if (t.work_change != null) line += `；工作收入 ${changePct(t.work_change)}`;
   out.push({ level: 'info', html: line });
+  if (t.projected_change != null) {
+    out.push({ level: 'info', html: `照今年的速度，全年約 ${fmtTWD(t.projected)}（去年全年 ${fmtTWD(t.prev_year_plain)}，${changePct(t.projected_change)}）` });
+  }
   if (t.creep) out.push({ level: 'warn', html: `支出增加得比工作收入快（${changePct(t.plain_change)} 對 ${changePct(t.work_change)}）` });
   const bigger = (a, b) => Math.abs(b.plain - b.prev) - Math.abs(a.plain - a.prev);
   for (const c of ins.categories.filter(c => c.move === 'up').sort(bigger).slice(0, 3)) {
-    const why = c.why === 'count' ? `主要是次數變多（${c.prev_count} → ${c.plain_count} 筆）`
-      : c.why === 'price' ? `主要是每筆變貴（平均 ${fmtTWD(c.prev / c.prev_count)} → ${fmtTWD(c.plain / c.plain_count)}）` : '';
-    out.push({ level: 'warn', html: c.prev
-      ? `${insightCat(c)} 多了 ${fmtTWD(c.plain - c.prev)}（${changePct(c.change)}），${why}`
+    const why = c.why === 'count' ? `，主要是次數變多（${c.prev_count} → ${c.plain_count} 筆）`
+      : c.why === 'price' ? `，主要是每筆變貴（平均 ${fmtTWD(c.prev / c.prev_count)} → ${fmtTWD(c.plain / c.plain_count)}）` : '';
+    out.push({ level: 'warn', cat: c.category, html: c.prev
+      ? `${insightCat(c)} 多了 ${fmtTWD(c.plain - c.prev)}（${changePct(c.change)}）${why}`
       : `${insightCat(c)} 去年同期沒有，今年 ${fmtTWD(c.plain)}` });
+  }
+  if (ins.prev.counts_comparable === false && ins.categories.some(c => c.move === 'up' && c.prev)) {
+    out.push({ level: 'info', html: '今年和去年記的筆數差很多（例如有些月份整月記成一筆），所以不比次數和每筆金額' });
   }
   const down = ins.categories.filter(c => c.move === 'down').sort(bigger).slice(0, 2);
   if (down.length) out.push({ level: 'down', html: `減少：${down.map(c => `${insightCat(c)} ${changePct(c.change)}（−${fmtTWD(c.prev - c.plain)}）`).join('、')}` });

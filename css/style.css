@@ -1598,6 +1598,10 @@ body { overflow-x: clip; }
 .insight-down::before { content: '▼'; color: var(--text-secondary); font-size: 0.75em; line-height: 2.1; }
 .insight-ok::before { content: '✓'; color: var(--green); }
 .insight strong { font-weight: 600; color: var(--text-heading); }
+.insight-link { cursor: pointer; border-radius: var(--radius-sm); }
+.insight-link > span { text-decoration: underline dotted var(--text-muted); text-underline-offset: 4px; }
+@media (hover: hover) { .insight-link:hover { background: var(--accent-subtle); } }
+.cat-flag-calm { background: var(--bg-secondary); color: var(--text-secondary); }
 .insight-history { margin-top: 14px; }
 .insight-history > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
 .insight-history[open] > summary { margin-bottom: 8px; }

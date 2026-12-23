@@ -262,6 +262,7 @@ function expensesSection(data) {
     if (living.cash_months != null) sb += `，現金可撐 ${f(living.cash_months, 1)} 個月`;
     sb += '\n';
   }
+  if (t.vague) sb += `「其他支出」和未分類佔今年支出 ${f(t.vague.pct, 0)}%（NT$ ${money(t.vague.amount)}），這部分看不出花在哪。\n`;
   sb += '有 #標籤 的紀錄（旅行、專案）是使用者標記的一次性支出：「平常」與各項比較都不含它們，另外列在最後。\n\n';
 
   sb += '### 歷年收支（含 #標籤）\n| 年度 | 收入 | 支出 | 結餘 | 儲蓄率 |\n|---|---|---|---|---|\n';
@@ -280,7 +281,9 @@ function expensesSection(data) {
     if (yr.prev.partial) sb += `去年這段期間沒有記滿（紀錄從 ${yr.prev.first} 才開始），比較只供參考。\n`;
     sb += `支出 NT$ ${money(t.plain)}（去年同期 ${money(t.prev_plain)}，${pct(t.plain_change)}）；工作收入 NT$ ${money(t.work)}（去年同期 ${money(t.prev_work)}，${pct(t.work_change)}）\n`;
     if (t.creep) sb += '→ 支出成長明顯比工作收入快。\n';
+    if (t.projected_change != null) sb += `照今年的速度，全年支出約 NT$ ${money(t.projected)}（去年全年 ${money(t.prev_year_plain)}，${pct(t.projected_change)}，不含 #標籤）\n`;
     sb += `「明顯變動」＝增減 ${RULES.move_pct}% 以上且超過 NT$${money(RULES.move_min)}；增加時註明主要是次數變多還是每筆變貴。\n`;
+    if (yr.prev.counts_comparable === false) sb += '注意：兩段期間記的筆數差很多（例如有些月份整月記成一筆），筆數與每筆平均不能拿來比較。\n';
     sb += '| 分類 | 今年至今 | 筆數 | 每筆平均 | 去年同期 | 筆數 | 每筆平均 | 變化 | 明顯變動 |\n|---|---|---|---|---|---|---|---|---|\n';
     for (const c of yr.categories) {
       if (c.type !== 'expense' || !(c.plain || c.prev)) continue;
@@ -298,11 +301,12 @@ function expensesSection(data) {
   const based = mo.categories.filter((c) => c.base);
   if (mo.base && based.length) {
     sb += `\n### 個人基準：本月（至 ${md(sp.today)}）vs 平常（${mo.base.from}～${mo.base.to}，${mo.base.months} 個月，不含 #標籤）\n`;
-    sb += '經常性＝至少 2/3 的月份有這類支出；偶發＝其他（不判斷高低）。\n';
+    sb += `本月${mo.days ? `至今（已過 ${mo.days.done}/${mo.days.total} 天）` : ''}支出 NT$ ${money(mo.totals.plain)}，平常一個月約 NT$ ${money(mo.base.total_median)}。\n`;
+    sb += `經常性＝至少 2/3 的月份有這類支出；偶發＝其他（不判斷高低）。去年同月也差不多（${RULES.yearly_pct}% 以上）的視為每年固定費用，不算高於平常。\n`;
     sb += '| 分類 | 類型 | 平常每月（中位數） | 一般範圍（中間一半的月份） | 本月至今 | 狀態 |\n|---|---|---|---|---|---|\n';
     for (const c of based) {
       const b = c.base;
-      const status = [c.high && '高於平常', c.streak && `到 ${c.streak_to} 連續 ${c.streak} 個月高於平常`].filter(Boolean).join('、') || '-';
+      const status = [c.high && '高於平常', c.yearly && `每年固定費用（去年同月 ${money(c.yearly)}）`, c.streak && `到 ${c.streak_to} 連續 ${c.streak} 個月高於平常`].filter(Boolean).join('、') || '-';
       sb += `| ${catName(c.category)} | ${b.kind === 'regular' ? '經常性' : `偶發（${b.active}/${b.months} 個月）`} | ${money(b.median)} | ${money(b.low)}～${money(b.high)} | ${money(c.plain)} | ${status} |\n`;
     }
   }

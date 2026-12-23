@@ -132,3 +132,13 @@ test('#tags: ✕ hides a tag from the suggestions; a new record using it brings 
   await post('/api/expenses', { date: '2026-06-01', type: 'expense', amount: 50, category: '飲食', note: '午餐 #舊專案A' });
   assert.deepEqual(await handle('/api/expenses/hidden-tags'), ['#裝潢']);
 });
+
+test('#標籤 starts the note or follows a space / punctuation; a # inside a word (card statements) is not one', async () => {
+  const { noteTags } = await import('../js/server/expenses.js');
+  assert.deepEqual(noteTags('咖啡店#信義店 - 1234'), []);
+  assert.deepEqual(noteTags('#日本2026 拉麵'), ['#日本2026']);
+  assert.deepEqual(noteTags('京都 ＃日本2026'), ['#日本2026']);
+  assert.deepEqual(noteTags('（#日本2026）、#出差'), ['#日本2026', '#出差']);
+  assert.deepEqual(noteTags('#日本#出差'), ['#日本', '#出差']); // one tag right after another
+  assert.deepEqual(noteTags('拉麵＃日本2026'), ['#日本2026']); // the full-width ＃ is always typed on purpose
+});

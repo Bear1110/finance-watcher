@@ -53,7 +53,8 @@ test('month: 平常 from the 12 months before, high + streak, tagged records lef
     rec('2026-05-05', 80000, '薪資', 'income'),
   ];
   const r = spendingInsights(records, { year: 2026, month: 5, today: '2026-06-15' });
-  assert.deepEqual(r.base, { from: '2025-05', to: '2026-04', months: 12 });
+  assert.deepEqual(r.base, { from: '2025-05', to: '2026-04', months: 12, total_median: 10000 });
+  assert.equal(r.days, null); // May is over
   const food = r.categories.find((c) => c.category === '飲食');
   assert.equal(food.amount, 46000);
   assert.equal(food.plain, 16000); // the trip isn't 平常
@@ -99,7 +100,8 @@ test('year in progress: same days of last year; partial when records began after
   ];
   const r = spendingInsights(records, { year: 2026, month: 0, today: '2026-06-30' });
   assert.equal(r.to, '2026-06-30');
-  assert.deepEqual(r.prev, { from: '2025-01-01', to: '2025-06-30', partial: true, first: '2025-03-01', empty: false });
+  assert.deepEqual(r.prev, { from: '2025-01-01', to: '2025-06-30', partial: true, first: '2025-03-01', empty: false, counts_comparable: false });
+  assert.deepEqual(r.days, { done: 181, total: 365 });
   const shop = r.categories.find((c) => c.category === '購物');
   assert.equal(shop.amount, 12000);
   assert.equal(shop.plain, 8000);
@@ -158,4 +160,38 @@ test('year: moves (why), a category dropped this year, lifestyle creep, saving r
     rec('2025-01-05', 100000, '薪資', 'income'), rec('2026-01-05', 100000, '薪資', 'income')], { year: 2026, month: 0, today: '2026-06-30' });
   assert.equal(pricier.categories.find((c) => c.category === '購物').why, 'price');
   assert.equal(pricier.totals.creep, true); // +100% spending, +0% pay
+});
+
+test('a month as high as the same month last year is a yearly bill, not 高於平常', () => {
+  const records = [...monthly('2025-01', '2026-04', 1000, '其他支出'), rec('2025-05-18', 35000, '其他支出', 'expense', '稅金'),
+    ...monthly('2025-06', '2026-04', 1000, '其他支出'), rec('2026-05-18', 36000, '其他支出', 'expense', '稅金')];
+  const c = spendingInsights(records, { year: 2026, month: 5, today: '2026-05-31' }).categories[0];
+  assert.equal(c.high, false);
+  assert.equal(c.yearly, 35000 + 1000);
+  const once = spendingInsights(records.filter((e) => e.date !== '2025-05-18'), { year: 2026, month: 5, today: '2026-05-31' }).categories[0];
+  assert.equal(once.high, true); // nothing like it last May
+  const bigger = records.map((e) => (e.date === '2025-05-18' ? { ...e, amount_twd: 200000 } : e));
+  assert.equal(spendingInsights(bigger, { year: 2026, month: 5, today: '2026-05-31' }).categories[0].high, true); // last May was far more: not the same bill
+  // the bill's month doesn't extend a run of high months before it
+  const run = [...records.filter((e) => !['2026-03-10', '2026-04-10'].includes(e.date)), rec('2026-03-10', 5000, '其他支出'), rec('2026-04-10', 5000, '其他支出')];
+  const bill = spendingInsights(run, { year: 2026, month: 5, today: '2026-05-31' }).categories[0];
+  assert.deepEqual([bill.high, bill.streak], [false, 0]);
+});
+
+test('year: no "why" when one year was recorded as a record a month; pace for the whole year; vague categories', () => {
+  const records = [rec('2026-01-05', 100000, '薪資', 'income'), rec('2025-01-05', 100000, '薪資', 'income')];
+  for (let d = 1; d <= 28; d++) records.push(rec(`2025-03-${String(d).padStart(2, '0')}`, 300, '購物'));
+  records.push(rec('2026-03-31', 20000, '購物'), rec('2026-03-31', 9000, '其他支出'), rec('2025-12-01', 50000, '購物'));
+  const r = spendingInsights(records, { year: 2026, month: 0, today: '2026-04-01' });
+  assert.equal(r.prev.counts_comparable, false);
+  const shop = r.categories.find((c) => c.category === '購物');
+  assert.deepEqual([shop.move, shop.why], ['up', null]); // 28 records → 1 says nothing about price
+  assert.equal(r.totals.projected, 29000 / 91 * 365);
+  assert.equal(r.totals.prev_year_plain, 8400 + 50000);
+  assert.equal(r.totals.vague.category, '其他支出');
+  assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-02-01' }).totals.projected, undefined); // too early in the year
+  const late = records.filter((e) => e.date !== '2025-01-05').concat(rec('2025-02-05', 100000, '薪資', 'income'));
+  assert.equal(spendingInsights(late, { year: 2026, month: 0, today: '2026-04-01' }).totals.projected, undefined); // last year began in March
+  assert.equal(Math.round(r.totals.vague.pct), 31);
+  assert.equal(spendingInsights(records, { year: 2025, month: 0, today: '2026-04-01' }).totals.projected, undefined); // a past year
 });

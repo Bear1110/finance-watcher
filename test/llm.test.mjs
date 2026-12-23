@@ -92,5 +92,7 @@ test('prompt 收支: history, same period last year, 平常 with flags, #標籤 
   assert.match(p, /#標籤（一次性） \|.* 40,000 /);
   assert.match(p, /- #日本2026: NT\$ 40,000（1 筆）/);
   assert.doesNotMatch(p, /沒有記滿|\| 娛樂 \| 0 \| 0 \|/); // started in January; 娛樂 is all #標籤
+  assert.match(p, /本月至今（已過 20\/30 天）支出 NT\$ 9,000，平常一個月約 NT\$ 5,000/);
+  assert.match(p, /照今年的速度，全年支出約 NT\$ /);
   assert.match(p, /## 1\. 收支與消費行為/);
 });
