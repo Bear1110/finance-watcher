@@ -20,7 +20,7 @@ async function flow(name, fn, opts) {
   try {
     await page.goto(server.base);
     await page.waitForFunction(() => window.LocalAPI);
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(1500); // first load: quotes fail (offline) and the 總覽 settles
     const checks = await fn(page);
     if (errors.length) checks.push([false, `JS 錯誤：${errors.join(' | ')}`]);
     for (const [ok, what] of checks) {
@@ -35,6 +35,12 @@ async function flow(name, fn, opts) {
   await ctx.close();
 }
 
+const scrollY = (page) => page.evaluate(() => window.scrollY);
+async function reloadApp(page) {
+  await page.reload();
+  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForTimeout(1000);
+}
 const count = (page, path) => page.evaluate(async (p) => (await window.LocalAPI.handle(p, { method: 'GET' })).length, path);
 const statusText = (page) => page.locator('#data-status').innerText();
 
@@ -201,9 +207,7 @@ await flow('開始使用（新使用者）', async (page) => {
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.goToTab('dashboard'));
   await card.getByRole('button', { name: '不用了' }).click();
-  await page.reload();
-  await page.waitForFunction(() => window.LocalAPI);
-  await page.waitForTimeout(1000);
+  await reloadApp(page);
   return [
     [visible && progress.startsWith('0／3'), `全新使用者看到三個步驟（${progress}）`],
     [opened, '「記一筆」直接打開記帳視窗'],
@@ -225,12 +229,12 @@ await flow('回到上一頁保留捲動位置', async (page) => {
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 1200));
   await page.waitForTimeout(300);
-  const y = await page.evaluate(() => window.scrollY);
+  const y = await scrollY(page);
   await tapNav(page, 'dashboard');
   await tapNav(page, 'expenses');
-  const back = await page.evaluate(() => window.scrollY);
+  const back = await scrollY(page);
   await tapNav(page, 'expenses');
-  const top = await page.evaluate(() => window.scrollY);
+  const top = await scrollY(page);
   return [
     [y > 0 && Math.abs(back - y) < 5, `收支捲到 ${y}，切走再回來在 ${back}`],
     [top === 0, `再按一次同一個分頁回到最上面（${top}）`],
@@ -238,14 +242,14 @@ await flow('回到上一頁保留捲動位置', async (page) => {
 });
 
 await flow('每月固定提醒', async (page) => {
+  // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').innerText();
-  const btn = page.locator('#dash-alerts button', { hasText: '去記' });
-  const has = await btn.count() > 0;
-  if (has) await btn.first().click();
-  await page.waitForTimeout(800);
+  await page.locator('#dash-alerts button', { hasText: '去記' }).first().click();
+  await page.waitForTimeout(600);
+  const top = await page.locator('#exp-recurring-card').evaluate((el) => el.getBoundingClientRect().top);
   return [
-    [/每月固定/.test(alerts) || !has, `總覽提醒每月固定還沒記（${alerts.replace(/\s+/g, ' ').slice(0, 40)}）`],
-    [!has || await page.locator('#exp-recurring-card').isVisible(), '按「去記」到收支頁的每月固定清單'],
+    [/每月固定/.test(alerts), `總覽提醒每月固定還沒記（${alerts.replace(/\s+/g, ' ').slice(0, 40)}）`],
+    [top > -20 && top < 200, `按「去記」捲到收支頁的每月固定清單（卡片頂端在 ${Math.round(top)}px）`],
   ];
 });
 

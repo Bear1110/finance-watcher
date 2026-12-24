@@ -316,7 +316,14 @@ function yearParam(req) {
  */
 function monthlyActuals(year) {
   const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, count: 0, byCategory: { income: {}, expense: {} } }));
+  const today = db.today();
+  months.first = '';
+  months.last = ''; // the year's first / last record up to today
   for (const e of db.where('expenses', (e) => e.date.startsWith(`${year}-`))) {
+    if (e.date <= today) {
+      if (!months.first || e.date < months.first) months.first = e.date;
+      if (e.date > months.last) months.last = e.date;
+    }
     const m = Number(e.date.slice(5, 7));
     if (!(m >= 1 && m <= 12)) continue;
     const type = e.type === 'income' ? 'income' : 'expense';
@@ -345,16 +352,17 @@ function firstYear() {
 function getStats(req) {
   const year = yearParam(req);
   const today = db.today();
-  const months = monthlyActuals(year).map((a, i) => ({
+  const [ty, tm] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
+  const actuals = monthlyActuals(year);
+  const months = actuals.map((a, i) => ({
     month: i + 1,
     income: a.income,
     expense: a.expense,
     by_category: a.byCategory,
-    no_data: !a.count || `${year}-${String(i + 1).padStart(2, '0')}` > today.slice(0, 7),
+    no_data: !a.count || year > ty || (year === ty && i + 1 > tm),
   }));
   const dec = monthlyActuals(year - 1)[11];
-  const dates = db.where('expenses', (e) => e.date.startsWith(`${year}-`) && e.date <= today).map((e) => e.date).sort();
-  const coverage = dates.length ? { from: dates[0], to: dates.at(-1) } : null;
+  const coverage = actuals.first ? { from: actuals.first, to: actuals.last } : null;
   return { year, months, coverage, prev_december: { income: dec.income, expense: dec.expense }, first_year: firstYear() };
 }
 

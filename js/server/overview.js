@@ -168,11 +168,11 @@ export function snapshotStreak(snaps, today) {
  * Things worth acting on, most important first. Each: { level: 'warn'|'info', text, action }.
  * Snapshots have their own strip on 總覽 (snapshotMonths), so none here. streaks: expense categories
  * above their usual several months in a row up to this month { category, streak } (spending.js).
- * recurring: this month's monthly items not recorded yet (recurring.js); only those whose usual day has passed count.
+ * recurring: this month's monthly items not recorded yet (recurring.js); only overdue ones (usual day passed) count.
  */
 export function buildAlerts({ today, topHolding, spending, month, otherAssets, streaks = [], recurring = [] }) {
   const out = [];
-  const due = recurring.filter((r) => r.day <= Number(today.slice(8, 10)));
+  const due = recurring.filter((r) => r.overdue);
   if (due.length) {
     const names = due.slice(0, 2).map((r) => catName(r.category)).join('、') + (due.length > 2 ? ` 等 ${due.length} 筆` : '');
     out.push({ level: 'info', text: `每月固定的${names}這個月還沒記`, action: 'recurring' });
@@ -221,6 +221,7 @@ export async function buildOverview() {
   const pf = portfolioStats({ holdings: stocks.holdings, ttmTWD, cash, rate, other });
 
   const expenses = allRecords();
+  const selfTrades = db.where('stock_transactions', (t) => t.account_id == null);
   const month = monthSummary(expenses, today);
   const streaks = spendingInsights(expenses, { year: Number(today.slice(0, 4)), month: Number(today.slice(5, 7)), today, history: false })
     .categories.filter((c) => c.streak);
@@ -242,7 +243,7 @@ export async function buildOverview() {
     parts: { cash_twd: cash ? cash.twd : 0, cash_usd: cash ? cash.usd * rate : 0, tw: pf ? pf.split.tw : 0, us: pf ? pf.split.us : 0, other },
     day: stocks.holdings.length ? { pl, tw: dayPL('TW'), us: dayPL('US'), prev_value: stocks.total_value_twd - pl } : null,
     years: cash ? yearlyGrowth(snaps, { date: today, stock_value_twd: stocks.total_value_twd, total: netWorth, other }, {
-      trades: db.where('stock_transactions', (t) => t.account_id == null),
+      trades: selfTrades,
       dividends: db.all('dividends'),
       rate,
     }) : [],
@@ -250,9 +251,13 @@ export async function buildOverview() {
     spending,
     snapshot_months: snapshotMonths(snaps, today),
     // 開始使用 (總覽, until all done or hidden): which of the first three things are recorded
-    getting_started: { expense: db.all('expenses').length > 0, stock: db.all('stock_transactions').some((t) => t.account_id == null), snapshot: snaps.length > 0 },
+    getting_started: {
+      expense: expenses.length > 0,
+      stock: selfTrades.length > 0,
+      snapshot: snaps.length > 0,
+    },
     snapshot_streak: snapshotStreak(snaps, today),
-    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [], streaks, recurring: recurringToRecord() }),
+    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [], streaks, recurring: recurringToRecord(expenses, today) }),
   };
   return { overview, stocks, portfolio: pf };
 }

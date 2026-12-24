@@ -151,13 +151,13 @@ test('snapshotStreak: months in a row up to this month, or last month while this
   assert.equal(snapshotStreak([], '2026-11-09'), 0);
 });
 
-test('alerts: 每月固定 not recorded yet only once its usual day has passed', () => {
+test('alerts: 每月固定 not recorded yet only when overdue', () => {
   const base = { today: '2026-12-10', topHolding: null, spending: {}, month: {}, otherAssets: [] };
-  const recurring = [{ category: '房租', day: 1 }, { category: '影音訂閱', day: 28 }];
+  const recurring = [{ category: '房租', day: 1, overdue: true }, { category: '影音訂閱', day: 28, overdue: false }];
   const a = buildAlerts({ ...base, recurring });
   assert.equal(a.length, 1);
   assert.equal(a[0].action, 'recurring');
   assert.match(a[0].text, /房租/);
   assert.doesNotMatch(a[0].text, /影音訂閱/);
-  assert.equal(buildAlerts({ ...base, today: '2026-12-01', recurring: [{ category: '房租', day: 5 }] }).length, 0);
+  assert.equal(buildAlerts({ ...base, recurring: [{ category: '房租', day: 10, overdue: false }] }).length, 0); // 通常今天：還不算
 });

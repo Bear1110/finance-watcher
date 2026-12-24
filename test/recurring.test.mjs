@@ -15,7 +15,8 @@ test('an item in 3+ of the last 4 months, last month included, missing this mont
   ];
   const r = missingRecurring(records, '2026-12-24');
   assert.equal(r.length, 1);
-  assert.deepEqual(r[0], { key: itemKey(records[0]), type: 'expense', category: '住房', currency: 'TWD', amount: 18000, note: '11月房租', day: 1, months: 4 });
+  assert.deepEqual(r[0], { key: itemKey(records[0]), type: 'expense', category: '住房', currency: 'TWD', amount: 18000, note: '11月房租', day: 1, months: 4, overdue: true });
+  assert.equal(missingRecurring(records, '2026-12-01')[0].overdue, false); // 通常今天：還沒過
 });
 
 test('not monthly: daily items, skipped last month, too few months, #標籤 trips', () => {

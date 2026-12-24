@@ -550,7 +550,7 @@ const activeNav = () => document.querySelector('.tab-btn.active');
 // kept in memory); going somewhere on purpose (goToTab: a card, a link) starts at the top.
 const _tabScroll = new Map();
 
-function showTab(tab, { restore = false } = {}) {
+function showTab(tab, { top = false } = {}) {
   const from = document.body.dataset.tab;
   if (from) _tabScroll.set(from, window.scrollY);
   if (SUB_PAGES.has(tab)) {
@@ -561,14 +561,15 @@ function showTab(tab, { restore = false } = {}) {
   }
   document.querySelectorAll('.tab-content').forEach(tc => tc.classList.toggle('active', tc.id === 'tab-' + tab));
   // the page's last render is still there, so its height is right before it reloads; the same page again → top
-  window.scrollTo(0, restore && from !== tab ? _tabScroll.get(tab) || 0 : 0);
+  // instant: a smooth scroll would read as the user scrolling down (tabbar.js folds the bar)
+  window.scrollTo({ top: top || from === tab ? 0 : _tabScroll.get(tab) || 0, behavior: 'instant' });
   onTabActivated(tab);
 }
 
-const goBack = () => showTab(activeNav().dataset.tab, { restore: true });
+const goBack = () => showTab(activeNav().dataset.tab);
 
 function initTabs() {
-  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab, { restore: true })));
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab)));
 
   // Sub-tabs (stocks)
   document.querySelectorAll('.sub-tab-btn').forEach(btn => {
@@ -856,26 +857,29 @@ const GS_HIDDEN_KEY = 'fw.gettingStartedHidden';
 const GS_STEPS = [
   { key: 'expense', text: '記第一筆收支', hint: '吃飯、交通、薪水都可以，之後每天記一下', label: '記一筆', run: () => { goToTab('expenses'); openExpenseModal(); } },
   { key: 'stock', text: '記你的持股', hint: '輸入目前的股數和均價就好，不用補過去每筆交易', label: '匯入持倉', run: () => { goToTab('stocks', 'holdings'); openHoldingModal(); } },
-  { key: 'snapshot', text: '記這個月的資產快照', hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: () => openSnapshotModal() },
+  { key: 'snapshot', text: '記這個月的資產快照', hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: openSnapshotModal },
 ];
+const gsHidden = () => { try { return localStorage.getItem(GS_HIDDEN_KEY) === '1'; } catch { return false; } };
 
+/** done: overview.getting_started ({ expense, stock, snapshot } booleans, worked out on the server). */
 function renderGettingStarted(done) {
   const card = document.getElementById('getting-started');
   const n = GS_STEPS.filter(s => done?.[s.key]).length;
-  card.hidden = !done || n === GS_STEPS.length || localStorage.getItem(GS_HIDDEN_KEY) === '1';
+  card.hidden = !done || n === GS_STEPS.length || gsHidden();
   if (card.hidden) return;
   document.getElementById('gs-progress').textContent = `${n}／${GS_STEPS.length} 完成`;
-  document.getElementById('gs-steps').innerHTML = GS_STEPS.map((s, i) => done[s.key]
-    ? `<li class="gs-step gs-done"><span class="gs-mark" aria-hidden="true">✓</span><span class="gs-text"><strong>${s.text}</strong><span class="gs-sub">已完成</span></span></li>`
-    : `<li class="gs-step"><span class="gs-mark" aria-hidden="true">${i + 1}</span><span class="gs-text"><strong>${s.text}</strong><span class="gs-sub">${s.hint}</span></span>
-        <button type="button" class="btn btn-primary btn-sm" onclick="GS_STEPS[${i}].run()">${s.label}</button></li>`).join('');
-  const c = window.fwCloud?.();
-  document.getElementById('gs-storage').innerHTML = c?.email ? `資料會同步到你 Google 雲端硬碟裡的試算表（${escapeHtml(c.email)}）。`
-    : '資料先存在這台裝置。想換裝置也看得到，到「設定 › 帳號與同步」用 Google 登入：資料存在你自己的雲端硬碟，網站只能存取它自己建立的那份試算表。';
+  // the data check's rows (check-item): a numbered step, or ✓ once it's done
+  document.getElementById('gs-steps').innerHTML = GS_STEPS.map((s, i) => `<li class="check-item${done[s.key] ? ' check-ok' : ''}">
+      <div class="check-title"><span class="check-icon">${done[s.key] ? '✓' : `${i + 1}.`}</span><span>${s.text}</span>
+        ${done[s.key] ? '' : `<button type="button" class="btn btn-primary btn-sm" onclick="GS_STEPS[${i}].run()">${s.label}</button>`}</div>
+      <div class="check-detail">${done[s.key] ? '已完成' : s.hint}</div>
+    </li>`).join('');
+  document.getElementById('gs-storage').innerHTML = window.fwCloud?.()?.email ? '紀錄會同步到你 Google 雲端硬碟裡的試算表。'
+    : '紀錄先存在這台裝置；想換裝置也看得到，到 <a href="#" onclick="goToTab(\'settings\');return false">設定 › 帳號與同步</a> 用 Google 登入。';
 }
 
 function hideGettingStarted() {
-  localStorage.setItem(GS_HIDDEN_KEY, '1');
+  try { localStorage.setItem(GS_HIDDEN_KEY, '1'); } catch { /* storage blocked: hidden for this visit only */ }
   document.getElementById('getting-started').hidden = true;
   showToast('已隱藏「開始使用」', 'info');
 }
@@ -3111,7 +3115,7 @@ async function loadDataCheckBadge() {
 
 /** Show a page (and optionally a stocks sub-tab); also for pages without a nav button */
 function goToTab(tab, subtab) {
-  showTab(tab);
+  showTab(tab, { top: true });
   if (subtab) document.querySelector(`.sub-tab-btn[data-subtab="${subtab}"]`)?.click();
 }
 
@@ -3123,7 +3127,11 @@ const CHECK_ACTIONS = {
   assets: ['新增快照', () => openSnapshotModal()],
   portfolio: ['看組合分析', () => goToTab('stocks', 'portfolio')],
   expenses: ['去記帳', () => goToTab('expenses')],
-  recurring: ['去記', () => { goToTab('expenses'); document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start' }); }],
+  recurring: ['去記', async () => {
+    goToTab('expenses');
+    await renderRecurring(expYear(), expMonth()); // the card shows once its list is in
+    document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start', behavior: 'instant' });
+  }],
   settings: ['去設定', () => goToTab('settings')],
 };
 
@@ -4016,7 +4024,7 @@ async function loadExpenseStats() {
     setExpenseStartYear(stats.first_year);
     if (_expAutoMonth) {
       _expAutoMonth = false;
-      const withData = stats.months.filter(m => m.income || m.expense).map(m => m.month);
+      const withData = stats.months.filter(m => !m.no_data).map(m => m.month);
       if (withData.length && !withData.includes(expMonth())) {
         document.getElementById('exp-month-filter').value = String(Math.max(...withData));
       }
@@ -4066,11 +4074,11 @@ async function renderRecurring(year, month) {
   const today = Number(t.slice(8, 10));
   document.getElementById('exp-recurring-list').innerHTML = _recurring.map((r, i) => {
     const amount = r.currency === 'TWD' ? fmtTWD(r.amount) : `${r.currency} ${fmtNum(r.amount, 2)}`;
-    const when = r.day < today ? `通常 ${r.day} 號，已經過了` : r.day === today ? '通常今天' : `通常 ${r.day} 號`;
+    const when = r.overdue ? `通常 ${r.day} 號，已經過了` : r.day === today ? '通常今天' : `通常 ${r.day} 號`;
     return `<div class="rec-row">
         <div class="rec-main">
           <span class="rec-name">${escapeHtml(catDisplay(r.category))}${r.note ? ` <small class="text-muted">${escapeHtml(r.note)}</small>` : ''}</span>
-          <span class="rec-when${r.day < today ? ' text-warn' : ''}">${when}</span>
+          <span class="rec-when${r.overdue ? ' text-warn' : ''}">${when}</span>
         </div>
         <span class="rec-amount ${r.type === 'income' ? plClass(1) : ''}">${r.type === 'income' ? '+' : ''}${amount}</span>
         <span class="rec-actions">
@@ -4125,7 +4133,7 @@ function renderExpenseSummary(stats, month) {
   const expense = sumOf(months, 'expense');
   const net = income - expense;
   const prev = month ? (month > 1 ? stats.months[month - 2] : stats.prev_december) : null;
-  const active = stats.months.filter(m => m.income || m.expense).length;
+  const active = stats.months.filter(m => !m.no_data).length;
   const set = (id, html, cls = '') => {
     const el = document.getElementById(id);
     el.innerHTML = html;
@@ -4344,6 +4352,7 @@ function renderSpendingHistory(h) {
 }
 
 function renderMonthlyChart(stats, month) {
+  const data = (key) => stats.months.map(m => (m.no_data ? null : m[key])); // no record / still ahead: a gap, not 0
   const c = stats.coverage;
   document.getElementById('exp-monthly-note').textContent = (c ? `依 ${mdText(c.from)}–${mdText(c.to)} 的紀錄（台幣，外幣依記帳時的匯率換算）；沒有紀錄或還沒到的月份不畫，不是 0。` : '這一年還沒有紀錄。')
     + '點長條可切換到該月份。';
@@ -4352,7 +4361,7 @@ function renderMonthlyChart(stats, month) {
   const series = [['收入', 'income'], ['支出', 'expense']];
   if (_expMonthlyChart) {
     _expMonthlyChart.data.datasets.forEach((ds, i) => {
-      ds.data = stats.months.map(m => (m.no_data ? null : m[series[i][1]]));
+      ds.data = data(series[i][1]);
       ds.backgroundColor = colors(series[i][1]);
     });
     _expMonthlyChart.update();
@@ -4363,7 +4372,7 @@ function renderMonthlyChart(stats, month) {
     data: {
       labels: stats.months.map(m => `${m.month}月`),
       datasets: series.map(([label, key]) => ({
-        label, data: stats.months.map(m => (m.no_data ? null : m[key])), backgroundColor: colors(key),
+        label, data: data(key), backgroundColor: colors(key),
         borderRadius: 4, borderSkipped: 'bottom',
       })),
     },

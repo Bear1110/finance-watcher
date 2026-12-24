@@ -2467,13 +2467,5 @@ body[data-tab="expenses"] .fab { display: flex; }
 .danger-list { margin: 0; padding-left: 20px; }
 .danger-list li + li { margin-top: 4px; }
 
-/* 開始使用 (總覽) */
-.gs-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.gs-step { display: flex; align-items: center; gap: 12px; padding: 8px 0; }
-.gs-step + .gs-step { border-top: 1px solid var(--border-color); }
-.gs-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border-color); font-weight: 700; color: var(--text-secondary); }
-.gs-done .gs-mark { border-color: var(--green); color: var(--green); }
-.gs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.gs-sub { font-size: 0.85rem; color: var(--text-secondary); }
-.gs-done .gs-text strong { color: var(--text-secondary); font-weight: 500; }
-.gs-step .btn { flex: none; }
+/* 開始使用 (總覽): rows look like the data check's (check-item) */
+.gs-steps { list-style: none; margin: 0; padding: 0; }
