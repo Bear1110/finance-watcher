@@ -221,6 +221,7 @@ export async function buildOverview() {
   const overview = {
     today,
     net_worth: netWorth,
+    missing_quotes: stocks.missing_quotes,
     cash,
     parts: { cash_twd: cash ? cash.twd : 0, cash_usd: cash ? cash.usd * rate : 0, tw: pf ? pf.split.tw : 0, us: pf ? pf.split.us : 0, other },
     day: stocks.holdings.length ? { pl, tw: dayPL('TW'), us: dayPL('US'), prev_value: stocks.total_value_twd - pl } : null,

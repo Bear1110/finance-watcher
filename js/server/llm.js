@@ -133,7 +133,7 @@ function portfolioSection(data) {
     sb += '|------|------|------|------|------|-----------|----------------|-------|--------|\n';
     for (const x of [...h.holdings].sort((a, b) => b.market_value_twd - a.market_value_twd)) {
       const w = h.total_value_twd > 0 ? x.market_value_twd / h.total_value_twd * 100 : 0;
-      sb += `| ${stock(data, x.symbol)} | ${x.market} | ${f(x.shares, 0)} | ${f(x.avg_cost, 2)} | ${f(x.current_price, 2)} | ${money(x.market_value_twd)} | ${smoney(x.unrealized_pl_twd)} | ${pct(x.pl_percent)} | ${f(w, 1)}% |\n`;
+      sb += `| ${stock(data, x.symbol)} | ${x.market} | ${f(x.shares, 0)} | ${f(x.avg_cost, 2)} | ${f(x.current_price, 2)}${x.price_estimate ? "（沒抓到報價，估計值）" : ""} | ${money(x.market_value_twd)} | ${smoney(x.unrealized_pl_twd)} | ${pct(x.pl_percent)} | ${f(w, 1)}% |\n`;
     }
     sb += '\n';
   }

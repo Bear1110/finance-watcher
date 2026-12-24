@@ -120,6 +120,16 @@ export async function portfolioValues() {
   return [tw, us, tw + us];
 }
 
+/**
+ * A price for a holding whose quote didn't come back (proxy down, rate limit, offline), so it isn't
+ * counted as worth 0: the latest cached daily close, else the average cost. { price, basis, date }.
+ */
+export function fallbackPrice(h) {
+  let last = null;
+  for (const r of db.where('price_history', (r) => r.symbol === h.symbol && r.close > 0)) if (!last || r.date > last.date) last = r;
+  return last ? { price: last.close, basis: 'close', date: last.date } : { price: h.avg_cost, basis: 'cost', date: '' };
+}
+
 /** Self holdings at live prices (TWD totals included). */
 export async function listHoldings() {
   const holdings = activeHoldings();
@@ -140,6 +150,7 @@ export async function listHoldings() {
     total_div_twd: 0,
     total_div_return_percent: 0,
     realized_pl_twd: realizedPLTWD,
+    missing_quotes: [], // holdings priced by fallbackPrice
   };
   // Per market in its own currency (持倉 page's 台股 / 美股 cards), only markets held
   const markets = new Map();
@@ -150,22 +161,26 @@ export async function listHoldings() {
   for (const h of holdings) {
     const d = holdingDetail(h);
     d.last_buy_date = lastBuys.get(h.symbol) || '';
-    const q = quotes[h.symbol];
-    const day = q ? q.change * h.shares : 0; // native currency
+    let q = quotes[h.symbol];
+    if (!q) {
+      const f = fallbackPrice(h);
+      d.price_estimate = f; // shown as an estimate (持倉, 總覽)
+      summary.missing_quotes.push({ symbol: h.symbol, ...f });
+      q = { price: f.price, change: 0, change_percent: 0 };
+    }
+    const day = q.change * h.shares; // native currency
     const cost = h.avg_cost * h.shares;
     const div = divs.get(`${h.symbol}\u0000${h.currency}`) || 0;
-    if (q) {
-      d.current_price = q.price;
-      d.exchange = q.exchange;
-      d.type = q.type;
-      d.day_change_twd = toTWD(day, h.currency, rate);
-      d.day_change_pct = q.change_percent;
-      d.price_session = q.session || ''; // US only, from the live feed: pre / regular / post / overnight
-      d.market_value = q.price * h.shares;
-      // Net of what selling now would cost (台股 fee + tax), like a broker app's 預估損益
-      d.unrealized_pl = (q.price - h.avg_cost) * h.shares - estSellCost(h.market, h.symbol, h.shares, q.price, discount);
-      if (h.avg_cost > 0) d.pl_percent = d.unrealized_pl / cost * 100;
-    }
+    d.current_price = q.price;
+    if (q.exchange) d.exchange = q.exchange;
+    if (q.type) d.type = q.type;
+    d.day_change_twd = toTWD(day, h.currency, rate);
+    d.day_change_pct = q.change_percent;
+    d.price_session = q.session || ''; // US only, from the live feed: pre / regular / post / overnight
+    d.market_value = q.price * h.shares;
+    // Net of what selling now would cost (台股 fee + tax), like a broker app's 預估損益
+    d.unrealized_pl = (q.price - h.avg_cost) * h.shares - estSellCost(h.market, h.symbol, h.shares, q.price, discount);
+    if (h.avg_cost > 0) d.pl_percent = d.unrealized_pl / cost * 100;
     d.cost_twd = toTWD(cost, h.currency, rate);
     d.market_value_twd = toTWD(d.market_value, h.currency, rate);
     d.unrealized_pl_twd = toTWD(d.unrealized_pl, h.currency, rate);

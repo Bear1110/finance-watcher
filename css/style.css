@@ -379,6 +379,7 @@ tfoot td {
 }
 
 .text-right { text-align: right; }
+.text-warn { color: var(--yellow); }
 
 .empty-state {
   text-align: center;
@@ -930,6 +931,8 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   color: var(--text-heading);
   margin-bottom: 4px;
 }
+
+.hero-warn { font-size: 0.85rem; color: var(--yellow); margin: 2px 0 6px; }
 
 .hero-sub {
   font-size: 0.85rem;

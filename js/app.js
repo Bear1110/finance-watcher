@@ -724,16 +724,30 @@ function renderAlerts(alerts) {
 }
 
 /** Net worth, this year's change by source, what it is made of, today's move. */
+/** Where a holding's price came from when its quote didn't come back (fallbackPrice). */
+const estimateLabel = (f) => f.basis === 'close' ? `${shortDate(f.date)} 收盤價` : '沒有報價，用成本';
+
+/** 總覽: which holdings are priced without a live quote, so a big drop isn't taken at face value. */
+function quoteWarningText(missing) {
+  if (!missing?.length) return '';
+  const names = missing.slice(0, 3).map(m => stockText(m.symbol)).join('、') + (missing.length > 3 ? ` 等 ${missing.length} 檔` : '');
+  const basis = missing.every(m => m.basis === 'close') ? '上次收盤價' : missing.every(m => m.basis === 'cost') ? '買進成本' : '上次收盤價或成本';
+  return `⚠ ${names} 沒抓到即時報價，暫時用${basis}估算`;
+}
+
 function renderHero(ov) {
   const $ = id => document.getElementById(id);
   const year = ov.years.find(y => y.current);
   if (ov.net_worth == null) {
     $('dash-net-worth').textContent = '--';
     ['dash-year', 'dash-year-parts', 'dash-comp-bar', 'dash-comp-legend'].forEach(id => { $(id).innerHTML = ''; });
+    $('dash-quote-warn').hidden = true;
     $('dash-net-date').textContent = '尚無快照，請新增';
     return;
   }
   $('dash-net-worth').textContent = fmtTWD(ov.net_worth);
+  $('dash-quote-warn').textContent = quoteWarningText(ov.missing_quotes);
+  $('dash-quote-warn').hidden = !ov.missing_quotes?.length;
   $('dash-year').innerHTML = year && year.start > 0 ? `今年 ${changeHtml(year.start + year.change, year.start)}` : '';
   $('dash-year').title = `今年 1/1（或之前最後一筆快照）到現在，淨資產多了多少：\n${growthLegend()}`;
   $('dash-year-parts').innerHTML = year ? growthPartsText(year) : '';
@@ -1302,7 +1316,7 @@ function renderHoldingRow(s) {
       <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>
       <td class="c-sh">${fmt(s.shares)}<span class="cell-sub">均價 ${fmtPrice(s.avg_cost, cur)}</span>${s.last_buy_date ? `<span class="cell-sub" title="${s.last_buy_date}">上次買 ${recentDate(s.last_buy_date)}</span>` : ''}</td>
       <td class="c-cost">${fmtCur(costNative, cur)}</td>
-      <td class="c-px">${fmtPrice(s.current_price, cur)}${s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="${session ? `${session}價，` : ''}較前一交易日收盤">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>` : ''}</td>
+      <td class="c-px">${fmtPrice(s.current_price, cur)}${s.price_estimate ? `<span class="cell-sub text-warn" title="沒抓到即時報價，暫時用這個價格算市值">${estimateLabel(s.price_estimate)}</span>` : s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="${session ? `${session}價，` : ''}較前一交易日收盤">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>` : ''}</td>
       <td class="c-mv">${fmtCur(s.market_value, cur)}</td>
       ${plCell(s.unrealized_pl, s.pl_percent, cur)}${divCells(dm, cur)}
       <td class="c-act action-buttons">

@@ -223,3 +223,18 @@ test('stock activity: latest trades, last real purchase, realized P&L and divide
   assert.equal(a.first_date, '2025-01-02');
   assert.equal(a.currency, 'TWD');
 });
+
+test('holdings without a quote are priced at the last cached close, else the average cost — never 0', async () => {
+  db.insert('stock_holdings', { symbol: 'A.TW', market: 'TW', currency: 'TWD', shares: 10, avg_cost: 50 });
+  db.insert('stock_holdings', { symbol: 'B.TW', market: 'TW', currency: 'TWD', shares: 2, avg_cost: 30 });
+  db.insert('price_history', { symbol: 'A.TW', date: '2026-12-01', close: 70, adj_close: 70 });
+  db.insert('price_history', { symbol: 'A.TW', date: '2026-12-20', close: 80, adj_close: 80 }); // the latest wins
+  const r = await handle('/api/stocks', { method: 'GET' }); // no proxy in tests: no quotes come back
+  const by = Object.fromEntries(r.holdings.map((h) => [h.symbol, h]));
+  assert.equal(by['A.TW'].market_value, 800);
+  assert.deepEqual(by['A.TW'].price_estimate, { price: 80, basis: 'close', date: '2026-12-20' });
+  assert.equal(by['B.TW'].market_value, 60);
+  assert.equal(by['B.TW'].price_estimate.basis, 'cost');
+  assert.equal(r.total_value_twd, 860);
+  assert.deepEqual(r.missing_quotes.map((m) => m.symbol).sort(), ['A.TW', 'B.TW']);
+});
