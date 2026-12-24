@@ -546,7 +546,13 @@ function initTapTips() {
 const SUB_PAGES = new Set(['managed', 'llm']);
 const activeNav = () => document.querySelector('.tab-btn.active');
 
-function showTab(tab) {
+// Where each page was scrolled to: the nav buttons and ‹ back return there (filters stay too, they're
+// kept in memory); going somewhere on purpose (goToTab: a card, a link) starts at the top.
+const _tabScroll = new Map();
+
+function showTab(tab, { restore = false } = {}) {
+  const from = document.body.dataset.tab;
+  if (from) _tabScroll.set(from, window.scrollY);
   if (SUB_PAGES.has(tab)) {
     const label = activeNav().querySelector('.tab-label').textContent;
     document.querySelectorAll(`#tab-${tab} > .back-link`).forEach(b => { b.textContent = `‹ ${label}`; });
@@ -554,14 +560,15 @@ function showTab(tab) {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   }
   document.querySelectorAll('.tab-content').forEach(tc => tc.classList.toggle('active', tc.id === 'tab-' + tab));
-  window.scrollTo(0, 0);
+  // the page's last render is still there, so its height is right before it reloads; the same page again → top
+  window.scrollTo(0, restore && from !== tab ? _tabScroll.get(tab) || 0 : 0);
   onTabActivated(tab);
 }
 
-const goBack = () => showTab(activeNav().dataset.tab);
+const goBack = () => showTab(activeNav().dataset.tab, { restore: true });
 
 function initTabs() {
-  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab)));
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab, { restore: true })));
 
   // Sub-tabs (stocks)
   document.querySelectorAll('.sub-tab-btn').forEach(btn => {
@@ -813,6 +820,7 @@ async function loadDashboard() {
     renderRecentTx(transactions);
     // The data check is slower (price history): its warnings join once it is done
     renderAlerts(ov.alerts);
+    renderGettingStarted(ov.getting_started);
     // (a stale snapshot shows on the 資產快照 strip instead)
     getDataCheck().then(d => renderAlerts([...ov.alerts, ...dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title }))])).catch(() => {});
     renderNetWorthChart(); // snapshots now; daily once the performance series arrives
@@ -841,6 +849,35 @@ function renderAlerts(alerts) {
   const [first, ...rest] = alerts;
   el.innerHTML = !first ? '' : one(first) + (rest.length
     ? `<details class="dash-alerts-more"><summary>還有 ${rest.length} 項提醒</summary>${rest.map(one).join('')}</details>` : '');
+}
+
+// ---- 開始使用 (總覽): the first three things to record, each one tap away ----
+const GS_HIDDEN_KEY = 'fw.gettingStartedHidden';
+const GS_STEPS = [
+  { key: 'expense', text: '記第一筆收支', hint: '吃飯、交通、薪水都可以，之後每天記一下', label: '記一筆', run: () => { goToTab('expenses'); openExpenseModal(); } },
+  { key: 'stock', text: '記你的持股', hint: '輸入目前的股數和均價就好，不用補過去每筆交易', label: '匯入持倉', run: () => { goToTab('stocks', 'holdings'); openHoldingModal(); } },
+  { key: 'snapshot', text: '記這個月的資產快照', hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: () => openSnapshotModal() },
+];
+
+function renderGettingStarted(done) {
+  const card = document.getElementById('getting-started');
+  const n = GS_STEPS.filter(s => done?.[s.key]).length;
+  card.hidden = !done || n === GS_STEPS.length || localStorage.getItem(GS_HIDDEN_KEY) === '1';
+  if (card.hidden) return;
+  document.getElementById('gs-progress').textContent = `${n}／${GS_STEPS.length} 完成`;
+  document.getElementById('gs-steps').innerHTML = GS_STEPS.map((s, i) => done[s.key]
+    ? `<li class="gs-step gs-done"><span class="gs-mark" aria-hidden="true">✓</span><span class="gs-text"><strong>${s.text}</strong><span class="gs-sub">已完成</span></span></li>`
+    : `<li class="gs-step"><span class="gs-mark" aria-hidden="true">${i + 1}</span><span class="gs-text"><strong>${s.text}</strong><span class="gs-sub">${s.hint}</span></span>
+        <button type="button" class="btn btn-primary btn-sm" onclick="GS_STEPS[${i}].run()">${s.label}</button></li>`).join('');
+  const c = window.fwCloud?.();
+  document.getElementById('gs-storage').innerHTML = c?.email ? `資料會同步到你 Google 雲端硬碟裡的試算表（${escapeHtml(c.email)}）。`
+    : '資料先存在這台裝置。想換裝置也看得到，到「設定 › 帳號與同步」用 Google 登入：資料存在你自己的雲端硬碟，網站只能存取它自己建立的那份試算表。';
+}
+
+function hideGettingStarted() {
+  localStorage.setItem(GS_HIDDEN_KEY, '1');
+  document.getElementById('getting-started').hidden = true;
+  showToast('已隱藏「開始使用」', 'info');
 }
 
 /** Net worth, this year's change by source, what it is made of, today's move. */
@@ -3086,6 +3123,7 @@ const CHECK_ACTIONS = {
   assets: ['新增快照', () => openSnapshotModal()],
   portfolio: ['看組合分析', () => goToTab('stocks', 'portfolio')],
   expenses: ['去記帳', () => goToTab('expenses')],
+  recurring: ['去記', () => { goToTab('expenses'); document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start' }); }],
   settings: ['去設定', () => goToTab('settings')],
 };
 
@@ -4306,12 +4344,15 @@ function renderSpendingHistory(h) {
 }
 
 function renderMonthlyChart(stats, month) {
+  const c = stats.coverage;
+  document.getElementById('exp-monthly-note').textContent = (c ? `依 ${mdText(c.from)}–${mdText(c.to)} 的紀錄（台幣，外幣依記帳時的匯率換算）；沒有紀錄或還沒到的月份不畫，不是 0。` : '這一年還沒有紀錄。')
+    + '點長條可切換到該月份。';
   // The selected month stays solid; the others fade (+ hex alpha, so --series-* must be #rrggbb)
   const colors = (name) => stats.months.map(m => (!month || m.month === month ? seriesColor(name) : seriesColor(name) + '59'));
   const series = [['收入', 'income'], ['支出', 'expense']];
   if (_expMonthlyChart) {
     _expMonthlyChart.data.datasets.forEach((ds, i) => {
-      ds.data = stats.months.map(m => m[series[i][1]]);
+      ds.data = stats.months.map(m => (m.no_data ? null : m[series[i][1]]));
       ds.backgroundColor = colors(series[i][1]);
     });
     _expMonthlyChart.update();
@@ -4322,7 +4363,7 @@ function renderMonthlyChart(stats, month) {
     data: {
       labels: stats.months.map(m => `${m.month}月`),
       datasets: series.map(([label, key]) => ({
-        label, data: stats.months.map(m => m[key]), backgroundColor: colors(key),
+        label, data: stats.months.map(m => (m.no_data ? null : m[key])), backgroundColor: colors(key),
         borderRadius: 4, borderSkipped: 'bottom',
       })),
     },
@@ -4342,7 +4383,7 @@ function renderMonthlyChart(stats, month) {
         tooltip: {
           callbacks: {
             label: c => `${c.dataset.label}: ${fmtTWD(c.parsed.y)}`,
-            footer: items => `結餘: ${fmtPL(items[0].parsed.y - items[1].parsed.y)}`,
+            footer: items => (items.length === 2 ? `結餘: ${fmtPL(items[0].parsed.y - items[1].parsed.y)}` : ''),
           },
         },
       },

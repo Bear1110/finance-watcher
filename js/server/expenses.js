@@ -315,7 +315,7 @@ function yearParam(req) {
  * Anything not 'income' counts as expense; an empty category stays '' (the UI labels it).
  */
 function monthlyActuals(year) {
-  const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, byCategory: { income: {}, expense: {} } }));
+  const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, count: 0, byCategory: { income: {}, expense: {} } }));
   for (const e of db.where('expenses', (e) => e.date.startsWith(`${year}-`))) {
     const m = Number(e.date.slice(5, 7));
     if (!(m >= 1 && m <= 12)) continue;
@@ -324,6 +324,7 @@ function monthlyActuals(year) {
     const slot = months[m - 1];
     const cat = e.category;
     slot[type] += v;
+    slot.count++;
     slot.byCategory[type][cat] = (slot.byCategory[type][cat] || 0) + v;
   }
   return months;
@@ -336,17 +337,25 @@ function firstYear() {
   return first ? Number(first.slice(0, 4)) : null;
 }
 
-/** Per-month income/expense and category sums for the 收支 page charts. */
+/**
+ * Per-month income/expense and category sums for the 收支 page charts. no_data: a month with no record
+ * at all, or still ahead (the chart leaves it out instead of drawing 0). coverage: the year's first and
+ * last record up to today ({ from, to } or null), what the totals are based on.
+ */
 function getStats(req) {
   const year = yearParam(req);
+  const today = db.today();
   const months = monthlyActuals(year).map((a, i) => ({
     month: i + 1,
     income: a.income,
     expense: a.expense,
     by_category: a.byCategory,
+    no_data: !a.count || `${year}-${String(i + 1).padStart(2, '0')}` > today.slice(0, 7),
   }));
   const dec = monthlyActuals(year - 1)[11];
-  return { year, months, prev_december: { income: dec.income, expense: dec.expense }, first_year: firstYear() };
+  const dates = db.where('expenses', (e) => e.date.startsWith(`${year}-`) && e.date <= today).map((e) => e.date).sort();
+  const coverage = dates.length ? { from: dates[0], to: dates.at(-1) } : null;
+  return { year, months, coverage, prev_december: { income: dec.income, expense: dec.expense }, first_year: firstYear() };
 }
 
 route('GET', '/api/expenses', list);

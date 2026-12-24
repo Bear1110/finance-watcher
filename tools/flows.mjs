@@ -30,7 +30,7 @@ async function flow(name, fn, opts) {
     if (OUT) await page.screenshot({ path: `${OUT}/flow-${name}.png`, fullPage: true });
   } catch (err) {
     failed++;
-    console.log(`✖ ${name}：${err.message.split('\n')[0]}`);
+    console.log(`✖ ${name}：${err.message.split('\n').slice(0, process.env.FLOW_DEBUG ? 20 : 1).join('\n')}`);
   }
   await ctx.close();
 }
@@ -189,6 +189,63 @@ await flow('清除台股要打字確認', async (page) => {
     [/\d+ 筆交易/.test(body) && body.includes('美股'), '視窗寫出要刪幾筆、美股不受影響'],
     [afterEsc === tradesBefore, `按 Esc 不刪（${afterEsc} 筆）`],
     [holdings.every((h) => !h.symbol.endsWith('.TW')) && holdings.length > 0, `確認後只剩美股持倉（${holdings.map((h) => h.symbol).join('、')}）`],
+  ];
+});
+
+await flow('開始使用（新使用者）', async (page) => {
+  const card = page.locator('#getting-started');
+  const visible = await card.isVisible();
+  const progress = await page.locator('#gs-progress').innerText();
+  await card.getByRole('button', { name: '記一筆' }).click();
+  const opened = await page.locator('#modal-expense[open]').count() === 1;
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.goToTab('dashboard'));
+  await card.getByRole('button', { name: '不用了' }).click();
+  await page.reload();
+  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForTimeout(1000);
+  return [
+    [visible && progress.startsWith('0／3'), `全新使用者看到三個步驟（${progress}）`],
+    [opened, '「記一筆」直接打開記帳視窗'],
+    [!(await card.isVisible()), '按「不用了」後重新整理也不再出現'],
+  ];
+}, { data: {} });
+
+await flow('開始使用（老使用者）', async (page) => [[!(await page.locator('#getting-started').isVisible()), '三步都做過就不出現']]);
+
+/** Taps a bottom-nav tab like a person: scrolled down, the bar is a dot that first opens on a tap. */
+async function tapNav(page, tab) {
+  if (await page.locator('.tabbar-collapsed').count()) await page.locator('.nav-tabs').click();
+  await page.locator(`.tab-btn[data-tab="${tab}"]`).click();
+  await page.waitForTimeout(700);
+}
+
+await flow('回到上一頁保留捲動位置', async (page) => {
+  await page.evaluate(() => window.goToTab('expenses'));
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.scrollTo(0, 1200));
+  await page.waitForTimeout(300);
+  const y = await page.evaluate(() => window.scrollY);
+  await tapNav(page, 'dashboard');
+  await tapNav(page, 'expenses');
+  const back = await page.evaluate(() => window.scrollY);
+  await tapNav(page, 'expenses');
+  const top = await page.evaluate(() => window.scrollY);
+  return [
+    [y > 0 && Math.abs(back - y) < 5, `收支捲到 ${y}，切走再回來在 ${back}`],
+    [top === 0, `再按一次同一個分頁回到最上面（${top}）`],
+  ];
+});
+
+await flow('每月固定提醒', async (page) => {
+  const alerts = await page.locator('#dash-alerts').innerText();
+  const btn = page.locator('#dash-alerts button', { hasText: '去記' });
+  const has = await btn.count() > 0;
+  if (has) await btn.first().click();
+  await page.waitForTimeout(800);
+  return [
+    [/每月固定/.test(alerts) || !has, `總覽提醒每月固定還沒記（${alerts.replace(/\s+/g, ' ').slice(0, 40)}）`],
+    [!has || await page.locator('#exp-recurring-card').isVisible(), '按「去記」到收支頁的每月固定清單'],
   ];
 });
 

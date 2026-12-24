@@ -185,3 +185,18 @@ test('選取刪除 then 復原: the same records come back with their own ids, o
   assert.equal(after.length, before);
   assert.equal(after.find((e) => e.id === 3).category, '飲料');
 });
+
+test('stats: months with no record, and months still ahead, are no_data (not drawn as 0); coverage says what the totals rest on', async () => {
+  const today = db.today();
+  const year = Number(today.slice(0, 4));
+  const s = await handle(`/api/expenses/stats?year=${year}`, { method: 'GET' });
+  const thisMonth = Number(today.slice(5, 7));
+  for (const m of s.months) {
+    if (m.month > thisMonth) assert.equal(m.no_data, true, `${m.month} 月還沒到`);
+    if (m.income || m.expense) assert.equal(m.no_data, m.month > thisMonth);
+  }
+  if (s.coverage) assert.ok(s.coverage.from <= s.coverage.to && s.coverage.to <= today);
+  const empty = await handle('/api/expenses/stats?year=1990', { method: 'GET' });
+  assert.equal(empty.coverage, null);
+  assert.ok(empty.months.every((m) => m.no_data));
+});

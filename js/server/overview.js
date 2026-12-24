@@ -8,6 +8,7 @@ import { listHoldings } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
 import { portfolioStats, ttmDividendsTWD } from './portfolio.js';
 import { spendingInsights, allRecords, catName } from './spending.js';
+import { recurringToRecord } from './recurring.js';
 
 /**
  * Net worth change from base to end, split into 股價 (stock value change − net buys: cash turned
@@ -167,9 +168,15 @@ export function snapshotStreak(snaps, today) {
  * Things worth acting on, most important first. Each: { level: 'warn'|'info', text, action }.
  * Snapshots have their own strip on 總覽 (snapshotMonths), so none here. streaks: expense categories
  * above their usual several months in a row up to this month { category, streak } (spending.js).
+ * recurring: this month's monthly items not recorded yet (recurring.js); only those whose usual day has passed count.
  */
-export function buildAlerts({ today, topHolding, spending, month, otherAssets, streaks = [] }) {
+export function buildAlerts({ today, topHolding, spending, month, otherAssets, streaks = [], recurring = [] }) {
   const out = [];
+  const due = recurring.filter((r) => r.day <= Number(today.slice(8, 10)));
+  if (due.length) {
+    const names = due.slice(0, 2).map((r) => catName(r.category)).join('、') + (due.length > 2 ? ` 等 ${due.length} 筆` : '');
+    out.push({ level: 'info', text: `每月固定的${names}這個月還沒記`, action: 'recurring' });
+  }
   if (topHolding && topHolding.level === 'danger') {
     out.push({ level: 'warn', text: `${topHolding.symbol} 佔股票 ${topHolding.weight.toFixed(0)}%，高度集中`, action: 'portfolio' });
   }
@@ -242,8 +249,10 @@ export async function buildOverview() {
     month,
     spending,
     snapshot_months: snapshotMonths(snaps, today),
+    // 開始使用 (總覽, until all done or hidden): which of the first three things are recorded
+    getting_started: { expense: db.all('expenses').length > 0, stock: db.all('stock_transactions').some((t) => t.account_id == null), snapshot: snaps.length > 0 },
     snapshot_streak: snapshotStreak(snaps, today),
-    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [], streaks }),
+    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [], streaks, recurring: recurringToRecord() }),
   };
   return { overview, stocks, portfolio: pf };
 }

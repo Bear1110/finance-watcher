@@ -112,6 +112,16 @@
       <!-- Things worth acting on (only when there are any) -->
       <div id="dash-alerts" class="dash-alerts" hidden></div>
 
+      <!-- 開始使用: three first steps for a new user (renderGettingStarted); hidden once done or dismissed -->
+      <div class="card getting-started" id="getting-started" hidden>
+        <div class="card-header">
+          <h3>開始使用 <small class="card-meta" id="gs-progress"></small></h3>
+          <button type="button" class="btn btn-outline btn-sm" onclick="hideGettingStarted()">不用了</button>
+        </div>
+        <ol class="gs-steps" id="gs-steps"></ol>
+        <p class="form-hint card-hint" id="gs-storage"></p>
+      </div>
+
       <!-- Net worth hero: how much, how this year went, what it is made of -->
       <div class="hero-card" data-tour="net-worth">
         <div class="hero-label">淨資產</div>
@@ -751,7 +761,7 @@
             </div>
           </div>
           <div class="chart-container"><canvas id="chart-exp-monthly" aria-label="每月收入與支出長條圖"></canvas></div>
-          <p class="form-hint chart-note">點長條可切換到該月份。</p>
+          <p class="form-hint chart-note" id="exp-monthly-note">點長條可切換到該月份。</p>
         </div>
       </div>
 
@@ -1081,36 +1091,7 @@
         <span class="settings-link-chevron" aria-hidden="true">›</span>
       </button>
 
-      <h2 class="settings-group">設定</h2>
-
-      <div class="card">
-        <div class="card-header"><h3><span class="i" data-icon="briefcase"></span>其他資產</h3></div>
-        <p class="form-hint card-hint">房子、車子、勞退、保單解約金等不常變動的資產。自己填目前大約的價值，偶爾更新就好；之後記的快照會一起記下當時的總額。每一列的勾勾決定那一筆算不算進淨資產，不勾就只是記下來。</p>
-        <label class="inline-check"><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 計入總覽的淨資產（含走勢與年度成長）</label>
-        <div id="other-list"></div>
-        <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)">
-          <input type="hidden" name="other_id">
-          <input type="text" name="other_name" class="input-sm" placeholder="名稱，例如 自住房" required>
-          <input data-calc name="other_value" class="input-sm" placeholder="目前價值 NT$" required>
-          <button type="submit" class="btn btn-primary btn-sm">新增</button>
-          <button type="button" class="btn btn-outline btn-sm" id="other-cancel" onclick="resetOtherAssetForm()" hidden>取消</button>
-        </form>
-      </div>
-
-      <div class="card" id="cat-settings">
-        <div class="card-header">
-          <h3><span class="i" data-icon="list"></span>收支分類</h3>
-          <div class="header-actions">
-            <select id="cat-settings-type" data-segmented aria-label="類型" onchange="renderCategorySettings()">
-              <option value="expense">支出</option>
-              <option value="income">收入</option>
-            </select>
-          </div>
-        </div>
-        <p class="form-hint card-hint">意思一樣的分類（例如「餐飲」和「飲食」）可以合併，舊紀錄會一起改過去。用不到的分類可以隱藏，記帳時就不會出現；之後又記到這個分類會自動恢復。</p>
-        <div id="cat-settings-list"></div>
-      </div>
-
+      <h2 class="settings-group">資料來源</h2>
       <div class="card" data-tour="cloud">
         <div class="card-header"><h3><span class="i" data-icon="cloud"></span>帳號與同步</h3></div>
         <div id="cloud-account" class="text-muted">--</div>
@@ -1122,39 +1103,6 @@
         </div>
         <p class="form-hint">紀錄存在你自己雲端硬碟的「Finance Watcher 財務紀錄」試算表。網站只能存取它自己建立的那份檔案，作者看不到任何人的資料。沒登入時資料只存在這台裝置的瀏覽器。</p>
       </div>
-
-      <div class="card">
-        <div class="card-header"><h3><span class="i" data-icon="type"></span>顯示</h3></div>
-        <div class="settings-row">
-          <div><strong>字體大小</strong></div>
-          <div class="font-size-ctrl-settings">
-            <button class="font-btn" data-font="m" onclick="setFontSize('m')">標準</button>
-            <button class="font-btn" data-font="l" onclick="setFontSize('l')">大</button>
-          </div>
-        </div>
-        <div class="settings-row">
-          <div><strong>漲跌顏色</strong><p class="form-hint">台股習慣紅漲綠跌，美股習慣綠漲紅跌。只影響這台裝置。</p></div>
-          <div class="font-size-ctrl-settings" id="updown-ctrl">
-            <button class="font-btn" data-updown="red-up" onclick="setUpDown('red-up')"><span class="updown-swatch" style="--c: 248, 113, 113"></span>紅漲綠跌</button>
-            <button class="font-btn" data-updown="green-up" onclick="setUpDown('green-up')"><span class="updown-swatch" style="--c: 52, 211, 153"></span>綠漲紅跌</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><h3><span class="i" data-icon="database"></span>備份與還原</h3></div>
-        <div class="settings-row">
-          <div><strong>下載備份／匯出</strong><p class="form-hint">把勾選的資料存成一個 JSON 檔。全選就是完整備份；只勾一部分可以單獨匯出（例如只有收支）。清除或大量匯入前建議先下載完整備份。</p>
-            <div class="llm-checkboxes backup-groups" id="backup-groups"></div></div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="downloadBackup()">下載</button>
-        </div>
-        <div class="settings-row">
-          <div><strong>匯入備份</strong><p class="form-hint">選擇本網站匯出的 JSON 檔，可以挑要匯入哪幾類；匯入的類別會<strong>取代</strong>目前那一類的資料，沒勾的不受影響。</p></div>
-          <label class="btn btn-outline btn-sm">選擇檔案<input type="file" id="import-file" accept=".json,application/json" hidden></label>
-        </div>
-        <div id="import-preview"></div>
-      </div>
-
       <div class="card">
         <div class="card-header">
           <h3><span class="i" data-icon="check"></span>資料健康檢查</h3>
@@ -1172,7 +1120,51 @@
         </div>
         <div id="data-check-list"><p class="text-muted">檢查中…</p></div>
       </div>
-
+      <h2 class="settings-group">內容管理</h2>
+      <div class="card">
+        <div class="card-header"><h3><span class="i" data-icon="briefcase"></span>其他資產</h3></div>
+        <p class="form-hint card-hint">房子、車子、勞退、保單解約金等不常變動的資產。自己填目前大約的價值，偶爾更新就好；之後記的快照會一起記下當時的總額。每一列的勾勾決定那一筆算不算進淨資產，不勾就只是記下來。</p>
+        <label class="inline-check"><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 計入總覽的淨資產（含走勢與年度成長）</label>
+        <div id="other-list"></div>
+        <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)">
+          <input type="hidden" name="other_id">
+          <input type="text" name="other_name" class="input-sm" placeholder="名稱，例如 自住房" required>
+          <input data-calc name="other_value" class="input-sm" placeholder="目前價值 NT$" required>
+          <button type="submit" class="btn btn-primary btn-sm">新增</button>
+          <button type="button" class="btn btn-outline btn-sm" id="other-cancel" onclick="resetOtherAssetForm()" hidden>取消</button>
+        </form>
+      </div>
+      <div class="card" id="cat-settings">
+        <div class="card-header">
+          <h3><span class="i" data-icon="list"></span>收支分類</h3>
+          <div class="header-actions">
+            <select id="cat-settings-type" data-segmented aria-label="類型" onchange="renderCategorySettings()">
+              <option value="expense">支出</option>
+              <option value="income">收入</option>
+            </select>
+          </div>
+        </div>
+        <p class="form-hint card-hint">意思一樣的分類（例如「餐飲」和「飲食」）可以合併，舊紀錄會一起改過去。用不到的分類可以隱藏，記帳時就不會出現；之後又記到這個分類會自動恢復。</p>
+        <div id="cat-settings-list"></div>
+      </div>
+      <h2 class="settings-group">這台裝置</h2>
+      <div class="card">
+        <div class="card-header"><h3><span class="i" data-icon="type"></span>顯示</h3></div>
+        <div class="settings-row">
+          <div><strong>字體大小</strong></div>
+          <div class="font-size-ctrl-settings">
+            <button class="font-btn" data-font="m" onclick="setFontSize('m')">標準</button>
+            <button class="font-btn" data-font="l" onclick="setFontSize('l')">大</button>
+          </div>
+        </div>
+        <div class="settings-row">
+          <div><strong>漲跌顏色</strong><p class="form-hint">台股習慣紅漲綠跌，美股習慣綠漲紅跌。只影響這台裝置。</p></div>
+          <div class="font-size-ctrl-settings" id="updown-ctrl">
+            <button class="font-btn" data-updown="red-up" onclick="setUpDown('red-up')"><span class="updown-swatch" style="--c: 248, 113, 113"></span>紅漲綠跌</button>
+            <button class="font-btn" data-updown="green-up" onclick="setUpDown('green-up')"><span class="updown-swatch" style="--c: 52, 211, 153"></span>綠漲紅跌</button>
+          </div>
+        </div>
+      </div>
       <div class="card">
         <div class="card-header"><h3><span class="i" data-icon="info"></span>關於</h3></div>
         <div class="settings-row" id="install-row" hidden>
@@ -1202,7 +1194,20 @@
           </div>
         </div>
       </div>
-
+      <h2 class="settings-group">備份與危險區</h2>
+      <div class="card">
+        <div class="card-header"><h3><span class="i" data-icon="database"></span>備份與還原</h3></div>
+        <div class="settings-row">
+          <div><strong>下載備份／匯出</strong><p class="form-hint">把勾選的資料存成一個 JSON 檔。全選就是完整備份；只勾一部分可以單獨匯出（例如只有收支）。清除或大量匯入前建議先下載完整備份。</p>
+            <div class="llm-checkboxes backup-groups" id="backup-groups"></div></div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="downloadBackup()">下載</button>
+        </div>
+        <div class="settings-row">
+          <div><strong>匯入備份</strong><p class="form-hint">選擇本網站匯出的 JSON 檔，可以挑要匯入哪幾類；匯入的類別會<strong>取代</strong>目前那一類的資料，沒勾的不受影響。</p></div>
+          <label class="btn btn-outline btn-sm">選擇檔案<input type="file" id="import-file" accept=".json,application/json" hidden></label>
+        </div>
+        <div id="import-preview"></div>
+      </div>
       <div class="card danger-zone">
         <div class="card-header"><h3><span class="i" data-icon="alert"></span>危險區</h3></div>
         <div class="settings-row">

@@ -73,7 +73,10 @@ function dismissedSet() {
   }
 }
 
-route('GET', '/api/expenses/recurring', () => missingRecurring(db.all('expenses'), db.today(), dismissedSet()));
+/** This month's monthly items not recorded yet (and not dismissed): the 收支 page's list, 總覽's reminder. */
+export const recurringToRecord = () => missingRecurring(db.all('expenses'), db.today(), dismissedSet());
+
+route('GET', '/api/expenses/recurring', recurringToRecord);
 
 /** 這個月不用: hide one item until next month (older months' entries are dropped on the way). */
 route('POST', '/api/expenses/recurring/dismiss', (req) => {
