@@ -37,17 +37,22 @@ test('實心按鈕上的字過 4.5:1', () => {
   }
 });
 
-test('*-rgb 和同名的 #rrggbb 是同一個顏色（rgba() 半透明底用的）', () => {
-  for (const name of ['accent', 'green', 'red', 'yellow']) {
-    const m = root.match(new RegExp(`--${name}-rgb:\\s*([0-9, ]+);`));
-    assert.ok(m, `找不到 --${name}-rgb`);
-    assert.equal(m[1].trim(), hexToRgb(token(name)), `--${name}-rgb 和 --${name} 不一致`);
+test('網址列／啟動畫面的底色（theme-color）跟頁面底色 --bg-primary 一樣', () => {
+  const bg = token('bg-primary').toLowerCase();
+  for (const f of ['index.html', 'privacy.html', 'terms.html']) {
+    const m = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').match(/name="theme-color" content="(#[0-9a-f]{6})"/i);
+    assert.equal(m?.[1].toLowerCase(), bg, `${f} 的 theme-color`);
   }
+  const manifest = JSON.parse(readFileSync(new URL('../manifest.webmanifest', import.meta.url), 'utf8'));
+  assert.equal(manifest.theme_color.toLowerCase(), bg);
+  assert.equal(manifest.background_color.toLowerCase(), bg);
 });
 
-test('樣式表裡沒有寫死舊主題的顏色（改用 token）', () => {
+test('樣式表和 app.js 沒有寫死舊主題的顏色（改用 token、cssVar）', () => {
   const body = css.slice(css.indexOf('\n}', css.indexOf(':root {')));
-  for (const old of ['#4e8cff', '#34d399', '#f87171', '#fbbf24', '#0f1724', '#1e2a3a', 'color: #fff']) {
-    assert.ok(!body.toLowerCase().includes(old), `還有 ${old}`);
+  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
+  for (const old of ['#4e8cff', '#34d399', '#f87171', '#fbbf24', '#0f1724', '#1e2a3a', '#8a9ab5', 'color: #fff', '-rgb)']) {
+    assert.ok(!body.toLowerCase().includes(old), `style.css 還有 ${old}`);
+    assert.ok(!app.toLowerCase().includes(old), `app.js 還有 ${old}`);
   }
 });

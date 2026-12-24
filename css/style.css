@@ -26,9 +26,8 @@
 
   /* Primary = the site's own blue (kept as its brand color), softened for the warm grays */
   --accent: #6e9eff;
-  --accent-rgb: 110, 158, 255;
   --accent-hover: #8ab1ff;
-  --accent-subtle: rgba(var(--accent-rgb), 0.12);
+  --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent);
   /* Bright blue (--accent) only for small things: text, links, icons, dots. Big areas use a calmer blue:
      --accent-fill for solid blocks with --on-accent-fill text (selected day, active toggle, ＋), --accent-tint
      for the primary button (dark blue with light blue text) */
@@ -42,37 +41,28 @@
 
   /* success / danger / warning: never the only signal (✓ ⚠, +/−, words go with them) */
   --green: #4fc08d;
-  --green-rgb: 79, 192, 141;
-  --green-bg: rgba(var(--green-rgb), 0.1);
+  --green-bg: color-mix(in srgb, var(--green) 10%, transparent);
   --red: #f27a72;
-  --red-rgb: 242, 122, 114;
-  --red-bg: rgba(var(--red-rgb), 0.1);
+  --red-bg: color-mix(in srgb, var(--red) 10%, transparent);
   --yellow: #e3b341;
-  --yellow-rgb: 227, 179, 65;
-  --yellow-bg: rgba(var(--yellow-rgb), 0.1);
+  --yellow-bg: color-mix(in srgb, var(--yellow) 10%, transparent);
   /* Chart series for income / expense: blue + orange, CVD-safe on --bg-card (not green/red).
      Keep #rrggbb: the monthly chart appends a hex alpha to fade unselected months. */
-  --series-income: #6e9eff;
+  --series-income: var(--accent); /* JS reads the resolved #rrggbb (cssVar) */
   --series-expense: #e8925f;
 
   /* Market direction: up / down. Default green up, red down; 設定 › 顯示 flips it for the
      Taiwan / Asia convention (red up, green down) via <html data-updown="red-up">. */
-  --up-rgb: var(--green-rgb);
-  --down-rgb: var(--red-rgb);
-  --up: rgb(var(--up-rgb));
-  --down: rgb(var(--down-rgb));
+  --up: var(--green);
+  --down: var(--red);
 
-  /* 8px spacing; radius 12 for cards, 8 for buttons and inputs */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 16px;
-  --space-4: 24px;
+  /* radius 12 for cards, 8 for buttons and inputs */
   --radius: 12px;
   --radius-sm: 8px;
   --shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
   --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.35);
   --transition: 0.2s ease;
-  --focus-ring: 0 0 0 2px var(--bg-primary), 0 0 0 4px var(--accent);
+  --focus-outline: 2px solid var(--accent); /* keyboard focus, everywhere (outline-offset per element) */
 
   --nav-height: 60px;
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans TC', sans-serif;
@@ -405,15 +395,15 @@ tfoot td {
 
 /* --- Color Coding --- */
 :root[data-updown="red-up"] {
-  --up-rgb: var(--red-rgb);
-  --down-rgb: var(--green-rgb);
+  --up: var(--red);
+  --down: var(--green);
 }
 
 .positive { color: var(--up) !important; }
 .negative { color: var(--down) !important; }
 /* Buy / sell follow the same convention as brokers do (buy in the "up" color) */
 .tag-buy {
-  background: rgba(var(--up-rgb), 0.1);
+  background: color-mix(in srgb, var(--up) 10%, transparent);
   color: var(--up);
   padding: 0.15rem 0.5rem;
   border-radius: 3px;
@@ -421,7 +411,7 @@ tfoot td {
   font-size: 0.82rem;
 }
 .tag-sell {
-  background: rgba(var(--down-rgb), 0.1);
+  background: color-mix(in srgb, var(--down) 10%, transparent);
   color: var(--down);
   padding: 0.15rem 0.5rem;
   border-radius: 3px;
@@ -516,6 +506,7 @@ select option {
   transition: all var(--transition);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
   white-space: nowrap;
 }
@@ -616,17 +607,9 @@ select option {
 }
 
 /* One focus ring everywhere for keyboard users (fields keep their own border + glow on :focus) */
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: var(--focus-outline); outline-offset: 2px; }
 :is(input, select, textarea):focus-visible { outline: none; }
 
-/* Touch: every button, link-button and field is at least 44×44px to tap (pointer: coarse = finger) */
-@media (pointer: coarse) {
-  :is(.btn, button, select, input:not([type=checkbox], [type=radio], [type=hidden]), .chart-type-btn, .font-btn, .cat-chip, summary) { min-height: 44px; }
-  :is(.btn, button, .chart-type-btn, .font-btn, .cat-chip) { min-width: 44px; }
-  .btn { justify-content: center; } /* a label stays centered when the 44px minimum widens the button */
-  /* a checkbox is tapped through its label: the label is the target */
-  label:has(> input[type=checkbox], > input[type=radio]) { min-height: 44px; align-items: center; }
-}
 
 .header-actions {
   display: flex;
@@ -765,19 +748,19 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 .toast-success {
   background: var(--green-bg);
   color: var(--green);
-  border: 1px solid rgba(var(--green-rgb), 0.3);
+  border: 1px solid color-mix(in srgb, var(--green) 30%, transparent);
 }
 
 .toast-error {
   background: var(--red-bg);
   color: var(--red);
-  border: 1px solid rgba(var(--red-rgb), 0.3);
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
 }
 
 .toast-info {
   background: var(--accent-subtle);
   color: var(--accent);
-  border: 1px solid rgba(var(--accent-rgb), 0.3);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* Toast with an action button: stays until clicked (no fadeOut) */
@@ -811,13 +794,13 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 .tx-result-box.success {
   background: var(--green-bg);
   color: var(--green);
-  border: 1px solid rgba(var(--green-rgb), 0.2);
+  border: 1px solid color-mix(in srgb, var(--green) 20%, transparent);
 }
 
 .tx-result-box.info {
   background: var(--accent-subtle);
   color: var(--accent);
-  border: 1px solid rgba(var(--accent-rgb), 0.2);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
 /* --- Category Legend --- */
@@ -974,7 +957,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 .banner {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem 1rem;
   margin-bottom: 1.25rem; padding: 0.75rem 1rem;
-  border: 1px solid rgba(var(--yellow-rgb), 0.35); border-radius: var(--radius);
+  border: 1px solid color-mix(in srgb, var(--yellow) 35%, transparent); border-radius: var(--radius);
   background: var(--yellow-bg); color: var(--text-primary);
 }
 .banner[hidden] { display: none; }
@@ -1027,7 +1010,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 /* 「更多 ▾」 of a folded segmented select: an invisible native select over the button, so a tap opens the system list */
 .seg-more { position: relative; display: inline-flex; align-items: center; white-space: nowrap; }
 .seg-more select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.seg-more:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.seg-more:focus-within { outline: var(--focus-outline); outline-offset: -2px; }
 
 /* <select data-segmented> shown as buttons (segmentSelect): in a form, sized like the inputs */
 .seg-select { width: fit-content; max-width: 100%; flex-wrap: wrap; }
@@ -1809,7 +1792,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .settings-inline input { flex: 1 1 220px; min-width: 0; }
 .settings-page .form-group + .form-group { margin-top: 14px; }
 
-.danger-zone { border-color: rgba(var(--red-rgb), 0.45); }
+.danger-zone { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 .danger-zone h3 { color: var(--red); }
 
 .back-link {
@@ -2194,11 +2177,11 @@ body[data-tab="expenses"] .fab { display: flex; }
 /* --- 組合分析 › 穿透持股: one bar segment per source (direct + each ETF) --- */
 :root {
   --lt-direct: var(--accent);
-  --lt-0: #e8925f;
+  --lt-0: var(--series-expense);
   --lt-1: #a78bfa;
   --lt-2: #2dd4bf;
   --lt-3: #f472b6;
-  --lt-4: #e3b341;
+  --lt-4: var(--yellow);
   --lt-5: #94a3b8;
 }
 .lt-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.5rem 1.5rem; margin-bottom: 10px; }
@@ -2255,7 +2238,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   font-size: 0.9rem;
   flex-wrap: wrap;
 }
-.dash-alert-warn { border-color: rgba(var(--yellow-rgb), 0.45); background: var(--yellow-bg); }
+.dash-alert-warn { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); background: var(--yellow-bg); }
 .dash-alert-icon { flex: none; }
 .dash-alert-warn .dash-alert-icon { color: var(--yellow); }
 .dash-alert-text { flex: 1; min-width: 0; }
@@ -2323,7 +2306,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .perf-guide b { color: var(--text-primary); }
 .perf-guide .form-hint { margin: 0; }
 
-.updown-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: rgb(var(--c)); vertical-align: middle; }
+.updown-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c); vertical-align: middle; }
 
 /* Backup / import: which data groups, as compact wrapping chips */
 .backup-groups, #import-groups { flex-direction: row; flex-wrap: wrap; gap: 6px; }
@@ -2380,7 +2363,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 }
 
 /* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
-.tx-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tx-row:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
 /* 選取刪除 (ListSelect in app.js): the boxes and the bar only while the card is .selecting */
 .card:not(.selecting) .sel-col,
 .card:not(.selecting) .sel-box,
@@ -2501,3 +2484,14 @@ body[data-tab="expenses"] .fab { display: flex; }
 
 /* 開始使用 (總覽): rows look like the data check's (check-item) */
 .gs-steps { list-style: none; margin: 0; padding: 0; }
+
+/* Touch: every button, link-button and field is at least 44×44px to tap (pointer: coarse = finger).
+   Last in the file on purpose: a component's own min-width / min-height can't undercut it. */
+@media (pointer: coarse) {
+  :is(.btn, button, select, input:not([type=checkbox], [type=radio], [type=hidden]), .chart-type-btn, summary) { min-height: 44px; }
+  :is(.btn, button, .chart-type-btn) { min-width: 44px; }
+  /* buttons inside a sentence or a table cell: the 44px target reaches over the line instead of making it taller */
+  :is(.inline-edit, .sym-link, .ds-action) { margin-block: -12px; }
+  /* a checkbox is tapped through its label: the label is the target */
+  label:has(> input[type=checkbox], > input[type=radio]) { min-height: 44px; align-items: center; }
+}
