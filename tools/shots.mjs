@@ -74,6 +74,15 @@ for (const [w, h, touch] of WIDTHS) {
   if (errors.length) report.push({ width: w, errors });
   await ctx.close();
 }
+// 全新使用者（沒有任何資料）的總覽，手機寬度
+{
+  const ctx = await seededContext(browser, base, { width: 390, height: 844, data: {} });
+  const page = await ctx.newPage();
+  await page.goto(base);
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: `${OUT}/${PREFIX}-390-new-user.png`, fullPage: true });
+  await ctx.close();
+}
 await browser.close();
 server.close();
 for (const r of report) {

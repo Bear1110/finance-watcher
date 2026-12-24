@@ -87,7 +87,16 @@ Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求�
 
 ```sh
 python -m http.server 8000   # ES modules 必須透過 HTTP 載入
-node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利估算、收支統計與跟過去比、AI 匯入）
+node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利估算、收支統計與跟過去比、AI 匯入、配色對比）
+```
+
+瀏覽器檢查（用 `tools/fixture.mjs` 的假資料，不碰真的資料、不連外；需要 playwright-core，見 `tools/harness.mjs` 開頭）：
+
+```sh
+export PLAYWRIGHT=<playwright-core 的 index.js> BROWSER=<chrome 執行檔>
+node tools/flows.mjs .               # 容易出事的流程：未登入、讀取失敗、連按儲存、刪除後復原、打字確認、捲動位置、鍵盤…（有失敗就非 0 結束）
+node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖，同時查左右捲動／超出螢幕、手機上小於 44px 的按鈕
+# 改版前後對照：git worktree add /tmp/fw-old <舊 commit>，再對那個資料夾跑一次 shots（前綴 before）
 ```
 
 `sw.js` 的 `SHELL`（預先快取的檔案清單）有增減時把 `VERSION` 加一，例如新增或刪除 `js/` 底下的檔案、換圖示檔名。
@@ -133,7 +142,9 @@ node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利
 ### 數字、顏色、圖表、表單
 
 - 數字卡片：`.dash-stats` 網格 + `.stat-card`（`.stat-label` / `.stat-value` / `.stat-sub`），用 `setStat(id, html, sub)` 寫入。一排 4 張；分組時上方加 `.stats-group-label`。
-- 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配白字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。不要寫 `background: var(--accent)`（`test/ui.test.mjs` 會擋）。
+- **配色**：`css/style.css` 的 `:root` 是唯一的顏色來源（Warm Minimal 深色）：三層底色 `--bg-primary`（頁面）／`--bg-card`（卡片）／`--bg-input`（輸入框、hover），用底色深淺分層、少用框線陰影。文字色在三層上都要 ≥ 4.5:1，`test/contrast.test.mjs` 會擋；換色也要同步 `theme-color`（index、privacy、terms、manifest，同一個測試會擋）。半透明底用 `color-mix(in srgb, var(--x) 10%, transparent)`（舊瀏覽器的備援在 `:root` 下面的 `@supports`）。圖表不能用 `var()`：讀 `THEME`（載入時讀一次）或 `cssVar('--x')`，不要在 `app.js` 寫死色碼。
+- 成功／警告／危險（`--green` / `--yellow` / `--red`）**不能是唯一的訊號**：配 ✓ ⚠ 圖示、+/−、或文字。實心綠／紅按鈕上的字用 `--on-status-fill`（深色；白字在上面不到 3:1）。
+- 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。不要寫 `background: var(--accent)`（`test/ui.test.mjs` 會擋）。
 - 金額與百分比用 `fmtTWD` / `fmtPL` / `fmtPct` / `fmtWan`（隱私模式自動遮蔽），正負色用 `plSpan(v, fmt)` / `plClass(v)`，不要自己 `toLocaleString`。
 - 長條用 `.source-bar.cat-track`；多個來源堆疊加 `.lt-stack`，顏色 `--lt-0`…`--lt-5`（`--lt-5` 是「其他」）。列表的一列用 `.pf-row`（`.pf-row-head` / `.pf-row-sub`）。
 - % 折線圖用 `pctLineChart` / `pctLine`，大盤線顏色用 `BENCH_COLORS`。
@@ -144,12 +155,16 @@ node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利
 - 離開欄位時不要立刻改下面的版面（收起 ＋−×÷、多一行訊息）：手機上點別的按鈕時焦點在按下那一刻就離開，版面一跳點擊就落空，要等點擊結束再改（見 `initCalcInputs` 的 `afterTap`）。
 - 單一勾選框（勾選＋一句說明）用 `<label class="inline-check">`；一組選項清單用 `.llm-check`。
 - **金額欄位可以打算式**（`120+85`、`1860/3`、`總成本÷股數`）：收支、股利、手續費、稅、均價、現金、市值、其他資產這類「錢」的欄位用 `<input data-calc>`（不要 `type="number"`；文字框、手機數字鍵盤由 `initCalcInputs` 設定）。底下會自動出現計算結果，手機點進欄位時多一排 ＋−×÷。送出時傳原本打的文字，由 `js/server/*` 用 `amount.js` 的 `amountField` 算（也擋負數；編輯時原本就是負數的可以照存，畫面上則是開啟／填入表單時的值可以照存）；畫面自己要用數字（例如換算台幣的提示）就用 `calcValue(input)`。股數、成交價、匯率、百分比、年份維持一般數字框。`test/ui.test.mjs` 會擋沒標的金額欄位。
+- **寫入防呆**：會寫資料的表單一律 `onsubmit="return guardSubmit(event, submitX)"`（儲存中不能再送、按鈕顯示忙碌；`test/ui.test.mjs` 會擋），表單外的寫入按鈕用 `onclick="withBusy(this, fn)"`。刪掉就回不來、又影響很多筆的動作（清除資料、清除交易）用 `confirmTyped({ title, items, word })`：列出影響、要打字才能按；一次刪多筆後用 `undoToast` 給 15 秒「復原」（server 端 `db.takeWhere` 取回刪掉的列、`db.insertMissing` 放回）。
 - 清單要一次刪多筆（交易紀錄、收支明細）用 `app.js` 的 `ListSelect`：標題列放紅框「選取刪除」按鈕（選取中變實心藍「完成」），清單上方放空的 `<div class="select-bar">`（「全選列出的 N 筆」＋「刪除 N 筆」由它產生），每列有 `data-sel` 和 `.sel-box`，點一列的動作交給它的 `open`（不要在列上寫 onclick）；只刪目前列出的，刪除前用 `confirm` 說明會刪什麼。
 - 表格在手機（< 600px）預設左右滑動。一列一筆的清單（交易、股利、快照…）加 `class="m-list"`：手機上每列變成一塊，欄位名稱自動從表頭抓（`app.js` 的 `labelListTable`，不用改產生列的程式）。在表頭 `<th>` 標 `data-m` 決定位置：`top` 第一行、`end` 第一行右邊的主要數字、`wide` 自己一行（備註）、`act` 按鈕、`hide` 手機不顯示；沒標的是下方有小標的欄位，名稱太長用 `data-short`。月報酬、風險這類矩陣維持左右滑動，標 `class="scroll-grid"`（`test/ui.test.mjs` 會擋兩者都沒標的新表格）。
 - **少用下拉選單**：固定的少數選項（5 個以內、名稱短，例如市場、買賣、幣別、比較大盤）直接顯示成一排按鈕：在 `<select>` 加 `data-segmented` 即可（照常用 `onchange`、`.value`；按鈕字太長就給 `<option data-short="短名">`；程式重建選項後呼叫 `segmentSelect(sel)`）。會隨資料增加的清單（年份篩選）用 `data-segmented="6"`：前 6 個是按鈕，其餘收進「更多 ▾」（`data-more` 改文字，例如「更早」）。選項很多又沒有常用的幾個（幣別清單、分類）、或像收支頁那樣有前後箭頭的月份／年份，才用下拉；真的要保留下拉就加 `data-keep-select`。圖表的檢視切換（期間、市場、表格／卡片）沿用 `.chart-type-toggle` 按鈕組。
 
 ### 版面
 
+- **手機（`pointer: coarse`）可以點的東西至少 44×44px**：規則在 `style.css` 檔尾（放最後，元件自己的 min-width 才蓋不掉）；句子或表格裡的按鈕用負的上下 margin，點擊範圍夠大但不撐高那一行；要一起分寬度的一排（底部分頁、快照月份）在那裡設 `min-width: 0`。`tools/shots.mjs` 會列出還不到 44px 的。
+- 鍵盤：全站一致的焦點框 `--focus-outline`（不要 `outline: none`；在會裁切的框裡用負的 `outline-offset`）。
+- 資料新不新要看得到：總覽最上面的資料狀態（`renderDataStatus`）分開寫雲端同步、各市場報價、匯率各自上次成功的時間；讀取失敗時保留上次的數字並說明是幾點的資料，不要清成 0。「沒有資料」和「真的是 0」要分開（收支圖沒紀錄的月份不畫，server 給 `no_data`）。
 - 每頁最重要的數字要在手機第一個畫面就看得到：提醒一次只攤開一則（其他收在「還有 N 項提醒」），教學說明用 `<details>` 預設收起。
 - 一列有兩組以上的切換按鈕時包在 `.chart-controls`（放不下就換行，手機上每組自己左右滑）；不要用大顆的 pill 按鈕當篩選。
 
