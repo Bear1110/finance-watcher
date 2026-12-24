@@ -290,8 +290,8 @@ function reloadApp() {
   db.saveNow(); // flush the 50 ms debounced save first
   location.reload();
 }
-watchForUpdate(() => {
-  const editing = !!document.querySelector('dialog.modal-overlay[open]');
-  if (!editing) return reloadApp();
-  window.showToast?.('有新版本可用', 'info', { id: 'update-toast', action: { label: '重新整理', run: reloadApp } });
+// 沒在填東西就直接換新版；正在填（開著視窗、欄位打了字）就在頁面最上面放提醒條
+watchForUpdate({
+  ask: () => { document.getElementById('update-banner').hidden = false; },
+  save: () => db.saveNow(),
 });
