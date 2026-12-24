@@ -89,3 +89,12 @@ test('UI: money fields take typed sums (data-calc); shares, prices, rates and % 
       `index.html:${lineOf(src, m.index)} money field: use <input data-calc> (not type="number"): ${m[0].slice(0, 80)}`);
   }
 });
+
+test('UI: forms that save go through guardSubmit (a double tap or Enter twice saves once)', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const m of html.matchAll(/<form\b[^>]*>/g)) {
+    const handler = m[0].match(/onsubmit="([^"]*)"/)?.[1];
+    if (!handler) continue;
+    assert.match(handler, /^return guardSubmit\(event, submit\w+\)$/, `index.html: ${m[0].slice(0, 80)} — use onsubmit="return guardSubmit(event, submitX)"`);
+  }
+});

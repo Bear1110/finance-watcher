@@ -151,10 +151,9 @@ function fmtPLCur(n, currency) {
 }
 
 /** Today's local date YYYY-MM-DD (not UTC: in Taiwan that is still yesterday until 08:00), like db.today() */
-function todayStr() {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+/** 'YYYY-MM-DD' in local time. */
+const localDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const todayStr = () => localDateStr(new Date());
 
 
 // ============================================================
@@ -654,6 +653,29 @@ function closeModal(id) {
   document.getElementById(id).close();
 }
 
+/**
+ * For actions that can't be undone: lists what will happen and enables the button only after
+ * the user types `word`. Resolves true when confirmed; Esc, ✕, 取消 or a click outside → false.
+ * `items` (one per consequence) and `note` are HTML: escape anything from data.
+ */
+function confirmTyped({ title, items, note = '', word, ok = word }) {
+  const d = document.getElementById('modal-danger');
+  const input = document.getElementById('danger-input');
+  const btn = document.getElementById('danger-ok');
+  document.getElementById('danger-title').textContent = title;
+  document.getElementById('danger-body').innerHTML = `<ul class="danger-list">${items.map((t) => `<li>${t}</li>`).join('')}</ul>`
+    + (note ? `<p class="form-hint card-hint">${note}</p>` : '');
+  document.getElementById('danger-label').textContent = `輸入「${word}」確認`;
+  btn.textContent = ok;
+  input.value = '';
+  btn.disabled = true;
+  input.oninput = () => { btn.disabled = input.value.trim() !== word; };
+  d.returnValue = '';
+  openModal('modal-danger');
+  input.focus();
+  return new Promise((resolve) => d.addEventListener('close', () => resolve(d.returnValue === 'ok'), { once: true }));
+}
+
 // A click on the dimmed area (the dialog itself, outside its .modal box) closes it
 document.addEventListener('click', (e) => {
   if (e.target.matches('dialog.modal-overlay[open]')) e.target.close();
@@ -677,6 +699,91 @@ const COMP_PARTS = [
   { key: 'other', label: '其他資產', color: '#94a3b8' },
 ];
 
+// ---- 資料狀態 (總覽最上面) ----
+// Each source on its own: 雲端同步 (the sheet), 台股 / 美股報價, USD/TWD 匯率. ✓ fine, ⚠ needs a look
+// (never color alone). A failed reload keeps the last good numbers and says so.
+
+const DS_MARKET = { TW: '台股', US: '美股' };
+let _dsLoadError = '';
+
+/** 'HH:MM' today, else 'M/D HH:MM' (local time). */
+function dsTime(t) {
+  const d = t instanceof Date ? t : new Date(String(t).replace(' ', 'T'));
+  if (Number.isNaN(d.getTime())) return '';
+  const hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return todayStr() === localDateStr(d) ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
+}
+
+/** One chip: kind 'ok' | 'warn' | 'info'; the icon says it too. */
+const dsItem = (kind, text, title = '', action = '') =>
+  `<span class="ds-item ds-${kind}"${title ? ` title="${escapeAttr(title)}"` : ''}><span class="ds-icon" aria-hidden="true">${CHECK_ICONS[kind]}</span>${text}${action}</span>`;
+
+/** The sheet: signed in or not, last good sync, failures (the 0 records of a signed-out device aren't "no data"). */
+function cloudStatusItem() {
+  const c = window.fwCloud?.();
+  if (!c) return '';
+  const last = c.lastSync ? `上次成功 ${dsTime(c.lastSync)}` : '還沒同步過';
+  if (!c.configured || c.status === 'signed-out' || (c.status === 'idle' && !c.email)) {
+    return dsItem('info', '未登入：資料只存在這台裝置', '登入 Google 後會存到你自己的試算表，換裝置也看得到',
+      c.configured ? ' <button type="button" class="ds-action" onclick="cloudSignIn()">登入</button>' : '');
+  }
+  if (c.status === 'expired') return dsItem('warn', `雲端：需要重新連線（${last}）`, '', ' <button type="button" class="ds-action" onclick="cloudSignIn()">重新連線</button>');
+  if (c.status === 'error') return dsItem('warn', `雲端：同步失敗（${last}）`, c.error || '', ' <button type="button" class="ds-action" onclick="cloudSyncNow()">重試</button>');
+  if (c.status === 'syncing') return dsItem('info', '雲端：同步中…');
+  if (c.pending) return dsItem('info', `雲端：${c.pending} 筆待同步（${last}）`);
+  return dsItem('ok', `雲端已同步 ${c.lastSync ? dsTime(c.lastSync) : ''}`, '這台裝置的紀錄跟你的 Google 試算表一致');
+}
+
+function renderDataStatus() {
+  const el = document.getElementById('data-status-items');
+  // Sync status changes call this too: only the 總覽 shows it (switching to 總覽 renders it again)
+  if (document.body.dataset.tab && document.body.dataset.tab !== 'dashboard') return;
+  const items = [cloudStatusItem()];
+  const ov = _overview;
+  if (!ov) {
+    items.push(_dsLoadError
+      ? dsItem('warn', `讀取失敗：${escapeHtml(_dsLoadError)}`, '', ' <button type="button" class="ds-action" onclick="loadDashboard()">重新讀取</button>')
+      : '<span class="ds-item"><span class="spinner" aria-hidden="true"></span>讀取中…</span>');
+  } else {
+    if (_dsLoadError) items.push(dsItem('warn', `重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, ' <button type="button" class="ds-action" onclick="loadDashboard()">重試</button>'));
+    // Markets fully priced share one ✓ chip; any missing quote is one ⚠ chip naming the symbols
+    const fresh = (ov.quote_status || []).filter(q => q.priced === q.held);
+    if (fresh.length) items.push(dsItem('ok', `報價 ${fresh.map(q => `${DS_MARKET[q.market]} ${dsTime(q.oldest)}`).join(' · ')}`,
+      fresh.map(q => `${DS_MARKET[q.market]}：${q.held} 檔都有報價（${q.source}）`).join('\n')));
+    if (ov.missing_quotes?.length) items.push(dsItem('warn', escapeHtml(quoteWarningText(ov.missing_quotes)), '持倉和淨資產的這部分是估計值'));
+    if ((ov.quote_status || []).some(q => q.market === 'US') || ov.parts?.cash_usd > 0) {
+      const at = ov.fx?.updated_at;
+      const days = at ? (Date.now() - new Date(at.replace(' ', 'T')).getTime()) / 86400000 : Infinity;
+      items.push(dsItem(days > 3 ? 'warn' : 'ok', `匯率 ${fmtNum(ov.fx.rate, 2)}${at ? ` ${dsTime(at)}` : '（沒更新過）'}`,
+        `美金換台幣${days > 3 ? '：超過 3 天沒更新，美股、美金的台幣金額可能不準' : ''}`));
+    }
+  }
+  const html = items.filter(Boolean).join('');
+  if (el.innerHTML !== html) el.innerHTML = html; // unchanged: keep the DOM (focus, a running spinner)
+  document.getElementById('ds-refresh').hidden = !_overview?.quote_status?.length;
+}
+
+/**
+ * 更新報價 (總覽 strip, 持倉): quotes and the USD rate fetched again, then `reload` re-reads the page.
+ * `reload` returns what it read (with missing_quotes), or nothing when it failed (it toasts that itself).
+ * On failure the last good numbers stay (the ones without a quote are marked as estimates).
+ */
+function refreshQuotes(btn, reload) {
+  return withBusy(btn, async () => {
+    try {
+      await api('/api/stocks/refresh', { method: 'POST' });
+      await refreshUSDTWDRate();
+      invalidatePerf();
+      const data = await reload(); // undefined: it failed and already said so
+      if (!data) return;
+      const missing = data.missing_quotes?.length;
+      showToast(missing ? `已更新，${missing} 檔沒抓到報價，先用上次收盤或成本估` : '報價已更新', missing ? 'info' : 'success');
+    } catch (err) {
+      showToast('更新失敗，畫面保留上次成功的資料：' + err.message, 'error');
+    }
+  });
+}
+
 /** 總覽: the numbers come from /api/overview (js/server/overview.js); this renders them. */
 async function loadDashboard() {
   try {
@@ -685,7 +792,9 @@ async function loadDashboard() {
       api('/api/assets').catch(() => []),
       api('/api/transactions?limit=5').catch(() => []),
     ]);
-    _overview = ov;
+    _overview = { ...ov, loadedAt: new Date() }; // loadedAt: the strip says how old the numbers are if a reload fails
+    _dsLoadError = '';
+    renderDataStatus();
     _cachedAssets = assets;
     renderHero(ov);
     renderMonth(ov.month, ov.spending);
@@ -700,7 +809,10 @@ async function loadDashboard() {
     renderNetWorthChart(); // snapshots now; daily once the performance series arrives
     renderDashPerf();
     getPerf().then(renderNetWorthChart).catch(() => {});
+    return _overview;
   } catch (err) {
+    _dsLoadError = err.message; // the numbers already on screen (if any) stay: the strip says they didn't reload
+    renderDataStatus();
     showToast('載入總覽資料失敗: ' + err.message, 'error');
   }
 }
@@ -732,7 +844,7 @@ function quoteWarningText(missing) {
   if (!missing?.length) return '';
   const names = missing.slice(0, 3).map(m => stockText(m.symbol)).join('、') + (missing.length > 3 ? ` 等 ${missing.length} 檔` : '');
   const basis = missing.every(m => m.basis === 'close') ? '上次收盤價' : missing.every(m => m.basis === 'cost') ? '買進成本' : '上次收盤價或成本';
-  return `⚠ ${names} 沒抓到即時報價，暫時用${basis}估算`;
+  return `${names} 沒抓到即時報價，暫時用${basis}估算`;
 }
 
 function renderHero(ov) {
@@ -741,13 +853,10 @@ function renderHero(ov) {
   if (ov.net_worth == null) {
     $('dash-net-worth').textContent = '--';
     ['dash-year', 'dash-year-parts', 'dash-comp-bar', 'dash-comp-legend'].forEach(id => { $(id).innerHTML = ''; });
-    $('dash-quote-warn').hidden = true;
     $('dash-net-date').textContent = '尚無快照，請新增';
     return;
   }
   $('dash-net-worth').textContent = fmtTWD(ov.net_worth);
-  $('dash-quote-warn').textContent = quoteWarningText(ov.missing_quotes);
-  $('dash-quote-warn').hidden = !ov.missing_quotes?.length;
   $('dash-year').innerHTML = year && year.start > 0 ? `今年 ${changeHtml(year.start + year.change, year.start)}` : '';
   $('dash-year').title = `今年 1/1（或之前最後一筆快照）到現在，淨資產多了多少：\n${growthLegend()}`;
   $('dash-year-parts').innerHTML = year ? growthPartsText(year) : '';
@@ -1210,6 +1319,45 @@ function initCalcInputs() {
   document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));
 }
 
+/**
+ * Every form that writes records goes through here (onsubmit="return guardSubmit(event, submitX)"):
+ * while one save is still running the form ignores more submits (a double tap on 儲存, Enter twice,
+ * the ＋−×÷ row's 儲存 right after the footer one), and its save buttons show they're busy.
+ */
+/** Busy look for a button that started a save: can't be pressed again, a spinner in place of its icon. */
+function setBusy(btn, on) {
+  btn.disabled = on;
+  btn.toggleAttribute('aria-busy', on);
+  if (on) btn.insertAdjacentHTML('afterbegin', '<span class="spinner" aria-hidden="true"></span>');
+  else btn.querySelector(':scope > .spinner')?.remove();
+}
+
+/** Runs fn with btn busy (a second press while it runs does nothing). */
+async function withBusy(btn, fn) {
+  if (btn.disabled) return undefined;
+  setBusy(btn, true);
+  try {
+    return await fn();
+  } finally {
+    setBusy(btn, false);
+  }
+}
+
+function guardSubmit(e, fn) {
+  const form = e.target;
+  if (form.dataset.busy) { e.preventDefault(); return false; }
+  form.dataset.busy = '1';
+  const buttons = [...form.querySelectorAll('[type=submit], .calc-save'), ...(form.id ? document.querySelectorAll(`[type=submit][form="${form.id}"]`) : [])];
+  for (const b of buttons) setBusy(b, true);
+  let result;
+  try { result = fn(e); } catch (err) { result = Promise.reject(err); } // fn calls e.preventDefault() first, synchronously
+  Promise.resolve(result).catch((err) => showToast('儲存失敗: ' + err.message, 'error')).finally(() => {
+    delete form.dataset.busy;
+    for (const b of buttons) setBusy(b, false);
+  });
+  return false;
+}
+
 async function submitSnapshot(e) {
   e.preventDefault();
   const form = e.target;
@@ -1458,6 +1606,7 @@ async function loadHoldings() {
     renderHoldingsTable();
     const fetchedEl = document.getElementById('quote-fetched-at');
     if (fetchedEl && stockData.quote_fetched_at) fetchedEl.textContent = `報價 ${stockData.quote_fetched_at}`;
+    return stockData;
   } catch (err) {
     showToast('載入持倉失敗: ' + err.message, 'error');
   }
@@ -1580,23 +1729,6 @@ async function submitHolding(e) {
     loadTransactions();
   } catch (err) {
     showToast('新增失敗: ' + err.message, 'error');
-  }
-}
-
-async function refreshStockPrices() {
-  const btn = document.querySelector('[onclick="refreshStockPrices()"]');
-  btn.classList.add('refreshing');
-  btn.disabled = true;
-  try {
-    // Clear server cache first, then reload
-    await api('/api/stocks/refresh', { method: 'POST' });
-    await loadHoldings();
-    showToast('報價已強制更新', 'success');
-  } catch (err) {
-    showToast('更新報價失敗: ' + err.message, 'error');
-  } finally {
-    btn.classList.remove('refreshing');
-    btn.disabled = false;
   }
 }
 
@@ -1823,13 +1955,13 @@ class ListSelect {
       this.card.querySelectorAll('[data-sel]').forEach(row => this.mark(row, this.all.checked));
       this.update();
     });
-    this.del.addEventListener('click', async () => {
+    this.del.addEventListener('click', () => withBusy(this.del, async () => {
       try {
         if (await remove(this.picked()) !== false) this.set(false);
       } catch (err) {
         showToast('刪除失敗: ' + err.message, 'error');
       }
-    });
+    }));
     // Picking: catch the tap before anything inside the row (a #標籤 link) handles it
     this.card.addEventListener('click', (e) => {
       const row = this.on && e.target.closest('[data-sel]');
@@ -2018,6 +2150,21 @@ function renderTransactions() {
   }).join('');
 }
 
+/** The toast's 復原 after a 選取刪除: the same records back, with their own ids. */
+async function restoreDeleted(path, rows, noun, reload) {
+  try {
+    const r = await api(path, { method: 'POST', body: JSON.stringify({ rows }) });
+    showToast(`已復原 ${r.restored} 筆${noun}`, 'success');
+    reload();
+  } catch (err) {
+    showToast('復原失敗: ' + err.message, 'error');
+  }
+}
+
+/**
+ * A button whose action writes data (匯入、刪除): disabled with a spinner while it runs, so a second
+ * tap can't run it again. Returns fn's result (undefined when the button was already busy).
+ */
 const txSelect = new ListSelect('tx-card', {
   render: renderTransactions,
   open: openTxModal,
@@ -2027,7 +2174,10 @@ const txSelect = new ListSelect('tx-card', {
     const lines = Object.entries(bySymbol).map(([sym, n]) => `・${stockText(sym)} ${n} 筆`);
     if (!confirm(`確定要刪除這 ${picked.length} 筆交易嗎？\n\n${lines.join('\n')}\n\n持倉與已實現損益會重新計算；某檔的買入全部刪掉，持倉總覽就不會再有這檔。`)) return false;
     const result = await api('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(t => t.id) }) });
-    showToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`, 'success');
+    showToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`, 'success', {
+      timeout: 15000,
+      action: { label: '復原', run: () => restoreDeleted('/api/transactions/restore', result.rows, '交易', () => { loadTransactions(); reloadLedgerViews(); }) },
+    });
     showLedgerWarnings(result);
     loadTransactions();
     reloadLedgerViews();
@@ -3398,7 +3548,7 @@ function onExpenseDateChange() {
 function daysAgoStr(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return localDateStr(d);
 }
 
 function setExpenseDaysAgo(n) {
@@ -4353,7 +4503,10 @@ const expSelect = new ListSelect('exp-card', {
     const totals = expTotals(expenseListSummary(picked));
     if (!confirm(`確定要刪除這 ${picked.length} 筆收支嗎？${totals ? `\n\n${totals}` : ''}`)) return false;
     const result = await api('/api/expenses/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(e => e.id) }) });
-    showToast(`已刪除 ${result.deleted} 筆紀錄`, 'success');
+    showToast(`已刪除 ${result.deleted} 筆紀錄`, 'success', {
+      timeout: 15000,
+      action: { label: '復原', run: () => restoreDeleted('/api/expenses/restore', result.rows, '紀錄', loadExpenses) },
+    });
     loadExpenses();
   },
 });
@@ -4640,7 +4793,7 @@ async function previewAIImport() {
     const total = Object.values(parsed).reduce((n, r) => n + r.records.length, 0);
     out.innerHTML = Object.entries(parsed).map(([kind, r]) => renderImportSection(kind, r)).join('') +
       (blocked ? '<p class="import-error">上面列的問題解決前不能取代；可以取消勾選，改用一般匯入（只新增、略過重複）。</p>'
-        : total ? `<button class="btn btn-primary" onclick="commitAIImport()">${replacing ? '確認取代並匯入' : '確認匯入'} ${total} 筆</button>`
+        : total ? `<button class="btn btn-primary" onclick="withBusy(this, commitAIImport)">${replacing ? '確認取代並匯入' : '確認匯入'} ${total} 筆</button>`
         : '<p class="form-hint">沒有新的資料可以匯入。</p>');
   } catch (err) {
     out.innerHTML = `<p class="import-error">${escapeHtml(err.message)}</p>`;
@@ -4729,10 +4882,15 @@ async function clearStockData() {
     // An older copy of the delete code (mixed versions right after a deploy) ignores `market`
     if (c.market !== market) return showToast('網頁版本不一致，沒有刪除任何東西：請重新整理後再試', 'error');
     if (!c.transactions && !c.holdings) return showToast(`沒有${name}的交易或持倉可以清除`, 'info');
-    if (!confirm(`將刪除自己帳戶${name}的 ${c.transactions} 筆交易（含匯入持倉、歷史損益）與 ${c.holdings} 檔持倉，並同步刪除試算表上的資料。
-${market === 'ALL' ? '' : `${market === 'TW' ? '美股' : '台股'}、`}股利、資產快照、收支、代管帳戶不受影響。
-
-建議先「下載備份」。確定要清除嗎？`)) return;
+    const kept = `${market === 'ALL' ? '' : `${market === 'TW' ? '美股' : '台股'}、`}股利、資產快照、收支、代管帳戶不受影響。`;
+    const sure = await confirmTyped({
+      title: `清除${name}交易與持倉`,
+      items: [`刪除自己帳戶${name}的 <strong>${c.transactions}</strong> 筆交易（含匯入持倉、歷史損益）與 <strong>${c.holdings}</strong> 檔持倉`,
+        '試算表上的這些資料也會一起刪除，無法復原', kept],
+      note: '建議先到「備份與危險區」下載備份。',
+      word: '清除',
+    });
+    if (!sure) return;
     await api('/api/stocks/clear', { method: 'POST', body: JSON.stringify({ market, expect: { transactions: c.transactions, holdings: c.holdings } }) });
     showToast(`已清除 ${c.transactions} 筆交易、${c.holdings} 檔持倉`, 'success');
   } catch (err) {

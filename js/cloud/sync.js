@@ -20,7 +20,11 @@ let again = false;
 let timer = null;
 let expiryTimer = null;
 const listeners = new Set();
-export const state = { status: 'idle', error: null, lastSync: null };
+const LAST_SYNC_KEY = 'fw.lastSync'; // 上次成功同步的時間：重新整理後還看得到（總覽「資料狀態」）
+function savedLastSync() {
+  try { const t = localStorage.getItem(LAST_SYNC_KEY); return t ? new Date(t) : null; } catch { return null; }
+}
+export const state = { status: 'idle', error: null, lastSync: savedLastSync() };
 
 function setStatus(status, error = null) {
   state.status = status;
@@ -91,6 +95,7 @@ async function syncOnce() {
     }
     await s.writeTables(token, writes);
     state.lastSync = new Date();
+    try { localStorage.setItem(LAST_SYNC_KEY, state.lastSync.toISOString()); } catch { /* ignore */ }
     setStatus(db.hasPending() ? 'pending' : 'synced');
     return localChanged;
   } catch (e) {
@@ -117,6 +122,12 @@ function scheduleSync(delay = AUTO_SYNC_DELAY_MS) {
   timer = setTimeout(() => syncNow(), delay);
 }
 
+/** Another account / signed out: this device no longer has a sheet, nor a last sync with it. */
+function forgetSheet() {
+  state.lastSync = null;
+  try { localStorage.removeItem(SHEET_ID_KEY); localStorage.removeItem(LAST_SYNC_KEY); } catch { /* ignore */ }
+}
+
 /** Must be called synchronously from a click handler (opens the Google popup). */
 export function signIn() {
   const firstTime = !auth.getEmail();
@@ -127,7 +138,7 @@ export function signIn() {
       // Different account: this device's copy belongs to the previous one.
       db.clearLocal();
       sheet = null;
-      try { localStorage.removeItem(SHEET_ID_KEY); } catch { /* ignore */ }
+      forgetSheet();
     }
     auth.setEmail(email);
     await syncNow();
@@ -138,7 +149,7 @@ export function signIn() {
 export function signOut({ clearData = false } = {}) {
   auth.signOut();
   sheet = null;
-  try { localStorage.removeItem(SHEET_ID_KEY); } catch { /* ignore */ }
+  forgetSheet();
   if (clearData) db.clearLocal();
   setStatus('signed-out');
 }

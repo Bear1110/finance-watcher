@@ -238,3 +238,29 @@ test('holdings without a quote are priced at the last cached close, else the ave
   assert.equal(r.total_value_twd, 860);
   assert.deepEqual(r.missing_quotes.map((m) => m.symbol).sort(), ['A.TW', 'B.TW']);
 });
+
+test('quote status per market: a fresh market does not hide a stale or missing one', async () => {
+  const { quoteStatus } = await import('../js/server/stocks.js');
+  const holdings = [{ symbol: 'A.TW', market: 'TW' }, { symbol: 'B.TW', market: 'TW' }, { symbol: 'C', market: 'US' }];
+  const quotes = { 'A.TW': { fetched_at: '2026-12-24T05:30:00Z' }, C: { fetched_at: '2026-12-24T06:00:00Z', price_at: '2026-12-24T05:59:00Z' } };
+  assert.deepEqual(quoteStatus(holdings, quotes), [
+    { market: 'TW', held: 2, priced: 1, oldest: '2026-12-24T05:30:00Z', source: 'Yahoo' },
+    { market: 'US', held: 1, priced: 1, oldest: '2026-12-24T05:59:00Z', source: 'Tiingo' },
+  ]);
+  assert.deepEqual(quoteStatus(holdings, {}).map((q) => q.priced), [0, 0]); // nothing came back: both say so
+  assert.deepEqual(quoteStatus([], {}), []); // no holdings: no quote chips
+});
+
+test('選取刪除 then 復原 trades: rows back with their ids and the holding replayed', async () => {
+  insertTxns('A.TW', { action: 'BUY', shares: 100, price: 50, date: '2026-01-02' }, { action: 'SELL', shares: 40, price: 60, date: '2026-02-02' });
+  replaySymbol('A.TW');
+  const sell = db.where('stock_transactions', (t) => t.action === 'SELL')[0];
+  const plBefore = sell.realized_pl;
+  const del = await handle('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: [sell.id] }) });
+  assert.equal(db.findBy('stock_holdings', 'symbol', 'A.TW').shares, 100);
+  const r = await handle('/api/transactions/restore', { method: 'POST', body: JSON.stringify({ rows: del.rows }) });
+  assert.equal(r.restored, 1);
+  assert.equal(db.findBy('stock_holdings', 'symbol', 'A.TW').shares, 60);
+  assert.equal(db.get('stock_transactions', sell.id).realized_pl, plBefore);
+  assert.equal((await handle('/api/transactions/restore', { method: 'POST', body: JSON.stringify({ rows: del.rows }) })).restored, 0);
+});

@@ -143,7 +143,14 @@ const STATUS_TEXT = {
 
 const SYNC_ICON = { synced: 'cloud-check', pending: 'cloud-up', syncing: 'cloud-sync' }; // the rest: cloud-off
 
+/** For the page (app.js 資料狀態): where the data stands with the sheet. */
+window.fwCloud = () => ({
+  status: sync.state.status, error: sync.state.error, lastSync: sync.state.lastSync,
+  email: sync.auth.getEmail(), configured: sync.auth.isConfigured(), pending: db.pendingCount(),
+});
+
 function renderCloudStatus() {
+  window.renderDataStatus?.();
   const st = sync.state;
   const pill = document.getElementById('sync-pill');
   if (pill) {
@@ -240,12 +247,14 @@ function downloadBackup() {
   window.api(`/api/settings/backup?groups=${keys.join(',')}`).catch((e) => window.showToast?.('匯出失敗：' + e.message, 'error'));
 }
 
-function clearLocalData() {
+async function clearLocalData() {
   const signedIn = !!sync.auth.getEmail();
-  const msg = signedIn
-    ? '清除這台裝置的資料？下次同步會從試算表重新下載（尚未同步的變更會遺失）。'
-    : '清除這台裝置的所有資料？沒有登入，資料無法復原。建議先下載備份。';
-  if (!confirm(msg)) return;
+  const pendingN = db.pendingCount();
+  const items = signedIn
+    ? ['刪除這台裝置上的資料，接著從試算表重新下載', pendingN ? `<strong>${pendingN} 筆還沒同步的變更會遺失</strong>` : '試算表裡的資料不受影響']
+    : ['刪除這台裝置上的<strong>所有</strong>資料', '沒有登入，資料只存在這台裝置：<strong>無法復原</strong>，請先下載備份'];
+  const sure = await window.confirmTyped({ title: '清除這台裝置的資料', items, word: '清除' });
+  if (!sure) return;
   db.clearLocal();
   db.load();
   if (signedIn) sync.syncNow();

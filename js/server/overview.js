@@ -222,6 +222,8 @@ export async function buildOverview() {
     today,
     net_worth: netWorth,
     missing_quotes: stocks.missing_quotes,
+    quote_status: stocks.quote_status,
+    fx: { rate, updated_at: db.getSetting('usd_twd_rate_updated_at') || '' },
     cash,
     parts: { cash_twd: cash ? cash.twd : 0, cash_usd: cash ? cash.usd * rate : 0, tw: pf ? pf.split.tw : 0, us: pf ? pf.split.us : 0, other },
     day: stocks.holdings.length ? { pl, tw: dayPL('TW'), us: dayPL('US'), prev_value: stocks.total_value_twd - pl } : null,

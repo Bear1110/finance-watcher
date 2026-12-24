@@ -351,6 +351,19 @@ export function removeWhere(table, pred) {
   return n;
 }
 
+/** removeWhere that hands back copies of the removed rows (so the page can offer 復原). */
+export function takeWhere(table, pred) {
+  const taken = [];
+  removeWhere(table, (r) => pred(r) && taken.push({ ...r }));
+  return taken;
+}
+
+/** 復原: puts rows back with their own ids, skipping any id already there. Returns the ones inserted. */
+export function insertMissing(table, rows) {
+  const have = new Set(tables[table].map((r) => r.id));
+  return rows.filter((r) => r?.id && !have.has(Number(r.id))).map((r) => insert(table, r));
+}
+
 // ---------------------------------------------------------------- transactions
 
 /**

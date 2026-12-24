@@ -171,3 +171,17 @@ test('categories: merge moves the records and hides the old chip; recording with
 
   await assert.rejects(handle('/api/expenses/merge-category', { method: 'POST', body: JSON.stringify({ type: 'expense', from: '飲食', to: '飲食' }) }));
 });
+
+test('選取刪除 then 復原: the same records come back with their own ids, once', async () => {
+  const before = (await handle('/api/expenses', { method: 'GET' })).length;
+  const del = await handle('/api/expenses/delete', { method: 'POST', body: JSON.stringify({ ids: [2, 3] }) });
+  assert.equal(del.deleted, 2);
+  assert.deepEqual(del.rows.map((r) => r.id).sort(), [2, 3]);
+  const r = await handle('/api/expenses/restore', { method: 'POST', body: JSON.stringify({ rows: del.rows }) });
+  assert.equal(r.restored, 2);
+  const again = await handle('/api/expenses/restore', { method: 'POST', body: JSON.stringify({ rows: del.rows }) });
+  assert.equal(again.restored, 0); // tapping 復原 twice doesn't double them
+  const after = await handle('/api/expenses', { method: 'GET' });
+  assert.equal(after.length, before);
+  assert.equal(after.find((e) => e.id === 3).category, '飲料');
+});

@@ -1,0 +1,166 @@
+// 用假資料在瀏覽器裡跑一遍容易出事的流程，每項印 ✓／✖，有失敗就以非 0 結束。
+// 用法：node tools/flows.mjs [網站資料夾，預設目前目錄] [截圖資料夾，選填]
+// 環境變數與不連外的說明見 tools/harness.mjs。
+
+import { mkdir } from 'node:fs/promises';
+import { serve, launch, seededContext } from './harness.mjs';
+
+const [ROOT = '.', OUT] = process.argv.slice(2);
+if (OUT) await mkdir(OUT, { recursive: true });
+const server = serve(ROOT);
+const browser = await launch();
+let failed = 0;
+
+/** Runs one flow in a fresh seeded page; `fn(page)` returns a list of [ok, description]. */
+async function flow(name, fn, opts) {
+  const ctx = await seededContext(browser, server.base, opts);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await page.goto(server.base);
+    await page.waitForFunction(() => window.LocalAPI);
+    await page.waitForTimeout(1500);
+    const checks = await fn(page);
+    if (errors.length) checks.push([false, `JS 錯誤：${errors.join(' | ')}`]);
+    for (const [ok, what] of checks) {
+      if (!ok) failed++;
+      console.log(`${ok ? '✓' : '✖'} ${name}：${what}`);
+    }
+    if (OUT) await page.screenshot({ path: `${OUT}/flow-${name}.png`, fullPage: true });
+  } catch (err) {
+    failed++;
+    console.log(`✖ ${name}：${err.message.split('\n')[0]}`);
+  }
+  await ctx.close();
+}
+
+const count = (page, path) => page.evaluate(async (p) => (await window.LocalAPI.handle(p, { method: 'GET' })).length, path);
+const statusText = (page) => page.locator('#data-status').innerText();
+
+await flow('未登入', async (page) => {
+  const t = await statusText(page);
+  return [
+    [t.includes('未登入'), `資料狀態說明資料只在這台裝置（${t.replace(/\s+/g, ' ').slice(0, 60)}）`],
+    [await page.locator('#data-status button', { hasText: '登入' }).count() > 0, '旁邊有「登入」可以直接按'],
+  ];
+});
+
+await flow('全新使用者', async (page) => {
+  const t = await statusText(page);
+  return [[!/NaN|undefined/.test(await page.locator('main, body').first().innerText()), `沒有 NaN／undefined（狀態列：${t.replace(/\s+/g, ' ').slice(0, 40)}）`]];
+}, { data: {} });
+
+await flow('重新讀取失敗', async (page) => {
+  await page.evaluate(async () => {
+    const real = window.api;
+    window.api = (url, o) => (url.startsWith('/api/overview') ? Promise.reject(new Error('離線')) : real(url, o));
+    await window.loadDashboard();
+    window.api = real;
+  });
+  const t = await statusText(page);
+  return [
+    [t.includes('重新讀取失敗'), '狀態列說明讀取失敗'],
+    [/\d{1,2}:\d{2}/.test(t), '並寫出畫面上是幾點的資料'],
+    [/\d/.test(await page.locator('#dash-net-worth').innerText()), '上一次的數字還在畫面上'],
+  ];
+});
+
+await flow('更新報價', async (page) => {
+  const btn = page.locator('#ds-refresh');
+  await btn.click();
+  const toast = page.locator('.toast').last();
+  await toast.waitFor();
+  const text = await toast.innerText();
+  await page.waitForFunction(() => !document.getElementById('ds-refresh').disabled);
+  return [
+    [/已更新|更新失敗/.test(text), `有結果提示（${text.trim().slice(0, 30)}）`],
+    [await btn.locator('.spinner').count() === 0, '結束後按鈕回到原樣'],
+    [/\d/.test(await page.locator('#dash-net-worth').innerText()), '淨資產數字還在'],
+  ];
+});
+
+await flow('記帳連按兩次儲存', async (page) => {
+  const before = await count(page, '/api/expenses');
+  await page.evaluate(() => { window.goToTab('expenses'); window.openExpenseModal(); });
+  await page.fill('#expense-amount', '123');
+  await page.locator('#expense-cat-chips .cat-chip').first().click();
+  await page.locator('#expense-form .form-actions .btn-primary').dblclick(); // 第二下時按鈕已停用
+  await page.waitForTimeout(600);
+  const after = await count(page, '/api/expenses');
+  return [[after === before + 1, `只多一筆（${before} → ${after}）`]];
+});
+
+await flow('選取刪除後復原', async (page) => {
+  await page.evaluate(() => window.goToTab('expenses'));
+  await page.waitForTimeout(500);
+  const before = await count(page, '/api/expenses');
+  page.on('dialog', (d) => d.accept());
+  await page.locator('#exp-card .select-btn').click();
+  const rows = page.locator('#exp-card .exp-row');
+  await rows.nth(0).click();
+  await rows.nth(1).click();
+  await page.locator('#exp-card .select-delete').click();
+  await page.waitForTimeout(400);
+  const mid = await count(page, '/api/expenses');
+  const undo = page.locator('.toast button', { hasText: '復原' });
+  const hasUndo = await undo.count() > 0;
+  if (hasUndo) { await undo.click(); await page.waitForTimeout(400); }
+  const after = await count(page, '/api/expenses');
+  return [
+    [mid === before - 2, `刪掉兩筆（${before} → ${mid}）`],
+    [hasUndo, '提示裡有「復原」'],
+    [after === before, `按復原後回到 ${before} 筆（現在 ${after}）`],
+  ];
+});
+
+await flow('清除這台裝置要打字確認', async (page) => {
+  const before = await count(page, '/api/expenses');
+  await page.evaluate(() => window.goToTab('settings'));
+  await page.locator('.danger-zone .settings-row', { hasText: '清除這台裝置的資料' }).getByRole('button', { name: '清除' }).click();
+  const ok = page.locator('#danger-ok');
+  const open = await page.locator('#modal-danger[open]').count() === 1;
+  const startDisabled = await ok.isDisabled();
+  await page.fill('#danger-input', '清');
+  const partialDisabled = await ok.isDisabled();
+  await page.fill('#danger-input', '清除');
+  const enabled = await ok.isEnabled();
+  await page.locator('#modal-danger button', { hasText: '取消' }).click();
+  await page.waitForTimeout(200);
+  const after = await count(page, '/api/expenses');
+  return [
+    [open, '跳出確認視窗'],
+    [startDisabled && partialDisabled, '沒打完整「清除」前按鈕不能按'],
+    [enabled, '打對之後可以按'],
+    [after === before, `按取消資料都還在（${after} 筆）`],
+  ];
+});
+
+await flow('清除台股要打字確認', async (page) => {
+  await page.evaluate(() => window.goToTab('settings'));
+  const row = page.locator('.danger-zone .settings-row', { hasText: '清除股票交易與持倉' });
+  await row.getByRole('radio', { name: '台股', exact: true }).click(); // 分段按鈕（原生 select 藏起來）
+  const tradesBefore = await count(page, '/api/transactions');
+  await row.getByRole('button', { name: '清除' }).click();
+  await page.waitForSelector('#modal-danger[open]');
+  const body = await page.locator('#danger-body').innerText();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  const afterEsc = await count(page, '/api/transactions');
+  await row.getByRole('button', { name: '清除' }).click();
+  await page.waitForSelector('#modal-danger[open]');
+  await page.fill('#danger-input', '清除');
+  await page.locator('#danger-ok').click();
+  await page.waitForTimeout(500);
+  const holdings = await page.evaluate(async () => (await window.LocalAPI.handle('/api/stocks', { method: 'GET' })).holdings);
+  return [
+    [/\d+ 筆交易/.test(body) && body.includes('美股'), '視窗寫出要刪幾筆、美股不受影響'],
+    [afterEsc === tradesBefore, `按 Esc 不刪（${afterEsc} 筆）`],
+    [holdings.every((h) => !h.symbol.endsWith('.TW')) && holdings.length > 0, `確認後只剩美股持倉（${holdings.map((h) => h.symbol).join('、')}）`],
+  ];
+});
+
+await browser.close();
+server.close();
+console.log(failed ? `\n${failed} 項失敗` : '\n全部通過');
+process.exit(failed ? 1 : 0);

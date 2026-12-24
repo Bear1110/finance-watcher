@@ -103,6 +103,12 @@
 
     <!-- ==================== DASHBOARD TAB ==================== -->
     <section id="tab-dashboard" class="tab-content active">
+      <!-- 資料狀態: each source's own last good update (renderDataStatus), so a fresh one can't hide a stale one -->
+      <div class="data-status" id="data-status" aria-live="polite">
+        <span class="ds-items" id="data-status-items"><span class="ds-item"><span class="spinner" aria-hidden="true"></span>讀取中…</span></span>
+        <button type="button" class="btn btn-outline btn-sm ds-refresh" id="ds-refresh" onclick="refreshQuotes(this, loadDashboard)" hidden><span class="i" data-icon="refresh"></span>更新報價</button>
+      </div>
+
       <!-- Things worth acting on (only when there are any) -->
       <div id="dash-alerts" class="dash-alerts" hidden></div>
 
@@ -110,7 +116,6 @@
       <div class="hero-card" data-tour="net-worth">
         <div class="hero-label">淨資產</div>
         <div class="hero-value" id="dash-net-worth">--</div>
-        <div class="hero-warn" id="dash-quote-warn" hidden></div>
         <div class="hero-year" id="dash-year"></div>
         <div class="hero-year-parts" id="dash-year-parts"></div>
         <div class="source-bar hero-comp" id="dash-comp-bar" aria-hidden="true"></div>
@@ -237,12 +242,13 @@
                 <button type="button" class="chart-type-btn" data-view="table" onclick="setHoldingsView('table')">表格</button>
                 <button type="button" class="chart-type-btn" data-view="cards" onclick="setHoldingsView('cards')">卡片</button>
               </div>
-              <button class="btn btn-outline btn-sm" onclick="refreshStockPrices()">
-                <span class="i refresh-icon" data-icon="refresh"></span>更新報價
+              <button class="btn btn-outline btn-sm" onclick="refreshQuotes(this, loadHoldings)">
+                <span class="i" data-icon="refresh"></span>更新報價
               </button>
               <button class="btn btn-primary btn-sm" onclick="openHoldingModal()"><span class="i" data-icon="plus"></span>匯入持倉</button>
             </div>
           </div>
+          <p class="form-hint card-hint">持股與均價依你記的交易算出來，不是券商帳戶的即時資料；和券商對不上時，到「交易紀錄」補登或修改。</p>
           <div class="list-search" id="holdings-search-wrap" hidden>
             <div class="search-field"><input type="search" id="holdings-search" placeholder="搜尋代號或名稱" aria-label="搜尋持股" oninput="onHoldingsSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
             <div class="list-search-summary" id="holdings-search-summary" hidden></div>
@@ -515,11 +521,11 @@
               </table>
             </div>
             <div class="form-actions" style="margin:12px 0 4px">
-              <button type="button" class="btn btn-primary btn-sm" onclick="importDividendSuggestions()">匯入選取項目</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="withBusy(this, importDividendSuggestions)">匯入選取項目</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('div-suggest').style.display='none'">關閉</button>
             </div>
           </div>
-          <form id="div-form" class="form-grid" onsubmit="submitDividend(event)">
+          <form id="div-form" class="form-grid" onsubmit="return guardSubmit(event, submitDividend)">
             <div class="form-group">
               <label>股票代號</label>
               <input type="text" name="symbol" required placeholder="e.g. 0056.TW" oninput="updateDividendCurrency()">
@@ -1082,7 +1088,7 @@
         <p class="form-hint card-hint">房子、車子、勞退、保單解約金等不常變動的資產。自己填目前大約的價值，偶爾更新就好；之後記的快照會一起記下當時的總額。每一列的勾勾決定那一筆算不算進淨資產，不勾就只是記下來。</p>
         <label class="inline-check"><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 計入總覽的淨資產（含走勢與年度成長）</label>
         <div id="other-list"></div>
-        <form id="other-form" class="other-form" onsubmit="submitOtherAsset(event)">
+        <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)">
           <input type="hidden" name="other_id">
           <input type="text" name="other_name" class="input-sm" placeholder="名稱，例如 自住房" required>
           <input data-calc name="other_value" class="input-sm" placeholder="目前價值 NT$" required>
@@ -1227,7 +1233,7 @@
         <h3 id="snapshot-modal-title">新增資產快照</h3>
         <button class="modal-close" onclick="closeModal('modal-snapshot')">&times;</button>
       </div>
-      <form id="snapshot-form" onsubmit="submitSnapshot(event)">
+      <form id="snapshot-form" onsubmit="return guardSubmit(event, submitSnapshot)">
         <input type="hidden" name="id">
         <div class="snapshot-auto-info" id="snapshot-auto-info"></div>
         <div class="snapshot-mode-toggle">
@@ -1284,7 +1290,7 @@
         <h3>匯入持倉</h3>
         <button class="modal-close" onclick="closeModal('modal-holding')">&times;</button>
       </div>
-      <form id="holding-form" onsubmit="submitHolding(event)">
+      <form id="holding-form" onsubmit="return guardSubmit(event, submitHolding)">
         <div class="form-group">
           <label>市場</label>
           <select name="market" onchange="onHoldingMarketChange(this)" data-segmented aria-label="市場">
@@ -1355,6 +1361,25 @@
     </div>
   </dialog>
 
+  <!-- 危險操作：輸入指定文字才能按（confirmTyped） -->
+  <dialog id="modal-danger" class="modal-overlay">
+    <form class="modal" id="danger-form" method="dialog">
+      <div class="modal-header">
+        <h3 id="danger-title"></h3>
+        <button type="button" class="modal-close" onclick="closeModal('modal-danger')" aria-label="關閉">&times;</button>
+      </div>
+      <div id="danger-body" class="danger-body"></div>
+      <div class="form-group">
+        <label for="danger-input" id="danger-label"></label>
+        <input id="danger-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-danger')">取消</button>
+        <button type="submit" class="btn btn-danger" id="danger-ok" value="ok" disabled></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- 加到主畫面的步驟（瀏覽器不能直接安裝時） -->
   <dialog id="modal-install" class="modal-overlay">
     <div class="modal">
@@ -1376,7 +1401,7 @@
         <h3 id="trade-modal-title">買入</h3>
         <button class="modal-close" onclick="closeModal('modal-trade')">&times;</button>
       </div>
-      <form id="trade-form" onsubmit="submitTrade(event)">
+      <form id="trade-form" onsubmit="return guardSubmit(event, submitTrade)">
         <input type="hidden" name="action">
         <input type="hidden" name="symbol">
         <input type="hidden" name="market">
@@ -1421,7 +1446,7 @@
         <button type="submit" form="tx-form" class="btn btn-primary btn-sm modal-header-save">儲存</button>
         <button class="modal-close" onclick="closeModal('modal-tx')">&times;</button>
       </div>
-      <form id="tx-form" onsubmit="submitTransaction(event)">
+      <form id="tx-form" onsubmit="return guardSubmit(event, submitTransaction)">
         <div class="form-group">
           <label>買賣</label>
           <select name="action" required data-segmented aria-label="買賣">
@@ -1476,7 +1501,7 @@
         <h3 id="managed-account-modal-title">新增代管帳戶</h3>
         <button class="modal-close" onclick="closeModal('modal-managed-account')">&times;</button>
       </div>
-      <form id="managed-account-form" onsubmit="submitManagedAccount(event)">
+      <form id="managed-account-form" onsubmit="return guardSubmit(event, submitManagedAccount)">
         <input type="hidden" name="id">
         <div class="form-group">
           <label>帳戶名稱</label>
@@ -1511,7 +1536,7 @@
         <h3 id="managed-trade-modal-title">買入</h3>
         <button class="modal-close" onclick="closeModal('modal-managed-trade')">&times;</button>
       </div>
-      <form id="managed-trade-form" onsubmit="submitManagedTrade(event)">
+      <form id="managed-trade-form" onsubmit="return guardSubmit(event, submitManagedTrade)">
         <input type="hidden" name="action">
         <div class="form-group">
           <label>市場</label>
@@ -1560,7 +1585,7 @@
         <h3 id="managed-cash-modal-title">存入現金</h3>
         <button class="modal-close" onclick="closeModal('modal-managed-cash')">&times;</button>
       </div>
-      <form id="managed-cash-form" onsubmit="submitManagedCash(event)">
+      <form id="managed-cash-form" onsubmit="return guardSubmit(event, submitManagedCash)">
         <input type="hidden" name="type">
         <div class="form-group">
           <label>幣別</label>
@@ -1598,7 +1623,7 @@
         <!-- No header save: on phones the ＋−×÷ row under the amount (right above the keyboard) has 儲存 -->
         <button class="modal-close" onclick="closeModal('modal-expense')">&times;</button>
       </div>
-      <form id="expense-form" onsubmit="submitExpense(event)">
+      <form id="expense-form" onsubmit="return guardSubmit(event, submitExpense)">
         <input type="hidden" name="id">
         <div class="form-group">
           <label>類型</label>

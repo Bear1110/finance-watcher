@@ -293,7 +293,15 @@ function remove(req) {
 function removeMany(req) {
   const ids = new Set((body(req).ids || []).map(Number));
   if (!ids.size) throw badRequest('沒有選取任何紀錄');
-  return { status: 'deleted', deleted: db.removeWhere('expenses', (e) => ids.has(Number(e.id))) };
+  const rows = db.takeWhere('expenses', (e) => ids.has(Number(e.id))); // the page can put them back (復原)
+  return { status: 'deleted', deleted: rows.length, rows };
+}
+
+/** 復原 a delete: the deleted records back with their own ids (any already back are skipped). */
+function restoreMany(req) {
+  const rows = body(req).rows || [];
+  if (!rows.length) throw badRequest('沒有可以復原的紀錄');
+  return { restored: db.insertMissing('expenses', rows).length };
 }
 
 function yearParam(req) {
@@ -346,6 +354,7 @@ route('POST', '/api/expenses', create);
 route('PUT', '/api/expenses/{id}', updateExpense);
 route('DELETE', '/api/expenses/{id}', remove);
 route('POST', '/api/expenses/delete', removeMany);
+route('POST', '/api/expenses/restore', restoreMany);
 route('GET', '/api/expenses/stats', getStats);
 route('GET', '/api/expenses/hidden-tags', () => [...hiddenTags()]);
 route('POST', '/api/expenses/hide-tag', hideTag);

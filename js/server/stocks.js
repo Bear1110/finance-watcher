@@ -130,6 +130,21 @@ export function fallbackPrice(h) {
   return last ? { price: last.close, basis: 'close', date: last.date } : { price: h.avg_cost, basis: 'cost', date: '' };
 }
 
+/**
+ * 總覽「資料狀態」: per market, how many holdings got a live quote and when, so a fresh market can't
+ * hide a stale one. [{ market, held, priced, oldest, source }] — oldest: the oldest quote's own time
+ * (US live price time when there is one), '' when none came back.
+ */
+export function quoteStatus(holdings, quotes) {
+  return ['TW', 'US'].map((market) => {
+    const hs = holdings.filter((h) => h.market === market);
+    if (!hs.length) return null;
+    const times = hs.map((h) => quotes[h.symbol]).filter(Boolean).map((q) => q.price_at || q.fetched_at).sort();
+    const live = hs.some((h) => quotes[h.symbol]?.price_at);
+    return { market, held: hs.length, priced: times.length, oldest: times[0] || '', source: live ? 'Tiingo' : 'Yahoo' };
+  }).filter(Boolean);
+}
+
 /** Self holdings at live prices (TWD totals included). */
 export async function listHoldings() {
   const holdings = activeHoldings();
@@ -212,7 +227,7 @@ export async function listHoldings() {
   });
 
   const fetchedAt = lastFetchTime();
-  return { ...summary, quote_fetched_at: fetchedAt ? fmtLocal(fetchedAt) : '' };
+  return { ...summary, quote_fetched_at: fetchedAt ? fmtLocal(fetchedAt) : '', quote_status: quoteStatus(holdings, quotes) };
 }
 
 async function addHolding(req) {
@@ -333,14 +348,20 @@ async function updateTransaction(req) {
 /** Delete own-account trades by id and replay each affected stock once. */
 function removeTransactions(ids) {
   const wanted = new Set(ids.map(Number));
-  const symbols = new Set();
-  const deleted = db.removeWhere('stock_transactions', (t) => {
-    const hit = wanted.has(Number(t.id)) && t.account_id == null;
-    if (hit) symbols.add(t.symbol);
-    return hit;
+  const rows = db.takeWhere('stock_transactions', (t) => wanted.has(Number(t.id)) && t.account_id == null); // for 復原
+  const w = [...new Set(rows.map((r) => r.symbol))].flatMap((sym) => uncoveredWarnings(replaySymbol(sym), sym));
+  return { status: 'deleted', deleted: rows.length, rows, warnings: w.length ? w : null };
+}
+
+/** 復原 a delete: the deleted rows back with their own ids (any already back are skipped), then replayed. */
+async function restoreTransactions(req) {
+  const rows = (body(req).rows || []).filter((r) => r?.account_id == null);
+  if (!rows.length) throw badRequest('沒有可以復原的交易');
+  return db.transaction(async () => {
+    const back = db.insertMissing('stock_transactions', rows);
+    for (const sym of new Set(back.map((r) => r.symbol))) replaySymbol(sym);
+    return { restored: back.length };
   });
-  const w = [...symbols].flatMap((sym) => uncoveredWarnings(replaySymbol(sym), sym));
-  return { status: 'deleted', deleted, warnings: w.length ? w : null };
 }
 
 async function deleteTransaction(req) {
@@ -511,6 +532,7 @@ route('POST', '/api/transactions', recordTransaction);
 route('PUT', '/api/transactions/{id}', updateTransaction);
 route('DELETE', '/api/transactions/{id}', deleteTransaction);
 route('POST', '/api/transactions/delete', deleteTransactions);
+route('POST', '/api/transactions/restore', restoreTransactions);
 route('GET', '/api/transactions/summary', (req) => summarizeRealized(req.query.get('year') || ''));
 // Wipe the self account's trades and holdings of one market (e.g. before importing full broker
 // statements). Dividends, snapshots, expenses and managed accounts stay.
