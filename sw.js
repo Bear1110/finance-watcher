@@ -2,7 +2,7 @@
 // Google 的 API、登入、Yahoo 代理一律不經快取。
 // 採「網路優先」，一般部署會自動拿到新版；SHELL 清單有增減時請把 VERSION 加一。
 
-const VERSION = 'v13'; // 網站版本見 js/version.js
+const VERSION = 'v14'; // 網站版本見 js/version.js
 const CACHE = `finance-watcher-${VERSION}`;
 const SHELL = [
   './',
@@ -39,6 +39,7 @@ const SHELL = [
   'js/server/router.js',
   'js/server/settings.js',
   'js/server/spending.js',
+  'js/server/recurring.js',
   'js/server/stocks.js',
   'js/server/twr.js',
   'js/server/twr_calc.js',

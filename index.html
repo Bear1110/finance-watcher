@@ -703,6 +703,14 @@
       </div>
 
       <!-- 跟過去的自己比 (spending.js): follows the period above -->
+      <!-- 固定收支 this month doesn't have yet (renderRecurring): one tap opens the dialog filled in -->
+      <div class="card" id="exp-recurring-card" hidden>
+        <div class="card-header">
+          <h3 title="最近 4 個月有 3 個月以上出現、上個月也有的同一筆（同分類、同金額），例如房租、訂閱、薪水。加了 #標籤 的紀錄不算。">每月固定 ⓘ <small class="card-meta" id="exp-recurring-meta"></small></h3>
+        </div>
+        <div id="exp-recurring-list"></div>
+      </div>
+
       <div class="card" id="exp-insight-card" hidden>
         <div class="card-header">
           <h3><span id="exp-insight-title"></span> <small class="card-meta" id="exp-insight-meta"></small></h3>

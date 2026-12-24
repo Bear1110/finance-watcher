@@ -3838,12 +3838,68 @@ async function renderExpensePage() {
   renderCategoryRank(_expStats, month);
   renderMonthlyChart(_expStats, month);
   renderExpenseTable(month);
+  renderRecurring(year, month);
   const seq = ++_expInsightSeq;
   const insights = await api(`/api/expenses/insights?year=${year}&month=${month}`).catch(() => null);
   if (seq !== _expInsightSeq) return; // the period changed meanwhile
   _expInsights = insights;
   renderInsights(insights);
   renderCategoryRank(_expStats, month);
+}
+
+let _recurring = [];
+
+/** 每月固定: this month's missing monthly items (only while this month is shown). */
+async function renderRecurring(year, month) {
+  const card = document.getElementById('exp-recurring-card');
+  const t = todayStr();
+  if (year !== Number(t.slice(0, 4)) || month !== Number(t.slice(5, 7))) { card.hidden = true; return; }
+  _recurring = await api('/api/expenses/recurring').catch(() => []);
+  card.hidden = !_recurring.length;
+  if (!_recurring.length) return;
+  document.getElementById('exp-recurring-meta').textContent = `這個月還沒記 ${_recurring.length} 筆`;
+  const today = Number(t.slice(8, 10));
+  document.getElementById('exp-recurring-list').innerHTML = _recurring.map((r, i) => {
+    const amount = r.currency === 'TWD' ? fmtTWD(r.amount) : `${r.currency} ${fmtNum(r.amount, 2)}`;
+    const when = r.day < today ? `通常 ${r.day} 號，已經過了` : r.day === today ? '通常今天' : `通常 ${r.day} 號`;
+    return `<div class="rec-row">
+        <div class="rec-main">
+          <span class="rec-name">${escapeHtml(catDisplay(r.category))}${r.note ? ` <small class="text-muted">${escapeHtml(r.note)}</small>` : ''}</span>
+          <span class="rec-when${r.day < today ? ' text-warn' : ''}">${when}</span>
+        </div>
+        <span class="rec-amount ${r.type === 'income' ? plClass(1) : ''}">${r.type === 'income' ? '+' : ''}${amount}</span>
+        <span class="rec-actions">
+          <button type="button" class="btn btn-outline btn-sm btn-icon" onclick="dismissRecurring(${i})" aria-label="這個月不用" title="這個月不用"><span class="i" data-icon="x"></span></button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="recordRecurring(${i})">記上</button>
+        </span>
+      </div>`;
+  }).join('');
+  applyIcons(document.getElementById('exp-recurring-list'));
+}
+
+/** Open the add dialog filled in with the item, dated its usual day (today if that is still ahead). */
+function recordRecurring(i) {
+  const r = _recurring[i];
+  const t = todayStr();
+  const day = Math.min(r.day, Number(t.slice(8, 10)));
+  resetExpenseForm(`${t.slice(0, 8)}${String(day).padStart(2, '0')}`);
+  const form = document.getElementById('expense-form');
+  setExpenseType(r.type, r.category);
+  setExpenseCurrency(r.currency);
+  form.querySelector('[name="amount"]').value = r.amount;
+  form.querySelector('[name="note"]').value = r.note;
+  showExpenseModal(false);
+  updateExpenseFxHint();
+  refreshCalcInputs(form);
+}
+
+async function dismissRecurring(i) {
+  try {
+    await api('/api/expenses/recurring/dismiss', { method: 'POST', body: JSON.stringify({ key: _recurring[i].key }) });
+    renderRecurring(expYear(), expMonth());
+  } catch (err) {
+    showToast('儲存失敗: ' + err.message, 'error');
+  }
 }
 
 /** Percent change vs. a previous value, or '' when there is nothing to compare. */

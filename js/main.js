@@ -24,6 +24,7 @@ import './server/datacheck.js';
 import './server/dividends.js';
 import './server/expenses.js';
 import './server/spending.js';
+import './server/recurring.js';
 import './server/llm.js';
 import './server/managed.js';
 import './server/settings.js';
