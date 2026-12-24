@@ -39,7 +39,7 @@ test('實心按鈕上的字過 4.5:1', () => {
 
 test('網址列／啟動畫面的底色（theme-color）跟頁面底色 --bg-primary 一樣', () => {
   const bg = token('bg-primary').toLowerCase();
-  for (const f of ['index.html', 'privacy.html', 'terms.html']) {
+  for (const f of ['index.html', 'privacy.html', 'terms.html', 'privacy-en.html', 'terms-en.html']) {
     const m = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8').match(/name="theme-color" content="(#[0-9a-f]{6})"/i);
     assert.equal(m?.[1].toLowerCase(), bg, `${f} 的 theme-color`);
   }

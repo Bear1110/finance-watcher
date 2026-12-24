@@ -260,6 +260,19 @@ await flow('每月固定提醒', async (page) => {
   ];
 });
 
+await flow('底部分頁列縮成小圓', async (page) => {
+  await page.evaluate(() => window.goToTab('settings')); // not the first tab: the hidden ones sit before it
+  await page.waitForTimeout(600);
+  await page.mouse.wheel(0, 1500);
+  await page.waitForTimeout(900);
+  const r = await page.evaluate(() => {
+    const nav = document.querySelector('.nav-tabs').getBoundingClientRect();
+    const a = document.querySelector('.tab-btn.active').getBoundingClientRect();
+    return { collapsed: !!document.querySelector('.tabbar-collapsed'), inside: a.left >= nav.left - 1 && a.right <= nav.right + 1 };
+  });
+  return [[r.collapsed && r.inside, '往下滑縮起來時，小圓裡看得到現在這頁的圖示']];
+});
+
 await flow('鍵盤操作', async (page) => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');

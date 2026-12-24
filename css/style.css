@@ -68,6 +68,17 @@
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans TC', sans-serif;
 }
 
+/* Browsers without color-mix() (Safari < 16.2, Chrome < 111): the same tints as plain rgba(). Elsewhere a missing
+   color-mix() only drops a decorative border or the heatmap's tint (its cells show the % too). */
+@supports not (color: color-mix(in srgb, red 50%, transparent)) {
+  :root {
+    --accent-subtle: rgba(110, 158, 255, 0.12);
+    --green-bg: rgba(79, 192, 141, 0.1);
+    --red-bg: rgba(242, 122, 114, 0.1);
+    --yellow-bg: rgba(227, 179, 65, 0.1);
+  }
+}
+
 /* --- Reset & Base --- */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -2363,7 +2374,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 }
 
 /* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
-.tx-row:focus-visible { outline: var(--focus-outline); outline-offset: -2px; }
+.tx-row:focus-visible, .tab-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; } /* inside a clipping box */
 /* 選取刪除 (ListSelect in app.js): the boxes and the bar only while the card is .selecting */
 .card:not(.selecting) .sel-col,
 .card:not(.selecting) .sel-box,
@@ -2492,6 +2503,10 @@ body[data-tab="expenses"] .fab { display: flex; }
   :is(.btn, button, .chart-type-btn) { min-width: 44px; }
   /* buttons inside a sentence or a table cell: the 44px target reaches over the line instead of making it taller */
   :is(.inline-edit, .sym-link, .ds-action) { margin-block: -12px; }
+  /* rows that share their width: the bottom tabs (the folded bar is one 48px dot), the 12 snapshot months */
+  :is(.nav-tabs .tab-btn, .snap-month) { min-width: 0; }
+  /* the search box's ✕ grew to 44px: keep the typed text clear of it */
+  .search-field input { padding-right: 48px; }
   /* a checkbox is tapped through its label: the label is the target */
   label:has(> input[type=checkbox], > input[type=radio]) { min-height: 44px; align-items: center; }
 }
