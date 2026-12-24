@@ -1298,6 +1298,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 .sync-text { display: none; }
 /* …except when it needs the user (not signed in, reconnect, failed): words say what the crossed cloud means */
 .sync-pill:is([data-status="signed-out"], [data-status="expired"], [data-status="error"]) .sync-text { display: inline; font-size: 0.8rem; }
+.sync-pill:is([data-status="signed-out"], [data-status="expired"], [data-status="error"]) .sync-count { display: none; } /* the words already end in · N */
 @media (min-width: 600px) {
   .sync-text { display: inline; }
   .sync-count { display: none; }
@@ -2232,6 +2233,12 @@ body[data-tab="expenses"] .fab { display: flex; }
 .month-top { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .month-cat { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 0.85rem; }
 .month-cat .cat-amt { color: var(--text-secondary); }
+.inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
+.runway-edit { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
+.runway-edit input { width: 9rem; }
+.month-foot:has(.runway-edit) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.settings-group { font-size: 0.8rem; font-weight: 600; color: var(--text-muted); letter-spacing: 1px; margin: 8px 4px 8px; }
+.settings-group:not(:first-child) { margin-top: 20px; }
 .month-foot { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--border-color); font-size: 0.85rem; color: var(--text-secondary); }
 
 .nw-controls { margin-bottom: 12px; justify-content: space-between; }

@@ -774,6 +774,26 @@ function renderHero(ov) {
 /** "每月 NT$ 44,333，依收支估算" — where the monthly spending figure came from. */
 const monthlyExpenseNote = (f) => `每月 ${fmtTWD(f.monthly_expense)}${f.source === 'records' ? '，依收支紀錄估算' : ''}`;
 
+/** 總覽: change 每月生活費 right where 現金可撐幾個月 uses it (empty = from the records). */
+function editLivingCost() {
+  const foot = document.getElementById('dash-runway');
+  const f = _overview.spending;
+  const est = f.recorded_monthly_expense;
+  foot.innerHTML = `<label class="runway-edit">每月生活費 NT$
+      <input type="number" id="dash-living" class="input-sm" min="0" step="1000" value="${f.source === 'setting' ? f.monthly_expense : ''}" placeholder="${est ? `留空＝依收支估 ${Math.round(est)}` : '例如 50000'}">
+    </label>
+    <button type="button" class="btn btn-primary btn-sm" onclick="saveLivingCost()">儲存</button>
+    <button type="button" class="btn btn-outline btn-sm" onclick="loadDashboard()">取消</button>`;
+  const input = document.getElementById('dash-living');
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveLivingCost(); });
+  input.focus();
+}
+
+async function saveLivingCost() {
+  await saveSetting('monthly_expense', document.getElementById('dash-living').value.trim());
+  loadDashboard();
+}
+
 /** This month (whole month, planned entries included): spending, income, top categories, cash runway. Hidden when 收支 isn't in use. */
 function renderMonth(m, f) {
   // Not using 收支 (nothing this month or last): the card would only say "no records"
@@ -781,7 +801,7 @@ function renderMonth(m, f) {
   if (!m.in_use) return;
   document.getElementById('dash-month-range').textContent = `${shortDate(m.from)}–${shortDate(m.to)}`;
   const cashLine = f.cash_months != null
-    ? `<p class="month-foot">現金可撐 <strong>${Math.max(0, f.cash_months).toFixed(1)}</strong> 個月生活費（${monthlyExpenseNote(f)}）</p>`
+    ? `<p class="month-foot" id="dash-runway">現金可撐 <strong>${Math.max(0, f.cash_months).toFixed(1)}</strong> 個月生活費（${monthlyExpenseNote(f)}）<button type="button" class="inline-edit" onclick="editLivingCost()">修改</button></p>`
     : '';
   const body = document.getElementById('dash-month-body');
   if (!m.count) {
@@ -4725,7 +4745,6 @@ async function loadSettings() {
       document.getElementById('settings-version').textContent = 'v' + (ver.version || '?');
     } catch (_) {}
 
-    loadLivingCostSetting();
     loadOtherAssets();
 
     markFontSize();
@@ -4735,15 +4754,8 @@ async function loadSettings() {
 }
 
 // ============================================================
-// SECTION: Settings › 生活費 / 其他資產
+// SECTION: Settings › 其他資產
 // ============================================================
-
-async function loadLivingCostSetting() {
-  const s = await api('/api/settings');
-  document.getElementById('living-cost').value = s.monthly_expense || '';
-  const est = _overview && _overview.spending.recorded_monthly_expense; // from the dashboard, if it was opened
-  document.getElementById('living-cost').placeholder = est ? `依收支估 ${Math.round(est)}` : '例如 50000';
-}
 
 async function saveSetting(key, value) {
   try {

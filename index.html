@@ -1053,6 +1053,7 @@
     <!-- ==================== SETTINGS TAB ==================== -->
     <section id="tab-settings" class="tab-content settings-page">
       <!-- Pages kept out of the main nav -->
+      <h2 class="settings-group">更多功能</h2>
       <button type="button" class="card settings-link" onclick="goToTab('managed')">
         <span class="settings-link-icon" data-icon="users"></span>
         <span class="settings-link-text"><strong>代管帳戶</strong><span>代他人保管的現金與持股，不計入總覽</span></span>
@@ -1064,13 +1065,7 @@
         <span class="settings-link-chevron" aria-hidden="true">›</span>
       </button>
 
-      <div class="card">
-        <div class="card-header"><h3><span class="i" data-icon="wallet"></span>生活費</h3></div>
-        <div class="settings-row">
-          <div><strong>每月生活費</strong><p class="form-hint">用來算總覽的「現金可撐幾個月」。留空就用收支紀錄近 12 個月的平均。</p></div>
-          <label class="settings-input">NT$ <input type="number" id="living-cost" class="input-sm" min="0" step="1000" onchange="saveSetting('monthly_expense', this.value)"></label>
-        </div>
-      </div>
+      <h2 class="settings-group">設定</h2>
 
       <div class="card">
         <div class="card-header"><h3><span class="i" data-icon="briefcase"></span>其他資產</h3></div>
