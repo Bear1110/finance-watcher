@@ -161,10 +161,9 @@ const todayStr = () => localDateStr(new Date());
 // ============================================================
 
 /**
- * action: { label, run } adds a button and makes the toast sticky (stays until clicked);
+ * action: { label, run } adds a button; the toast then stays until clicked, or for `timeout` ms when given.
  * id: only one toast with this id is shown at a time.
  */
-/** action: a button on the toast (stays until clicked, or `timeout` ms). */
 function showToast(message, type = 'info', { action, id, timeout } = {}) {
   if (id && document.getElementById(id)) return;
   const container = document.getElementById('toast-container');
@@ -723,7 +722,7 @@ function cloudStatusItem() {
   const c = window.fwCloud?.();
   if (!c) return '';
   const last = c.lastSync ? `上次成功 ${dsTime(c.lastSync)}` : '還沒同步過';
-  if (!c.configured || c.status === 'signed-out' || (c.status === 'idle' && !c.email)) {
+  if (!c.configured || c.status === 'signed-out' || c.status === 'local' || (c.status === 'idle' && !c.email)) {
     return dsItem('info', '未登入：資料只存在這台裝置', '登入 Google 後會存到你自己的試算表，換裝置也看得到',
       c.configured ? ' <button type="button" class="ds-action" onclick="cloudSignIn()">登入</button>' : '');
   }
@@ -731,7 +730,9 @@ function cloudStatusItem() {
   if (c.status === 'error') return dsItem('warn', `雲端：同步失敗（${last}）`, c.error || '', ' <button type="button" class="ds-action" onclick="cloudSyncNow()">重試</button>');
   if (c.status === 'syncing') return dsItem('info', '雲端：同步中…');
   if (c.pending) return dsItem('info', `雲端：${c.pending} 筆待同步（${last}）`);
-  return dsItem('ok', `雲端已同步 ${c.lastSync ? dsTime(c.lastSync) : ''}`, '這台裝置的紀錄跟你的 Google 試算表一致');
+  // ✓ only for a sync that finished; signed in but not synced yet (just opened, new device) says so
+  if (c.status === 'synced' && c.lastSync) return dsItem('ok', `雲端已同步 ${dsTime(c.lastSync)}`, '這台裝置的紀錄跟你的 Google 試算表一致');
+  return dsItem('info', `雲端：等待同步（${last}）`);
 }
 
 function renderDataStatus() {
@@ -747,15 +748,14 @@ function renderDataStatus() {
   } else {
     if (_dsLoadError) items.push(dsItem('warn', `重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, ' <button type="button" class="ds-action" onclick="loadDashboard()">重試</button>'));
     // Markets fully priced share one ✓ chip; any missing quote is one ⚠ chip naming the symbols
-    const fresh = (ov.quote_status || []).filter(q => q.priced === q.held);
+    const fresh = (ov.quote_status || []).filter(q => q.complete);
     if (fresh.length) items.push(dsItem('ok', `報價 ${fresh.map(q => `${DS_MARKET[q.market]} ${dsTime(q.oldest)}`).join(' · ')}`,
       fresh.map(q => `${DS_MARKET[q.market]}：${q.held} 檔都有報價（${q.source}）`).join('\n')));
     if (ov.missing_quotes?.length) items.push(dsItem('warn', escapeHtml(quoteWarningText(ov.missing_quotes)), '持倉和淨資產的這部分是估計值'));
     if ((ov.quote_status || []).some(q => q.market === 'US') || ov.parts?.cash_usd > 0) {
-      const at = ov.fx?.updated_at;
-      const days = at ? (Date.now() - new Date(at.replace(' ', 'T')).getTime()) / 86400000 : Infinity;
-      items.push(dsItem(days > 3 ? 'warn' : 'ok', `匯率 ${fmtNum(ov.fx.rate, 2)}${at ? ` ${dsTime(at)}` : '（沒更新過）'}`,
-        `美金換台幣${days > 3 ? '：超過 3 天沒更新，美股、美金的台幣金額可能不準' : ''}`));
+      const { rate, updated_at: at, stale } = ov.fx;
+      items.push(dsItem(stale ? 'warn' : 'ok', `匯率 ${fmtNum(rate, 2)}${at ? ` ${dsTime(at)}` : '（沒更新過）'}`,
+        `美金換台幣${stale ? '：超過 3 天沒更新，美股、美金的台幣金額可能不準' : ''}`));
     }
   }
   const html = items.filter(Boolean).join('');
@@ -772,12 +772,13 @@ function refreshQuotes(btn, reload) {
   return withBusy(btn, async () => {
     try {
       await api('/api/stocks/refresh', { method: 'POST' });
-      await refreshUSDTWDRate();
+      const fx = await refreshUSDTWDRate(); // null: the rate didn't update (the old one stays)
       invalidatePerf();
       const data = await reload(); // undefined: it failed and already said so
       if (!data) return;
       const missing = data.missing_quotes?.length;
-      showToast(missing ? `已更新，${missing} 檔沒抓到報價，先用上次收盤或成本估` : '報價已更新', missing ? 'info' : 'success');
+      const notes = [missing && `${missing} 檔沒抓到報價，先用上次收盤或成本估`, !fx && '匯率沒更新到，沿用上次的'].filter(Boolean);
+      showToast(notes.length ? `已更新，${notes.join('；')}` : '報價已更新', notes.length ? 'info' : 'success');
     } catch (err) {
       showToast('更新失敗，畫面保留上次成功的資料：' + err.message, 'error');
     }
@@ -786,15 +787,23 @@ function refreshQuotes(btn, reload) {
 
 /** 總覽: the numbers come from /api/overview (js/server/overview.js); this renders them. */
 async function loadDashboard() {
+  let ov, assets, transactions;
   try {
-    const [ov, assets, transactions] = await Promise.all([
+    [ov, assets, transactions] = await Promise.all([
       api('/api/overview'),
       api('/api/assets').catch(() => []),
       api('/api/transactions?limit=5').catch(() => []),
     ]);
-    _overview = { ...ov, loadedAt: new Date() }; // loadedAt: the strip says how old the numbers are if a reload fails
-    _dsLoadError = '';
+  } catch (err) {
+    _dsLoadError = err.message; // the numbers already on screen (if any) stay: the strip says they didn't reload
     renderDataStatus();
+    showToast('載入總覽資料失敗: ' + err.message, 'error');
+    return undefined;
+  }
+  _overview = { ...ov, loadedAt: new Date() }; // loadedAt: the strip says how old the numbers are if a reload fails
+  _dsLoadError = '';
+  renderDataStatus();
+  try {
     _cachedAssets = assets;
     renderHero(ov);
     renderMonth(ov.month, ov.spending);
@@ -811,9 +820,8 @@ async function loadDashboard() {
     getPerf().then(renderNetWorthChart).catch(() => {});
     return _overview;
   } catch (err) {
-    _dsLoadError = err.message; // the numbers already on screen (if any) stay: the strip says they didn't reload
-    renderDataStatus();
-    showToast('載入總覽資料失敗: ' + err.message, 'error');
+    showToast('顯示總覽資料失敗: ' + err.message, 'error'); // read fine, a part didn't draw
+    return undefined;
   }
 }
 
@@ -1319,15 +1327,10 @@ function initCalcInputs() {
   document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));
 }
 
-/**
- * Every form that writes records goes through here (onsubmit="return guardSubmit(event, submitX)"):
- * while one save is still running the form ignores more submits (a double tap on 儲存, Enter twice,
- * the ＋−×÷ row's 儲存 right after the footer one), and its save buttons show they're busy.
- */
 /** Busy look for a button that started a save: can't be pressed again, a spinner in place of its icon. */
 function setBusy(btn, on) {
   btn.disabled = on;
-  btn.toggleAttribute('aria-busy', on);
+  if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
   if (on) btn.insertAdjacentHTML('afterbegin', '<span class="spinner" aria-hidden="true"></span>');
   else btn.querySelector(':scope > .spinner')?.remove();
 }
@@ -1343,6 +1346,11 @@ async function withBusy(btn, fn) {
   }
 }
 
+/**
+ * Every form that writes records goes through here (onsubmit="return guardSubmit(event, submitX)"):
+ * while one save is still running the form ignores more submits (a double tap on 儲存, Enter twice,
+ * the ＋−×÷ row's 儲存 right after the footer one), and its save buttons show they're busy.
+ */
 function guardSubmit(e, fn) {
   const form = e.target;
   if (form.dataset.busy) { e.preventDefault(); return false; }
@@ -2150,7 +2158,22 @@ function renderTransactions() {
   }).join('');
 }
 
-/** The toast's 復原 after a 選取刪除: the same records back, with their own ids. */
+/**
+ * After a 選取刪除: a toast whose 復原 (for 15 s) puts the same records back with their own ids.
+ * Not after this device's data was wiped meanwhile (sign-out, another account): they'd land in the wrong data.
+ */
+function undoToast(message, { path, rows, noun, reload }) {
+  const epoch = window.fwDataEpoch?.();
+  showToast(message, 'success', {
+    timeout: 15000,
+    action: {
+      label: '復原',
+      run: () => (window.fwDataEpoch?.() === epoch ? restoreDeleted(path, rows, noun, reload)
+        : showToast('這台裝置的資料已經換過（登出或清除），不能復原', 'error')),
+    },
+  });
+}
+
 async function restoreDeleted(path, rows, noun, reload) {
   try {
     const r = await api(path, { method: 'POST', body: JSON.stringify({ rows }) });
@@ -2161,10 +2184,6 @@ async function restoreDeleted(path, rows, noun, reload) {
   }
 }
 
-/**
- * A button whose action writes data (匯入、刪除): disabled with a spinner while it runs, so a second
- * tap can't run it again. Returns fn's result (undefined when the button was already busy).
- */
 const txSelect = new ListSelect('tx-card', {
   render: renderTransactions,
   open: openTxModal,
@@ -2174,10 +2193,8 @@ const txSelect = new ListSelect('tx-card', {
     const lines = Object.entries(bySymbol).map(([sym, n]) => `・${stockText(sym)} ${n} 筆`);
     if (!confirm(`確定要刪除這 ${picked.length} 筆交易嗎？\n\n${lines.join('\n')}\n\n持倉與已實現損益會重新計算；某檔的買入全部刪掉，持倉總覽就不會再有這檔。`)) return false;
     const result = await api('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(t => t.id) }) });
-    showToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`, 'success', {
-      timeout: 15000,
-      action: { label: '復原', run: () => restoreDeleted('/api/transactions/restore', result.rows, '交易', () => { loadTransactions(); reloadLedgerViews(); }) },
-    });
+    undoToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`,
+      { path: '/api/transactions/restore', rows: result.rows, noun: '交易', reload: () => { loadTransactions(); reloadLedgerViews(); } });
     showLedgerWarnings(result);
     loadTransactions();
     reloadLedgerViews();
@@ -4503,10 +4520,7 @@ const expSelect = new ListSelect('exp-card', {
     const totals = expTotals(expenseListSummary(picked));
     if (!confirm(`確定要刪除這 ${picked.length} 筆收支嗎？${totals ? `\n\n${totals}` : ''}`)) return false;
     const result = await api('/api/expenses/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(e => e.id) }) });
-    showToast(`已刪除 ${result.deleted} 筆紀錄`, 'success', {
-      timeout: 15000,
-      action: { label: '復原', run: () => restoreDeleted('/api/expenses/restore', result.rows, '紀錄', loadExpenses) },
-    });
+    undoToast(`已刪除 ${result.deleted} 筆紀錄`, { path: '/api/expenses/restore', rows: result.rows, noun: '紀錄', reload: loadExpenses });
     loadExpenses();
   },
 });

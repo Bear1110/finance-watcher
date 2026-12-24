@@ -475,7 +475,12 @@ export function mergeTable(table, remote, taken) {
 }
 
 /** Wipe everything on this device (sign-out / switch account). */
+let epoch = 0;
+/** Bumped whenever this device's data is wiped (sign-out, another account, 清除): an old 復原 can't land in the new data. */
+export const dataEpoch = () => epoch;
+
 export function clearLocal() {
+  epoch++;
   tables = emptyTables();
   pending = {};
   scheduleSave('data', 'cache', 'pending');

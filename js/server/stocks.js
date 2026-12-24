@@ -132,7 +132,7 @@ export function fallbackPrice(h) {
 
 /**
  * 總覽「資料狀態」: per market, how many holdings got a live quote and when, so a fresh market can't
- * hide a stale one. [{ market, held, priced, oldest, source }] — oldest: the oldest quote's own time
+ * hide a stale one. [{ market, held, priced, complete, oldest, source }] — oldest: the oldest quote's own time
  * (US live price time when there is one), '' when none came back.
  */
 export function quoteStatus(holdings, quotes) {
@@ -141,7 +141,7 @@ export function quoteStatus(holdings, quotes) {
     if (!hs.length) return null;
     const times = hs.map((h) => quotes[h.symbol]).filter(Boolean).map((q) => q.price_at || q.fetched_at).sort();
     const live = hs.some((h) => quotes[h.symbol]?.price_at);
-    return { market, held: hs.length, priced: times.length, oldest: times[0] || '', source: live ? 'Tiingo' : 'Yahoo' };
+    return { market, held: hs.length, priced: times.length, complete: times.length === hs.length, oldest: times[0] || '', source: live ? 'Tiingo' : 'Yahoo' };
   }).filter(Boolean);
 }
 

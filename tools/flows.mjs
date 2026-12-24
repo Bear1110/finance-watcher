@@ -7,7 +7,7 @@ import { serve, launch, seededContext } from './harness.mjs';
 
 const [ROOT = '.', OUT] = process.argv.slice(2);
 if (OUT) await mkdir(OUT, { recursive: true });
-const server = serve(ROOT);
+const server = await serve(ROOT);
 const browser = await launch();
 let failed = 0;
 
@@ -44,6 +44,15 @@ await flow('未登入', async (page) => {
     [t.includes('未登入'), `資料狀態說明資料只在這台裝置（${t.replace(/\s+/g, ' ').slice(0, 60)}）`],
     [await page.locator('#data-status button', { hasText: '登入' }).count() > 0, '旁邊有「登入」可以直接按'],
   ];
+});
+
+await flow('已登入但還沒同步', async (page) => {
+  await page.evaluate(() => {
+    window.fwCloud = () => ({ status: 'idle', error: null, lastSync: null, email: 'someone', configured: true, pending: 0 });
+    window.renderDataStatus();
+  });
+  const t = await statusText(page);
+  return [[!t.includes('已同步') && t.includes('還沒同步過'), `不顯示「已同步」（${t.replace(/\s+/g, ' ').slice(0, 30)}）`]];
 });
 
 await flow('全新使用者', async (page) => {
@@ -111,6 +120,29 @@ await flow('選取刪除後復原', async (page) => {
     [mid === before - 2, `刪掉兩筆（${before} → ${mid}）`],
     [hasUndo, '提示裡有「復原」'],
     [after === before, `按復原後回到 ${before} 筆（現在 ${after}）`],
+  ];
+});
+
+await flow('清除資料後不能復原', async (page) => {
+  await page.evaluate(() => window.goToTab('expenses'));
+  await page.waitForTimeout(500);
+  page.on('dialog', (d) => d.accept());
+  await page.locator('#exp-card .select-btn').click();
+  await page.locator('#exp-card .exp-row').first().click();
+  await page.locator('#exp-card .select-delete').click();
+  await page.locator('.toast button', { hasText: '復原' }).waitFor();
+  await page.evaluate(() => window.goToTab('settings'));
+  await page.locator('.danger-zone .settings-row', { hasText: '清除這台裝置的資料' }).getByRole('button', { name: '清除' }).click();
+  await page.fill('#danger-input', '清除');
+  await page.locator('#danger-ok').click();
+  await page.waitForTimeout(300);
+  await page.locator('.toast button', { hasText: '復原' }).click();
+  await page.waitForTimeout(300);
+  const left = await count(page, '/api/expenses');
+  const msg = await page.locator('.toast-error').last().innerText().catch(() => '');
+  return [
+    [left === 0, `舊資料沒有被放回清空後的裝置（${left} 筆）`],
+    [msg.includes('不能復原'), `說明為什麼不能復原（${msg.trim().slice(0, 30)}）`],
   ];
 });
 

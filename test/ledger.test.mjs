@@ -244,8 +244,8 @@ test('quote status per market: a fresh market does not hide a stale or missing o
   const holdings = [{ symbol: 'A.TW', market: 'TW' }, { symbol: 'B.TW', market: 'TW' }, { symbol: 'C', market: 'US' }];
   const quotes = { 'A.TW': { fetched_at: '2026-12-24T05:30:00Z' }, C: { fetched_at: '2026-12-24T06:00:00Z', price_at: '2026-12-24T05:59:00Z' } };
   assert.deepEqual(quoteStatus(holdings, quotes), [
-    { market: 'TW', held: 2, priced: 1, oldest: '2026-12-24T05:30:00Z', source: 'Yahoo' },
-    { market: 'US', held: 1, priced: 1, oldest: '2026-12-24T05:59:00Z', source: 'Tiingo' },
+    { market: 'TW', held: 2, priced: 1, complete: false, oldest: '2026-12-24T05:30:00Z', source: 'Yahoo' },
+    { market: 'US', held: 1, priced: 1, complete: true, oldest: '2026-12-24T05:59:00Z', source: 'Tiingo' },
   ]);
   assert.deepEqual(quoteStatus(holdings, {}).map((q) => q.priced), [0, 0]); // nothing came back: both say so
   assert.deepEqual(quoteStatus([], {}), []); // no holdings: no quote chips

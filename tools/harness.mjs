@@ -4,23 +4,26 @@
 
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 import { buildFixture } from './fixture.mjs';
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/json', '.json': 'application/json' };
 
-/** Serves `root` on a free port; returns { base, close }. */
-export function serve(root) {
+/** Serves `root` on a free local port; resolves to { base, close }. */
+export async function serve(root) {
   const server = http.createServer(async (req, res) => {
     let p = decodeURIComponent(req.url.split('?')[0]);
     if (p.endsWith('/')) p += 'index.html';
+    const file = join(resolve(root), p);
+    if (!file.startsWith(resolve(root) + sep)) { res.writeHead(403); res.end(); return; } // only files under root
     try {
-      const body = await readFile(join(resolve(root), p));
+      const body = await readFile(file);
       res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream', ETag: '"fixture"' });
       res.end(body);
     } catch { res.writeHead(404); res.end(); }
-  }).listen(0);
-  return { base: `http://localhost:${server.address().port}/`, close: () => server.close() };
+  }).listen(0, '127.0.0.1');
+  await new Promise((ok) => server.once('listening', ok));
+  return { base: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };
 }
 
 export async function launch() {

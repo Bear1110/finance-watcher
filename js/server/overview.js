@@ -190,6 +190,13 @@ export function buildAlerts({ today, topHolding, spending, month, otherAssets, s
   return out;
 }
 
+/** The USD/TWD rate in use and when it last updated; stale after 3 days (美股、美金的台幣金額可能不準). */
+function fxStatus(rate) {
+  const at = db.getSetting('usd_twd_rate_updated_at') || '';
+  const age = at ? (Date.now() - new Date(at.replace(' ', 'T')).getTime()) / 86400000 : Infinity;
+  return { rate, updated_at: at, stale: !(age <= 3) };
+}
+
 /**
  * Everything 總覽 shows, for the current data (live quotes), plus the holdings and 組合分析 it was
  * built from (the AI prompt reuses them): { overview, stocks, portfolio }.
@@ -223,7 +230,7 @@ export async function buildOverview() {
     net_worth: netWorth,
     missing_quotes: stocks.missing_quotes,
     quote_status: stocks.quote_status,
-    fx: { rate, updated_at: db.getSetting('usd_twd_rate_updated_at') || '' },
+    fx: fxStatus(rate),
     cash,
     parts: { cash_twd: cash ? cash.twd : 0, cash_usd: cash ? cash.usd * rate : 0, tw: pf ? pf.split.tw : 0, us: pf ? pf.split.us : 0, other },
     day: stocks.holdings.length ? { pl, tw: dayPL('TW'), us: dayPL('US'), prev_value: stocks.total_value_twd - pl } : null,

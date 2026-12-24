@@ -269,7 +269,7 @@ function fwRefresh() {
 }
 
 Object.assign(window, {
-  LocalAPI: { handle },
+  LocalAPI: { handle }, fwDataEpoch: db.dataEpoch,
   fwRefresh, renderCloudStatus, cloudSignIn, cloudSyncNow, cloudSignOut,
   onSyncPillClick, downloadBackup, clearLocalData, reloadApp,
   EXPENSE_CATEGORIES, EXPENSE_CURRENCIES,

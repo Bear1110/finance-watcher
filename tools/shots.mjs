@@ -12,7 +12,7 @@ import { serve, launch, seededContext } from './harness.mjs';
 const [ROOT, OUT, PREFIX = 'shot'] = process.argv.slice(2);
 if (!ROOT || !OUT) { console.error('用法：node tools/shots.mjs <網站資料夾> <輸出資料夾> [前綴]'); process.exit(1); }
 await mkdir(OUT, { recursive: true });
-const server = serve(ROOT);
+const server = await serve(ROOT);
 const { base } = server;
 
 const WIDTHS = [[360, 780, true], [390, 844, true], [768, 1024, true], [1440, 900, false]];
