@@ -1093,10 +1093,14 @@ function calcParts(input) {
     ops = document.createElement('div');
     ops.className = 'calc-ops';
     ops.innerHTML = CALC_OPS.map(([op, label, name]) =>
-      `<button type="button" class="btn btn-outline btn-sm" tabindex="-1" data-op="${op}" aria-label="${name}">${label}</button>`).join('');
+      `<button type="button" class="btn btn-outline btn-sm" tabindex="-1" data-op="${op}" aria-label="${name}">${label}</button>`).join('')
+      // Phones: this row sits right above the on-screen keyboard, which hides the form's own save
+      // buttons. Saving from here skips closing the keyboard first.
+      + (input.form ? '<button type="button" class="btn btn-primary btn-sm calc-save" tabindex="-1">儲存</button>' : '');
     // pointerdown: keep the focus (and the keyboard) in the field
     ops.addEventListener('pointerdown', (e) => e.preventDefault());
     ops.addEventListener('click', (e) => {
+      if (e.target.closest('.calc-save')) { input.form.requestSubmit(); return; }
       const op = e.target.closest('[data-op]')?.dataset.op;
       if (!op) return;
       const at = input.selectionStart ?? input.value.length;
@@ -3226,7 +3230,7 @@ function chosenCategory() {
 
 function buildCurrencyOptions() {
   document.getElementById('expense-currency').innerHTML =
-    EXPENSE_CURRENCIES.map(c => `<option value="${c.code}">${c.flag} ${c.symbol} ${c.name}</option>`).join('');
+    EXPENSE_CURRENCIES.map(c => `<option value="${c.code}">${c.flag} ${c.name}</option>`).join('');
 }
 
 function initExpenseDefaults() {
@@ -3321,7 +3325,30 @@ function onExpenseCurrencyChange() {
 }
 
 function onExpenseDateChange() {
+  syncExpenseDateQuick();
   if (expForeign() && !fxManual()) lookupExpenseFx();
+}
+
+/** The date N days before today (local), like todayStr. */
+function daysAgoStr(n) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function setExpenseDaysAgo(n) {
+  expField('date').value = daysAgoStr(n);
+  onExpenseDateChange();
+}
+
+/** Light up 今天／昨天／前天 when the date field holds that day. */
+function syncExpenseDateQuick() {
+  const v = expField('date').value;
+  for (const b of document.querySelectorAll('#expense-date-quick [data-days-ago]')) {
+    const on = v === daysAgoStr(Number(b.dataset.daysAgo));
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', on);
+  }
 }
 
 function onExpenseFxInput() {
@@ -3369,6 +3396,7 @@ function showExpenseModal(editing) {
   document.getElementById('expense-continue-btn').style.display = editing ? 'none' : '';
   document.getElementById('expense-delete-btn').style.display = editing ? '' : 'none';
   refreshTagChips();
+  syncExpenseDateQuick();
   // _expAll can be stale or empty when opened from the dashboard (loadExpenses fills it on the 收支
   // page): re-read the records (local, fast) for the recent tags; the hidden tags may have synced in
   Promise.all([api('/api/expenses'), api('/api/expenses/hidden-tags')]).then(([r, hidden]) => {

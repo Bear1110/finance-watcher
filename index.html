@@ -1607,7 +1607,13 @@
         </div>
         <div class="form-group">
           <label>日期</label>
-          <input type="date" name="date" required onchange="onExpenseDateChange()">
+          <!-- one tap for the usual days (most records are today or a day or two late) -->
+          <div class="date-quick" id="expense-date-quick">
+            <button type="button" class="btn btn-outline btn-sm" data-days-ago="0" onclick="setExpenseDaysAgo(0)">今天</button>
+            <button type="button" class="btn btn-outline btn-sm" data-days-ago="1" onclick="setExpenseDaysAgo(1)">昨天</button>
+            <button type="button" class="btn btn-outline btn-sm" data-days-ago="2" onclick="setExpenseDaysAgo(2)">前天</button>
+            <input type="date" name="date" required onchange="onExpenseDateChange()" aria-label="日期">
+          </div>
         </div>
         <div class="form-group">
           <label for="expense-note">備註</label>

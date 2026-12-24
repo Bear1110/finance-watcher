@@ -1920,8 +1920,12 @@ body[data-tab="expenses"] .fab { display: flex; }
 /* --- 收支 dialog: currency picker beside the amount, rate row for foreign currencies --- */
 .amount-row { display: flex; gap: 6px; }
 .amount-row select { flex: 0 0 auto; width: auto; }
-.amount-row input { flex: 1; min-width: 0; }
+.amount-row input { flex: 1; min-width: 0; font-size: 1.25rem; font-weight: 600; }
 /* A foreign currency stands out, so a remembered ¥ isn't missed back home */
+.date-quick { display: flex; gap: 6px; align-items: stretch; }
+.date-quick .btn { flex: 0 0 auto; }
+.date-quick input { flex: 1; min-width: 0; }
+.date-quick .btn.active { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
 .amount-row.foreign select { border-color: var(--accent); background: var(--accent-subtle); color: var(--accent); font-weight: 600; }
 .fx-row { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); }
 .fx-row label { font-weight: 400; white-space: nowrap; }
@@ -2065,6 +2069,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .calc-ops, .calc-out { flex-basis: 100%; } /* own line in a row of fields (其他資產) */
 .calc-ops { display: none; gap: 6px; margin-top: 6px; }
 .calc-ops .btn { min-width: 44px; font-size: 1rem; }
+.calc-ops .calc-save { margin-left: auto; padding-inline: 16px; }
 /* phones: the number pad has no operators, so ＋−×÷ show while the field has focus */
 @media not ((hover: hover) and (pointer: fine)) { .calc-ops.open { display: flex; } }
 .snap-row > summary {
