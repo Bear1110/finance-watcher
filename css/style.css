@@ -205,14 +205,6 @@ a { color: var(--accent); text-decoration: none; }
 
 .nav-privacy { margin: 0 0.5rem; }
 
-.hero-privacy {
-  vertical-align: middle;
-  padding: 2px 4px;
-  margin-left: 2px;
-}
-
-.hero-privacy svg { width: 16px; height: 16px; }
-
 .tab-btn.active {
   color: var(--accent);
   background: var(--accent-subtle);
@@ -951,6 +943,9 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   margin-bottom: 24px;
 }
 
+/* 總覽 投資績效: 今年／1 年／全部 side by side, also on phones */
+.dash-stats.perf-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+
 .chart-controls {
   display: flex;
   flex-wrap: wrap;
@@ -1298,6 +1293,8 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 }
 /* Wide screens: the words (they already carry the count); phones: icon + count, words in the tooltip */
 .sync-text { display: none; }
+/* …except when it needs the user (not signed in, reconnect, failed): words say what the crossed cloud means */
+.sync-pill:is([data-status="signed-out"], [data-status="expired"], [data-status="error"]) .sync-text { display: inline; font-size: 0.8rem; }
 @media (min-width: 600px) {
   .sync-text { display: inline; }
   .sync-count { display: none; }

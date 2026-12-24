@@ -698,7 +698,7 @@ async function loadDashboard() {
     // (a stale snapshot shows on the 資產快照 strip instead)
     getDataCheck().then(d => renderAlerts([...ov.alerts, ...dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title }))])).catch(() => {});
     renderNetWorthChart(); // snapshots now; daily once the performance series arrives
-    loadPerformance('dash');
+    renderDashPerf();
     getPerf().then(renderNetWorthChart).catch(() => {});
   } catch (err) {
     showToast('載入總覽資料失敗: ' + err.message, 'error');
@@ -823,9 +823,8 @@ function renderRecentTx(txList) {
       <td>${t.date || '--'}</td>
       <td>${symLinkHTML(t.symbol)}</td>
       <td>${txTagHTML(t)}</td>
-      <td>${fmt(t.shares)}</td>
-      <td>${t.bonus ? '--' : fmtNum(t.price, 2)}</td>
-    </tr>`).join('') : '<tr><td colspan="5" class="empty-state">尚無交易紀錄</td></tr>';
+      <td>${fmt(t.shares)} 股${t.bonus ? '' : ` × ${fmtNum(t.price, 2)}`}</td>
+    </tr>`).join('') : '<tr><td colspan="4" class="empty-state">尚無交易紀錄</td></tr>';
 }
 
 /** 淨資產走勢 card: show one view ('trend' | 'years' | 'history'), with the controls tagged for it. */
@@ -2389,9 +2388,8 @@ async function loadXirr() {
 let _perfData = null;
 let _heatmapSeg = 'ALL';
 
-/** The performance card appears twice: on 總覽 without the risk table, and on 績效 in full. */
+/** The 績效 card (總覽 shows only a summary of it, renderDashPerf). */
 const PERF_VIEWS = {
-  dash: { root: 'perf-dash', risk: false, period: 'YTD', chart: null },
   main: { root: 'perf-main', risk: true, period: '1Y', chart: null },
 };
 const perfEl = (view, name) => document.querySelector(`#${PERF_VIEWS[view].root} [data-perf="${name}"]`);
@@ -2475,6 +2473,38 @@ function invalidatePerf() {
 }
 
 /** Fill one performance card (and, on 績效, the monthly heatmap). */
+/** 總覽: 今年／1 年／全部 for all markets, each against the first benchmark (0050) over the same days. */
+async function renderDashPerf() {
+  const body = document.getElementById('perf-dash-body');
+  let data;
+  try {
+    if (Date.now() - _perfAt > 5 * 60 * 1000) invalidatePerf();
+    data = await getPerf();
+  } catch (err) {
+    body.innerHTML = `<p class="form-hint">${err.status === 503 ? escapeHtml(err.message) : '無法計算績效'}</p>`;
+    return;
+  }
+  const periods = (data.periods || []).filter(p => ['YTD', '1Y', 'ALL'].includes(p.key) && p.markets.ALL?.twr != null);
+  if (!periods.length) {
+    body.innerHTML = '<div class="empty-state">還沒有股票交易</div>';
+    return;
+  }
+  document.getElementById('perf-dash-meta').textContent = `自 ${data.inception}`;
+  const bench = (data.benchmarks || [])[0];
+  body.innerHTML = '<div class="dash-stats perf-mini">' + periods.map(p => {
+    const r = p.markets.ALL;
+    const b = bench ? p.bench[bench.symbol] : null;
+    const annual = p.key === 'ALL' && r.annualized != null ? `<div class="stat-sub">年化 ${plSpan(r.annualized, fmtPct)}</div>` : '';
+    return `<div class="stat-card">
+        <div class="stat-label">${p.label}</div>
+        <div class="stat-value">${plSpan(r.twr, fmtPct)}</div>
+        <div class="stat-sub">${plSpan(r.pnl, fmtTWD)}</div>${annual}
+        ${b != null ? `<div class="stat-sub">同期 ${escapeHtml(symCode(bench.symbol))} ${plSpan(b, fmtPct)}</div>` : ''}
+      </div>`;
+  }).join('') + '</div>' +
+    (data.missing?.length ? '<p class="form-hint chart-note">有些股票查不到歷史股價，用成交價估算，數字僅供參考。</p>' : '');
+}
+
 async function loadPerformance(view = 'main') {
   const head = perfEl(view, 'head');
   const body = perfEl(view, 'body');
@@ -2513,7 +2543,7 @@ async function loadPerformance(view = 'main') {
 
   const notes = [`自 ${data.inception} 起`];
   if (data.start_setting) notes.push('起算日可在設定頁調整');
-  if (data.missing && data.missing.length) notes.push(`${data.missing.join(', ')} 無 Yahoo 歷史價，以成交價估`);
+  if (data.missing && data.missing.length) notes.push(`${data.missing.join(', ')} 查不到歷史股價，用成交價估算`);
   perfEl(view, 'note').textContent = notes.join(' · ');
   renderPerfChart(PERF_VIEWS[view].period, view);
   if (view === 'main') {

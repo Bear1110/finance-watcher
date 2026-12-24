@@ -90,6 +90,7 @@
       <button class="tab-btn" data-tab="settings"><span class="tab-icon" data-icon="gear"></span><span class="tab-label">設定</span></button>
     </div>
     <button type="button" class="privacy-toggle nav-privacy" onclick="togglePrivacy()" aria-label="顯示/隱藏金額" aria-pressed="false"><svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg><svg class="eye-closed" aria-hidden="true"><use href="#i-eye-off"/></svg></button>
+    <script>applyPrivacyUI(); // 眼睛出現了：先對好「按下」狀態與提示，不等程式載完</script>
     <button type="button" id="sync-pill" class="sync-pill" onclick="onSyncPillClick()" title="雲端同步狀態">
       <svg aria-hidden="true"><use id="sync-icon" href="#i-cloud-off"/></svg><span id="sync-count" class="sync-count"></span><span id="sync-pill-text" class="sync-text">本機</span>
     </button>
@@ -105,8 +106,7 @@
 
       <!-- Net worth hero: how much, how this year went, what it is made of -->
       <div class="hero-card" data-tour="net-worth">
-        <div class="hero-label">淨資產 <button type="button" class="privacy-toggle hero-privacy" onclick="togglePrivacy()" aria-label="顯示/隱藏金額" aria-pressed="false"><svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg><svg class="eye-closed" aria-hidden="true"><use href="#i-eye-off"/></svg></button></div>
-        <script>applyPrivacyUI(); // 兩顆眼睛都出現了：先對好「按下」狀態與提示，不等程式載完</script>
+        <div class="hero-label">淨資產</div>
         <div class="hero-value" id="dash-net-worth">--</div>
         <div class="hero-year" id="dash-year"></div>
         <div class="hero-year-parts" id="dash-year-parts"></div>
@@ -166,8 +166,16 @@
         </div>
       </div>
 
-      <!-- Investment return: the 績效 card without the risk table (built by perfCardHtml) -->
-      <div id="perf-dash"></div>
+      <!-- Investment return at a glance: 今年／1 年／全部 (renderDashPerf); the chart and the rest are on 股票 › 績效 -->
+      <div class="card" id="perf-dash">
+        <div class="card-header">
+          <h3 title="時間加權報酬（TWR）：衡量投資的選擇好不好，買賣的時點與金額不影響報酬率；只算股票部位，以台幣計。下面的金額才是實際賺賠的錢。">投資績效 ⓘ <small class="card-meta" id="perf-dash-meta"></small></h3>
+          <div class="header-actions">
+            <button type="button" class="btn btn-outline btn-sm" onclick="goToTab('stocks', 'performance')">看走勢</button>
+          </div>
+        </div>
+        <div id="perf-dash-body"><div class="empty-state">載入中…</div></div>
+      </div>
 
       <!-- This month's spending -->
       <div class="card" id="dash-month">
@@ -190,12 +198,11 @@
                 <th data-m="top">日期</th>
                 <th data-m="top">股票</th>
                 <th data-m="top">操作</th>
-                <th>股數</th>
-                <th>價格</th>
+                <th data-m="end">股數 × 價格</th>
               </tr>
             </thead>
             <tbody id="dash-tx-body">
-              <tr><td colspan="5" class="empty-state">載入中...</td></tr>
+              <tr><td colspan="4" class="empty-state">載入中...</td></tr>
             </tbody>
           </table>
         </div>
