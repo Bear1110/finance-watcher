@@ -2233,6 +2233,13 @@ body[data-tab="expenses"] .fab { display: flex; }
 .month-top { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
 .month-cat { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; gap: 10px; align-items: center; font-size: 0.85rem; }
 .month-cat .cat-amt { color: var(--text-secondary); }
+.cat-set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 0; border-top: 1px solid var(--divider); }
+.cat-set-row:first-child { border-top: 0; }
+.cat-set-name { flex: 1; min-width: 6rem; }
+.cat-set-meta { color: var(--text-muted); font-size: 0.85rem; }
+.cat-set-actions { display: flex; gap: 6px; margin-left: auto; }
+.cat-set-row.is-hidden .cat-set-name { color: var(--text-muted); }
+.cat-set-merge { display: inline-flex; align-items: center; gap: 6px; }
 .inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
 .runway-edit { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
 .runway-edit input { width: 9rem; }

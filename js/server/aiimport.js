@@ -21,7 +21,7 @@
 import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, isCounted, isDate, round4 } from './util.js';
-import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, expenseTWD, normalizeExpense, unhideNoteTags, withFxRate } from './expenses.js';
+import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, expenseTWD, normalizeExpense, unhideCategory, unhideNoteTags, withFxRate } from './expenses.js';
 import { normalizeTxn, applyAutoFee, replaySymbol, ledgerOrder, fmtShares } from './ledger.js';
 import { hasProxy } from './market.js';
 import { syncPriceHistory, performance } from './twr.js';
@@ -135,6 +135,7 @@ const expenses = {
     for (const r of records) {
       db.insert('expenses', r);
       unhideNoteTags(r.note);
+      unhideCategory(r.type, r.category);
     }
   },
 };

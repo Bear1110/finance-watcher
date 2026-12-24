@@ -142,3 +142,32 @@ test('#標籤 starts the note or follows a space / punctuation; a # inside a wor
   assert.deepEqual(noteTags('#日本#出差'), ['#日本', '#出差']); // one tag right after another
   assert.deepEqual(noteTags('拉麵＃日本2026'), ['#日本2026']); // the full-width ＃ is always typed on purpose
 });
+
+test('categories: merge moves the records and hides the old chip; recording with it again brings it back', async () => {
+  const add = (category, type = 'expense') => handle('/api/expenses', { method: 'POST', body: JSON.stringify({ type, amount: 100, category, date: '2026-06-01' }) });
+  await add('餐飲');
+  await add('餐飲');
+  await add('飲食');
+  await add('餐飲', 'income'); // same name, other type: untouched
+
+  let cats = await handle('/api/expenses/categories', { method: 'GET' });
+  assert.deepEqual(cats.expense.find((c) => c.name === '餐飲'), { name: '餐飲', count: 2, preset: false, hidden: false });
+  assert.equal(cats.expense.find((c) => c.name === '娛樂').count, 0); // presets listed even unused
+  const before = cats.expense.find((c) => c.name === '飲食').count;
+
+  const r = await handle('/api/expenses/merge-category', { method: 'POST', body: JSON.stringify({ type: 'expense', from: '餐飲', to: '飲食' }) });
+  assert.equal(r.moved, 2);
+  cats = await handle('/api/expenses/categories', { method: 'GET' });
+  assert.equal(cats.expense.find((c) => c.name === '飲食').count, before + 2);
+  assert.equal(cats.expense.find((c) => c.name === '餐飲'), undefined); // no records and not a preset: gone
+  assert.equal(cats.income.find((c) => c.name === '餐飲').count, 1);
+
+  await handle('/api/expenses/hide-category', { method: 'POST', body: JSON.stringify({ type: 'expense', name: '娛樂' }) });
+  cats = await handle('/api/expenses/categories', { method: 'GET' });
+  assert.equal(cats.expense.find((c) => c.name === '娛樂').hidden, true);
+  await add('娛樂');
+  cats = await handle('/api/expenses/categories', { method: 'GET' });
+  assert.equal(cats.expense.find((c) => c.name === '娛樂').hidden, false);
+
+  await assert.rejects(handle('/api/expenses/merge-category', { method: 'POST', body: JSON.stringify({ type: 'expense', from: '飲食', to: '飲食' }) }));
+});

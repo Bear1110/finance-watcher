@@ -201,10 +201,80 @@ function hideTag(req) {
   return { hidden: [...hidden] };
 }
 
+// ---------------------------------------------------------------- categories: merge, hide
+
+// Category chips the user turned off (a preset they never use, or one merged away), synced like
+// hidden_tags: a JSON list of "type:name". Recording with one again (a new record, an AI import)
+// brings it back.
+const HIDDEN_CATEGORIES = 'hidden_categories';
+const catKey = (type, name) => `${type === 'income' ? 'income' : 'expense'}:${name}`;
+
+export function hiddenCategories() {
+  try {
+    const a = JSON.parse(db.getSetting(HIDDEN_CATEGORIES) || '[]');
+    return new Set(Array.isArray(a) ? a.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function setHiddenCategories(set) {
+  db.setSetting(HIDDEN_CATEGORIES, set.size ? JSON.stringify([...set]) : '');
+}
+
+export function unhideCategory(type, name) {
+  const hidden = hiddenCategories();
+  if (hidden.delete(catKey(type, name))) setHiddenCategories(hidden);
+}
+
+/** Every category of each type (presets + used), with how many records use it: 設定 › 收支分類. */
+export function categoryList() {
+  const hidden = hiddenCategories();
+  const out = {};
+  for (const type of ['expense', 'income']) {
+    const counts = new Map(EXPENSE_CATEGORIES[type].map((c) => [c, 0]));
+    for (const e of db.all('expenses')) {
+      if ((e.type === 'income' ? 'income' : 'expense') !== type || !e.category) continue;
+      counts.set(e.category, (counts.get(e.category) || 0) + 1);
+    }
+    out[type] = [...counts].map(([name, count]) => ({
+      name, count, preset: EXPENSE_CATEGORIES[type].includes(name), hidden: hidden.has(catKey(type, name)),
+    })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }
+  return out;
+}
+
+/** Move every record of one category to another (the merged-away chip is hidden). { moved }. */
+function mergeCategory(req) {
+  const { type, from, to } = body(req) || {};
+  const t = type === 'income' ? 'income' : 'expense';
+  const src = String(from || '').trim();
+  const dst = String(to || '').trim();
+  if (!src || !dst) throw badRequest('請選擇要合併的分類');
+  if (src === dst) throw badRequest('不能合併到同一個分類');
+  const moved = db.updateWhere('expenses', (e) => (e.type === 'income' ? 'income' : 'expense') === t && e.category === src, { category: dst });
+  const hidden = hiddenCategories();
+  hidden.add(catKey(t, src));
+  hidden.delete(catKey(t, dst));
+  setHiddenCategories(hidden);
+  return { moved };
+}
+
+function hideCategory(req) {
+  const { type, name, hidden: hide } = body(req) || {};
+  if (!String(name || '').trim()) throw badRequest('沒有分類');
+  const hidden = hiddenCategories();
+  const k = catKey(type, String(name).trim());
+  if (hide === false) hidden.delete(k); else hidden.add(k);
+  setHiddenCategories(hidden);
+  return { hidden: [...hidden] };
+}
+
 async function create(req) {
   const e = await withFxRate(normalizeExpense(body(req)));
   const row = db.insert('expenses', e);
   unhideNoteTags(e.note);
+  unhideCategory(e.type, e.category);
   return { id: row.id, ...e, created_at: '' };
 }
 
@@ -279,6 +349,9 @@ route('POST', '/api/expenses/delete', removeMany);
 route('GET', '/api/expenses/stats', getStats);
 route('GET', '/api/expenses/hidden-tags', () => [...hiddenTags()]);
 route('POST', '/api/expenses/hide-tag', hideTag);
+route('GET', '/api/expenses/categories', categoryList);
+route('POST', '/api/expenses/merge-category', mergeCategory);
+route('POST', '/api/expenses/hide-category', hideCategory);
 // Market rate for the add/edit dialog: ?currency=JPY&date=YYYY-MM-DD -> { rate, date }
 route('GET', '/api/expenses/fx', (req) => {
   const currency = req.query.get('currency');

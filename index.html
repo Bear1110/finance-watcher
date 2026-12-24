@@ -1081,6 +1081,20 @@
         </form>
       </div>
 
+      <div class="card" id="cat-settings">
+        <div class="card-header">
+          <h3><span class="i" data-icon="list"></span>收支分類</h3>
+          <div class="header-actions">
+            <select id="cat-settings-type" data-segmented aria-label="類型" onchange="renderCategorySettings()">
+              <option value="expense">支出</option>
+              <option value="income">收入</option>
+            </select>
+          </div>
+        </div>
+        <p class="form-hint card-hint">意思一樣的分類（例如「餐飲」和「飲食」）可以合併，舊紀錄會一起改過去。用不到的分類可以隱藏，記帳時就不會出現；之後又記到這個分類會自動恢復。</p>
+        <div id="cat-settings-list"></div>
+      </div>
+
       <div class="card" data-tour="cloud">
         <div class="card-header"><h3><span class="i" data-icon="cloud"></span>帳號與同步</h3></div>
         <div id="cloud-account" class="text-muted">--</div>

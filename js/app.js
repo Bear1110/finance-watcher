@@ -3253,7 +3253,7 @@ function categoryChoices(type) {
   }
   const presets = EXPENSE_CATEGORIES[type];
   const rank = (c) => { const i = presets.indexOf(c); return i < 0 ? presets.length : i; };
-  return [...new Set([...presets, ...used])]
+  return [...new Set([...presets, ...used])].filter(c => !_hiddenCats.has(`${type}:${c}`))
     .sort((a, b) => (recent.get(b) || 0) - (recent.get(a) || 0) || rank(a) - rank(b) || a.localeCompare(b));
 }
 
@@ -3263,6 +3263,7 @@ function categoryChoices(type) {
  */
 function renderCategoryChips(type, selected) {
   const choices = categoryChoices(type);
+  if (selected && selected !== '__custom__' && !choices.includes(selected)) choices.push(selected); // editing a record of a hidden category
   const chip = (value, label) =>
     `<button type="button" class="cat-chip" role="radio" data-cat="${escapeAttr(value)}" onclick="selectCategory(this.dataset.cat, true)">${label}</button>`;
   document.getElementById('expense-cat-chips').innerHTML =
@@ -3463,10 +3464,13 @@ function showExpenseModal(editing) {
   syncExpenseDateQuick();
   // _expAll can be stale or empty when opened from the dashboard (loadExpenses fills it on the 收支
   // page): re-read the records (local, fast) for the recent tags; the hidden tags may have synced in
-  Promise.all([api('/api/expenses'), api('/api/expenses/hidden-tags')]).then(([r, hidden]) => {
+  Promise.all([api('/api/expenses'), api('/api/expenses/hidden-tags'), api('/api/expenses/categories')]).then(([r, hidden, cats]) => {
     if (!Array.isArray(r)) return;
     _expAll = r;
     _hiddenTags = new Set(hidden);
+    const before = _hiddenCats;
+    _hiddenCats = hiddenCatKeys(cats);
+    if ([...before].join() !== [..._hiddenCats].join()) rerenderCategoryChips();
     refreshTagChips();
   }, () => {});
   openModal('modal-expense');
@@ -3494,6 +3498,19 @@ let _recentTags = []; // newest first; worked out when the dialog opens, not on 
 // Tags the user dismissed (✕ on a chip), lower-case; kept and synced by js/server/expenses.js, which
 // also brings one back when a new record uses it. Typing one in a note still works.
 let _hiddenTags = new Set();
+let _hiddenCats = new Set(); // "type:name" chips turned off in 設定 › 收支分類
+
+/** /api/expenses/categories → the hidden "type:name" keys. */
+const hiddenCatKeys = (cats) => new Set(Object.entries(cats).flatMap(([type, list]) => list.filter(c => c.hidden).map(c => `${type}:${c.name}`)));
+
+/** The dialog is already open when the hidden categories arrive: redraw its chips (a new record drops a hidden default). */
+function rerenderCategoryChips() {
+  const form = document.getElementById('expense-form');
+  const type = form.querySelector('[name="type"]').value || 'expense';
+  const cur = chosenCategory();
+  const editing = !!form.querySelector('[name="id"]').value;
+  renderCategoryChips(type, editing || !_hiddenCats.has(`${type}:${cur}`) ? cur : undefined);
+}
 
 function loadRecentTags() {
   // Lazy: uniqueTags stops reading once it has enough, so only the newest records are parsed
@@ -3691,7 +3708,7 @@ function onExpYearChange() {
   loadExpenseStats();
 }
 
-/** [oldest, newest] year a year <select> offers (initYearSelector lists them newest first). */
+/** [oldest, newest] year a year dropdown offers (initYearSelector lists them newest first). */
 const yearBounds = (select) => [Number(select.options[select.options.length - 1].value), Number(select.options[0].value)];
 
 /** The 收支 period one step away: next/previous month (crossing years), or year when 全年 (m = 0); null past the ends. */
@@ -4746,10 +4763,89 @@ async function loadSettings() {
     } catch (_) {}
 
     loadOtherAssets();
+    loadCategorySettings();
 
     markFontSize();
   } catch (err) {
     // Settings may not exist yet
+  }
+}
+
+// ============================================================
+// SECTION: Settings › 收支分類 / 其他資產
+// ============================================================
+
+let _catSettings = null;
+let _catMerging = null; // the category whose row shows 合併到 [select]
+
+async function loadCategorySettings() {
+  try {
+    _catSettings = await api('/api/expenses/categories');
+  } catch (err) {
+    document.getElementById('cat-settings-list').innerHTML = `<p class="form-hint">${escapeHtml(err.message)}</p>`;
+    return;
+  }
+  _hiddenCats = hiddenCatKeys(_catSettings);
+  renderCategorySettings();
+}
+
+function renderCategorySettings() {
+  if (!_catSettings) return;
+  const type = document.getElementById('cat-settings-type').value;
+  const list = _catSettings[type];
+  document.getElementById('cat-settings-list').innerHTML = list.map(c => {
+    const name = escapeAttr(c.name);
+    const label = escapeHtml(catDisplay(c.name));
+    const meta = c.count ? `${c.count} 筆` : '沒用過';
+    if (_catMerging === c.name) {
+      const targets = list.filter(x => x.name !== c.name && !x.hidden);
+      return `<div class="cat-set-row merging">
+          <span class="cat-set-name">${label}</span>
+          <label class="cat-set-merge">併到 <select class="input-sm" data-keep-select id="cat-merge-to">${targets.map(x => `<option value="${escapeAttr(x.name)}">${escapeHtml(catDisplay(x.name))}</option>`).join('')}</select></label>
+          <span class="cat-set-actions">
+            <button type="button" class="btn btn-outline btn-sm" onclick="setCatMerging(null)">取消</button>
+            <button type="button" class="btn btn-primary btn-sm" data-cat="${name}" onclick="mergeCategory(this.dataset.cat)">合併</button>
+          </span>
+        </div>`;
+    }
+    return `<div class="cat-set-row${c.hidden ? ' is-hidden' : ''}">
+        <span class="cat-set-name">${label}${c.hidden ? ' <small class="text-muted">（已隱藏）</small>' : ''}</span>
+        <span class="cat-set-meta">${meta}</span>
+        <span class="cat-set-actions">
+          ${c.count ? `<button type="button" class="btn btn-outline btn-sm" data-cat="${name}" onclick="setCatMerging(this.dataset.cat)">合併到…</button>` : ''}
+          <button type="button" class="btn btn-outline btn-sm" data-cat="${name}" onclick="toggleCategoryHidden(this.dataset.cat, ${!c.hidden})">${c.hidden ? '顯示' : '隱藏'}</button>
+        </span>
+      </div>`;
+  }).join('');
+}
+
+function setCatMerging(name) {
+  _catMerging = name;
+  renderCategorySettings();
+}
+
+async function mergeCategory(from) {
+  const type = document.getElementById('cat-settings-type').value;
+  const to = document.getElementById('cat-merge-to').value;
+  const n = _catSettings[type].find(c => c.name === from)?.count || 0;
+  if (!to || !confirm(`把「${from}」的 ${n} 筆紀錄都改成「${to}」？「${from}」之後不會出現在記帳視窗。`)) return;
+  try {
+    const r = await api('/api/expenses/merge-category', { method: 'POST', body: JSON.stringify({ type, from, to }) });
+    showToast(`已把 ${r.moved} 筆紀錄改成「${to}」`, 'success');
+    _catMerging = null;
+    loadCategorySettings();
+  } catch (err) {
+    showToast('合併失敗: ' + err.message, 'error');
+  }
+}
+
+async function toggleCategoryHidden(name, hidden) {
+  const type = document.getElementById('cat-settings-type').value;
+  try {
+    await api('/api/expenses/hide-category', { method: 'POST', body: JSON.stringify({ type, name, hidden }) });
+    loadCategorySettings();
+  } catch (err) {
+    showToast('儲存失敗: ' + err.message, 'error');
   }
 }
 
