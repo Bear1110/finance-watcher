@@ -172,16 +172,16 @@ export function snapshotStreak(snaps, today) {
  */
 export function buildAlerts({ today, topHolding, spending, month, otherAssets, streaks = [], recurring = [] }) {
   const out = [];
-  const due = recurring.filter((r) => r.overdue);
-  if (due.length) {
-    const names = due.slice(0, 2).map((r) => catName(r.category)).join('、') + (due.length > 2 ? ` 等 ${due.length} 筆` : '');
-    out.push({ level: 'info', text: `每月固定的${names}這個月還沒記`, action: 'recurring' });
-  }
   if (topHolding && topHolding.level === 'danger') {
     out.push({ level: 'warn', text: `${topHolding.symbol} 佔股票 ${topHolding.weight.toFixed(0)}%，高度集中`, action: 'portfolio' });
   }
   if (spending.cash_months != null && spending.cash_months < 3) {
     out.push({ level: 'warn', text: `現金只夠撐 ${Math.max(0, spending.cash_months).toFixed(1)} 個月生活費（一般建議 3～6 個月）`, action: 'settings' });
+  }
+  const due = recurring.filter((r) => r.overdue);
+  if (due.length) {
+    const names = due.slice(0, 2).map((r) => catName(r.category)).join('、') + (due.length > 2 ? ` 等 ${due.length} 筆` : '');
+    out.push({ level: 'info', text: `每月固定的${names}這個月還沒記`, action: 'recurring' });
   }
   if (month.last_record) {
     const days = daysBetween(month.last_record, today);
@@ -253,7 +253,7 @@ export async function buildOverview() {
     // 開始使用 (總覽, until all done or hidden): which of the first three things are recorded
     getting_started: {
       expense: expenses.length > 0,
-      stock: selfTrades.length > 0,
+      stock: stocks.holdings.length > 0 || db.all('stock_transactions').length > 0, // 代管帳戶的也算
       snapshot: snaps.length > 0,
     },
     snapshot_streak: snapshotStreak(snaps, today),

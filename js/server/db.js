@@ -481,6 +481,7 @@ export const dataEpoch = () => epoch;
 
 export function clearLocal() {
   epoch++;
+  try { storage()?.removeItem('fw.gettingStartedHidden'); } catch { /* ignore */ } // empty again: 開始使用 may show again
   tables = emptyTables();
   pending = {};
   scheduleSave('data', 'cache', 'pending');

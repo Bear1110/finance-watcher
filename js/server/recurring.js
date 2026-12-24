@@ -28,7 +28,7 @@ export const itemKey = (e) => [e.type === 'income' ? 'income' : 'expense', e.cat
 
 /**
  * Monthly items missing from today's month, by usual day: [{ key, type, category, currency, amount,
- * note (the latest), day (usual day of month), overdue (its usual day has passed), months (of the last LOOKBACK) }].
+ * note (the latest), day (usual day of month), overdue (its usual day has passed) / due_today, months (of the last LOOKBACK) }].
  */
 export function missingRecurring(records, today, dismissed = new Set()) {
   const cur = monthIndex(today);
@@ -60,7 +60,7 @@ export function missingRecurring(records, today, dismissed = new Set()) {
     const day = Math.min(usual, daysIn(cur));
     out.push({
       key, type: e.type === 'income' ? 'income' : 'expense', category: e.category || '', currency: e.currency || 'TWD',
-      amount: e.amount, note: e.note || '', day, months: it.perMonth.size, overdue: day < todayDay,
+      amount: e.amount, note: e.note || '', day, months: it.perMonth.size, overdue: day < todayDay, due_today: day === todayDay,
     });
   }
   return out.sort((a, b) => a.day - b.day || b.amount - a.amount);

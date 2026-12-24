@@ -316,14 +316,11 @@ function yearParam(req) {
  */
 function monthlyActuals(year) {
   const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, count: 0, byCategory: { income: {}, expense: {} } }));
-  const today = db.today();
   months.first = '';
-  months.last = ''; // the year's first / last record up to today
+  months.last = ''; // the year's first / last record (planned ones ahead included: they're in the totals)
   for (const e of db.where('expenses', (e) => e.date.startsWith(`${year}-`))) {
-    if (e.date <= today) {
-      if (!months.first || e.date < months.first) months.first = e.date;
-      if (e.date > months.last) months.last = e.date;
-    }
+    if (!months.first || e.date < months.first) months.first = e.date;
+    if (e.date > months.last) months.last = e.date;
     const m = Number(e.date.slice(5, 7));
     if (!(m >= 1 && m <= 12)) continue;
     const type = e.type === 'income' ? 'income' : 'expense';
@@ -346,20 +343,18 @@ function firstYear() {
 
 /**
  * Per-month income/expense and category sums for the 收支 page charts. no_data: a month with no record
- * at all, or still ahead (the chart leaves it out instead of drawing 0). coverage: the year's first and
- * last record up to today ({ from, to } or null), what the totals are based on.
+ * at all, past or ahead (the chart leaves it out instead of drawing 0). coverage: the year's first and
+ * last record ({ from, to } or null), what the totals are based on.
  */
 function getStats(req) {
   const year = yearParam(req);
-  const today = db.today();
-  const [ty, tm] = [Number(today.slice(0, 4)), Number(today.slice(5, 7))];
   const actuals = monthlyActuals(year);
   const months = actuals.map((a, i) => ({
     month: i + 1,
     income: a.income,
     expense: a.expense,
     by_category: a.byCategory,
-    no_data: !a.count || year > ty || (year === ty && i + 1 > tm),
+    no_data: !a.count, // a month ahead with planned records is drawn (they're in the totals too)
   }));
   const dec = monthlyActuals(year - 1)[11];
   const coverage = actuals.first ? { from: actuals.first, to: actuals.last } : null;

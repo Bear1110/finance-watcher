@@ -562,8 +562,12 @@ function showTab(tab, { top = false } = {}) {
   document.querySelectorAll('.tab-content').forEach(tc => tc.classList.toggle('active', tc.id === 'tab-' + tab));
   // the page's last render is still there, so its height is right before it reloads; the same page again → top
   // instant: a smooth scroll would read as the user scrolling down (tabbar.js folds the bar)
-  window.scrollTo({ top: top || from === tab ? 0 : _tabScroll.get(tab) || 0, behavior: 'instant' });
-  onTabActivated(tab);
+  const y = top || from === tab ? 0 : _tabScroll.get(tab) || 0;
+  window.scrollTo({ top: y, behavior: 'instant' });
+  const at = window.scrollY; // less than y while the page is still short (a list that loads again)
+  return Promise.resolve(onTabActivated(tab)).then(() => {
+    if (at !== y && window.scrollY === at) window.scrollTo({ top: y, behavior: 'instant' }); // not scrolled meanwhile
+  });
 }
 
 const goBack = () => showTab(activeNav().dataset.tab);
@@ -605,16 +609,17 @@ const STOCKS_SUBTAB_LOADERS = {
   dividends: [loadDividends],
 };
 
+/** Loads the page's data; resolves once it is drawn (總覽, 收支; the others don't say). */
 function onTabActivated(tab) {
   document.body.dataset.tab = tab; // CSS shows tab-specific controls (e.g. the 收支 + button)
   switch (tab) {
-    case 'dashboard': loadDashboard(); break;
+    case 'dashboard': return loadDashboard();
     case 'stocks': {
       const sub = document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab || 'holdings';
       STOCKS_SUBTAB_LOADERS[sub]?.forEach(load => load());
       break;
     }
-    case 'expenses': loadExpenses(); break;
+    case 'expenses': return loadExpenses();
     case 'managed': loadManagedAccounts(); break;
     case 'llm': loadProfile(); initAIImport(); break;
     case 'settings': loadSettings(); loadDataCheck(); break;
@@ -3115,8 +3120,9 @@ async function loadDataCheckBadge() {
 
 /** Show a page (and optionally a stocks sub-tab); also for pages without a nav button */
 function goToTab(tab, subtab) {
-  showTab(tab, { top: true });
+  const loaded = showTab(tab, { top: true });
   if (subtab) document.querySelector(`.sub-tab-btn[data-subtab="${subtab}"]`)?.click();
+  return loaded;
 }
 
 const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
@@ -3128,8 +3134,13 @@ const CHECK_ACTIONS = {
   portfolio: ['看組合分析', () => goToTab('stocks', 'portfolio')],
   expenses: ['去記帳', () => goToTab('expenses')],
   recurring: ['去記', async () => {
-    goToTab('expenses');
-    await renderRecurring(expYear(), expMonth()); // the card shows once its list is in
+    // the list only shows on this month's page: go there, not to the month last looked at
+    const t = todayStr();
+    document.getElementById('exp-year-filter').value = t.slice(0, 4);
+    document.getElementById('exp-month-filter').value = String(Number(t.slice(5, 7)));
+    _expAutoMonth = false;
+    await goToTab('expenses');
+    await renderRecurring(expYear(), expMonth()); // its list comes from its own request
     document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start', behavior: 'instant' });
   }],
   settings: ['去設定', () => goToTab('settings')],
@@ -4071,10 +4082,9 @@ async function renderRecurring(year, month) {
   card.hidden = !_recurring.length;
   if (!_recurring.length) return;
   document.getElementById('exp-recurring-meta').textContent = `這個月還沒記 ${_recurring.length} 筆`;
-  const today = Number(t.slice(8, 10));
   document.getElementById('exp-recurring-list').innerHTML = _recurring.map((r, i) => {
     const amount = r.currency === 'TWD' ? fmtTWD(r.amount) : `${r.currency} ${fmtNum(r.amount, 2)}`;
-    const when = r.overdue ? `通常 ${r.day} 號，已經過了` : r.day === today ? '通常今天' : `通常 ${r.day} 號`;
+    const when = r.overdue ? `通常 ${r.day} 號，已經過了` : r.due_today ? '通常今天' : `通常 ${r.day} 號`;
     return `<div class="rec-row">
         <div class="rec-main">
           <span class="rec-name">${escapeHtml(catDisplay(r.category))}${r.note ? ` <small class="text-muted">${escapeHtml(r.note)}</small>` : ''}</span>
@@ -4354,7 +4364,7 @@ function renderSpendingHistory(h) {
 function renderMonthlyChart(stats, month) {
   const data = (key) => stats.months.map(m => (m.no_data ? null : m[key])); // no record / still ahead: a gap, not 0
   const c = stats.coverage;
-  document.getElementById('exp-monthly-note').textContent = (c ? `依 ${mdText(c.from)}–${mdText(c.to)} 的紀錄（台幣，外幣依記帳時的匯率換算）；沒有紀錄或還沒到的月份不畫，不是 0。` : '這一年還沒有紀錄。')
+  document.getElementById('exp-monthly-note').textContent = (c ? `依 ${mdText(c.from)}–${mdText(c.to)} 的紀錄（台幣，外幣依記帳時的匯率換算）；沒有紀錄的月份不畫，不是 0。` : '這一年還沒有紀錄。')
     + '點長條可切換到該月份。';
   // The selected month stays solid; the others fade (+ hex alpha, so --series-* must be #rrggbb)
   const colors = (name) => stats.months.map(m => (!month || m.month === month ? seriesColor(name) : seriesColor(name) + '59'));

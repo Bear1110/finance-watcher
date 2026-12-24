@@ -161,3 +161,9 @@ test('alerts: 每月固定 not recorded yet only when overdue', () => {
   assert.doesNotMatch(a[0].text, /影音訂閱/);
   assert.equal(buildAlerts({ ...base, recurring: [{ category: '房租', day: 10, overdue: false }] }).length, 0); // 通常今天：還不算
 });
+
+test('alerts: a real warning stays first; the 每月固定 reminder comes after it', () => {
+  const a = buildAlerts({ today: '2026-12-10', topHolding: { symbol: 'X', weight: 70, level: 'danger' }, spending: {}, month: {}, otherAssets: [],
+    recurring: [{ category: '房租', day: 1, overdue: true }] });
+  assert.deepEqual(a.map((x) => x.action), ['portfolio', 'recurring']);
+});

@@ -243,7 +243,14 @@ await flow('回到上一頁保留捲動位置', async (page) => {
 
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
-  const alerts = await page.locator('#dash-alerts').innerText();
+  const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too
+  // the 收支 page left on last month: 去記 must still land on this month's list
+  await tapNav(page, 'expenses');
+  await page.locator('#exp-prev').click();
+  await page.waitForTimeout(400);
+  await tapNav(page, 'dashboard');
+  const more = page.locator('#dash-alerts .dash-alerts-more:not([open]) > summary');
+  if (await more.count()) await more.click(); // after a real warning it's folded under 還有 N 項提醒
   await page.locator('#dash-alerts button', { hasText: '去記' }).first().click();
   await page.waitForTimeout(600);
   const top = await page.locator('#exp-recurring-card').evaluate((el) => el.getBoundingClientRect().top);
