@@ -16,7 +16,9 @@ const MASK = '****';
 const privacyOn = () => 'privacy' in document.documentElement.dataset;
 
 /** Axis tick/grid style shared by the charts */
-const CHART_AXIS = { ticks: { color: '#8a9ab5', font: { size: 11 } }, grid: { color: 'rgba(42,58,78,0.4)' } }; // ticks: --text-secondary (--text-muted is too dark to read)
+/** A color token from css/style.css :root (charts can't use var()): one place to change the theme. */
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const CHART_AXIS = { ticks: { color: cssVar('--text-secondary'), font: { size: 11 } }, grid: { color: cssVar('--divider') } };
 
 /** Format an amount / share count with commas (masked in privacy mode) */
 function fmt(n, decimals = 0) {
@@ -704,10 +706,10 @@ let _nwYears = 3; // net worth chart window, 0 = all
 
 /** Net worth parts in the hero's bar */
 const COMP_PARTS = [
-  { key: 'cash_twd', label: '台幣現金', color: '#4e8cff' },
+  { key: 'cash_twd', label: '台幣現金', color: cssVar('--accent') },
   { key: 'cash_usd', label: '美金現金', color: '#a78bfa' },
-  { key: 'tw', label: '台股', color: '#34d399' },
-  { key: 'us', label: '美股', color: '#fbbf24' },
+  { key: 'tw', label: '台股', color: cssVar('--green') },
+  { key: 'us', label: '美股', color: cssVar('--yellow') },
   { key: 'other', label: '其他資產', color: '#94a3b8' },
 ];
 
@@ -1078,7 +1080,7 @@ function renderNetWorthChart() {
     data: {
       labels: points.map(p => p[0]),
       datasets: [{
-        label: '淨資產', data: points.map(p => p[1]), borderColor: '#4e8cff', backgroundColor: 'rgba(78, 140, 255, 0.08)',
+        label: '淨資產', data: points.map(p => p[1]), borderColor: cssVar('--accent'), backgroundColor: `rgba(${cssVar('--accent-rgb')}, 0.08)`,
         fill: true, borderWidth: 2, pointRadius: s ? 0 : 3, pointHitRadius: 8, tension: 0,
       }],
     },
@@ -2642,9 +2644,9 @@ const PERF_VIEWS = {
 const perfEl = (view, name) => document.querySelector(`#${PERF_VIEWS[view].root} [data-perf="${name}"]`);
 
 const PERF_ROWS = [
-  { seg: 'ALL', name: '全部', color: '#4e8cff', width: 2 },
-  { seg: 'TW', name: '台股', color: '#34d399', width: 1.5, dash: [4, 2] },
-  { seg: 'US', name: '美股', color: '#fbbf24', width: 1.5, dash: [4, 2] },
+  { seg: 'ALL', name: '全部', color: cssVar('--accent'), width: 2 },
+  { seg: 'TW', name: '台股', color: cssVar('--green'), width: 1.5, dash: [4, 2] },
+  { seg: 'US', name: '美股', color: cssVar('--yellow'), width: 1.5, dash: [4, 2] },
 ];
 
 /** 全部 plus each market that was ever held; with one market, 全部 already is it. */
@@ -2956,7 +2958,7 @@ async function loadHoldingsTrend() {
 const TREND_SEG_LABEL = { ALL: '合計', ...MARKET_LABEL };
 const compColor = (key) => COMP_PARTS.find(p => p.key === key).color;
 /** Series colors: 市值 per market (as in the 總覽 composition bar), 未實現 / 已實現 as the CVD-checked blue / orange pair */
-const trendColor = (key) => ({ ALL: '#4e8cff', TW: compColor('tw'), US: compColor('us') }[key] || seriesColor(key));
+const trendColor = (key) => ({ ALL: cssVar('--accent'), TW: compColor('tw'), US: compColor('us') }[key] || seriesColor(key));
 const trendPick = (name) => document.querySelector(`[data-trend="${name}"] .active`)?.dataset.v;
 const unrealPct = (pl, cost) => (cost > 0 ? fmtPct(pl / cost * 100) : '--');
 let _trendPeriod = '1Y';
@@ -2999,7 +3001,7 @@ function renderHoldingsTrend() {
   });
   const datasets = mode === 'value'
     ? [line(`${TREND_SEG_LABEL[seg]}市值`, idx.map(i => value[i]), trendColor(seg)),
-       line('持有成本', idx.map(i => cost[i]), '#8a9ab5', { borderDash: [6, 4], borderWidth: 1.5 })]
+       line('持有成本', idx.map(i => cost[i]), cssVar('--text-secondary'), { borderDash: [6, 4], borderWidth: 1.5 })]
     : [line('未實現損益', idx.map(unreal), trendColor('income')),
        line('累計已實現', idx.map(i => realized[i]), trendColor('expense'))];
 
@@ -3967,7 +3969,7 @@ let _expAll = [];              // /api/expenses
 let _expMonthlyChart = null;
 
 /** Series colors from CSS (validated for CVD separation on the card surface). */
-const seriesColor = (name) => getComputedStyle(document.documentElement).getPropertyValue(`--series-${name}`).trim();
+const seriesColor = (name) => cssVar(`--series-${name}`);
 
 function initMonthSelector() {
   const select = document.getElementById('exp-month-filter');
@@ -5526,8 +5528,8 @@ function renderManagedSnapshotChart(list) {
         {
           label: '總價值',
           data: list.map(s => s.total_value_twd),
-          borderColor: '#4e8cff',
-          backgroundColor: 'rgba(78, 140, 255, 0.08)',
+          borderColor: cssVar('--accent'),
+          backgroundColor: `rgba(${cssVar('--accent-rgb')}, 0.08)`,
           fill: true,
           tension: 0.35,
           pointRadius: 4,
@@ -5537,7 +5539,7 @@ function renderManagedSnapshotChart(list) {
         {
           label: '現金 (TWD計)',
           data: list.map(s => s.cash_total_twd),
-          borderColor: '#34d399',
+          borderColor: cssVar('--green'),
           backgroundColor: 'transparent',
           tension: 0.35,
           pointRadius: 3,
@@ -5547,7 +5549,7 @@ function renderManagedSnapshotChart(list) {
         {
           label: '股票市值',
           data: list.map(s => s.stock_value_twd),
-          borderColor: '#fbbf24',
+          borderColor: cssVar('--yellow'),
           backgroundColor: 'transparent',
           tension: 0.35,
           pointRadius: 3,

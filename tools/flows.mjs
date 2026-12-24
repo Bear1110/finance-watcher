@@ -260,6 +260,24 @@ await flow('每月固定提醒', async (page) => {
   ];
 });
 
+await flow('鍵盤操作', async (page) => {
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  const ring = await page.evaluate(() => {
+    const el = document.activeElement;
+    const cs = getComputedStyle(el);
+    return { tag: el.tagName, text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 10), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 };
+  });
+  await page.evaluate(() => { window.goToTab('expenses'); window.openExpenseModal(); });
+  await page.waitForSelector('#modal-expense[open]');
+  await page.keyboard.press('Escape');
+  const closed = await page.locator('#modal-expense[open]').count() === 0;
+  return [
+    [ring.ring, `Tab 移到的按鈕有清楚的焦點框（${ring.tag}「${ring.text}」）`],
+    [closed, 'Esc 關掉視窗'],
+  ];
+}, { width: 1440, height: 900, touch: false });
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} 項失敗` : '\n全部通過');
