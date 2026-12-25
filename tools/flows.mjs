@@ -311,6 +311,17 @@ await flow('績效頁的交易成本', async (page) => {
   ];
 });
 
+await flow('股利頁的未來 12 個月股利（離線）', async (page) => {
+  await page.evaluate(() => window.goToTab('stocks', 'dividends'));
+  await page.waitForFunction(() => !/載入中/.test(document.getElementById('div-fc-hint').textContent), null, { timeout: 15000 });
+  const text = await page.locator('#div-fc-card').innerText();
+  const hint = await page.locator('#div-fc-hint').innerText();
+  return [
+    [await page.locator('#div-fc-card').isVisible() && /查不到除息資料|暫時無法估算/.test(hint), `取不到 Yahoo 時說明原因（${hint}）`],
+    [!/undefined|NaN/.test(text), '沒有 undefined／NaN'],
+  ];
+});
+
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too

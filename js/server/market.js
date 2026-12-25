@@ -351,7 +351,7 @@ const dividendCache = new Map(); // symbol|since -> { at, evs }
 const eventDate = (t) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 10);
 
 /**
- * Ex-dividend and split events since `since` (Date), unordered:
+ * Ex-dividend and split events since `since` (Date) up to a year ahead (announced ones), unordered:
  * { cash: [{ ex_date, per_share }], splits: [{ ex_date, ratio }] }. ratio is new shares per old share
  * (台股配股 1030:1000 → 1.03). per_share is as Yahoo reports it: divided by every later split.
  */
@@ -360,7 +360,7 @@ export async function fetchDividendHistory(symbol, since) {
   const e = dividendCache.get(key);
   if (e && Date.now() - e.at < DIVIDEND_TTL_MS) return e.evs;
   const body = await proxyGetJSON(
-    chartPath(symbol, `interval=1mo&events=div,splits&period1=${unix(since)}&period2=${periodEnd()}`),
+    chartPath(symbol, `interval=1mo&events=div,splits&period1=${unix(since)}&period2=${periodEnd() + 366 * 86400}`),
     `${symbol} dividends`);
   const events = body.chart?.result?.[0]?.events || {};
   const evs = {

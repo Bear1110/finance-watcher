@@ -3367,6 +3367,7 @@ let _dividends = [];
 
 async function loadDividends() {
   loadDividendSources();
+  loadDividendForecast();
   try {
     _dividends = await api('/api/dividends');
     fillYearFilter(document.getElementById('div-year-filter'), _dividends.map(d => d.date), '全部年度');
@@ -3385,6 +3386,60 @@ function changeLine(y, drivers) {
   return `<br>比前一年 <span class="${plClass(y.change)}">${signedWan(y.change)}</span>${drivers ? `：${drivers}` : ''}`;
 }
 
+/**
+ * A color per symbol for a stacked 股利 bar, and its legend in `legend`: the biggest payers (`r.symbols`)
+ * keep a color (same palette as 穿透持股), 其他 is gray.
+ */
+function sourceColors(r, legend) {
+  const color = (sym) => { const i = r.symbols.indexOf(sym); return i >= 0 ? `var(--lt-${i})` : 'var(--lt-5)'; };
+  legend.innerHTML = [...r.symbols, ...(r.has_other ? ['其他'] : [])]
+    .map(s => `<span class="legend-item"><span class="legend-dot" style="background:${color(s)}"></span>${escapeHtml(s === '其他' ? s : stockText(s))}</span>`).join('');
+  return color;
+}
+
+/** One stacked bar: `parts` ({ symbol, amount }) of `total`, `width` % of the card. */
+const sourceBar = (parts, total, width, color) =>
+  `<div class="source-bar cat-track lt-stack" aria-hidden="true" style="width:${width}%">${parts.map(p =>
+    `<span style="width:${p.amount / total * 100}%;background:${color(p.symbol)}" title="${escapeAttr(stockText(p.symbol))} ${fmtTWD(p.amount)}"></span>`).join('')}</div>`;
+
+const FC_STATUS = { pending: '已除息', announced: '已公告' };
+
+/** 未來 12 個月股利 (js/server/dividends.js forecastDividends): each month's expected payouts by stock. */
+async function loadDividendForecast() {
+  const card = document.getElementById('div-fc-card');
+  const hint = document.getElementById('div-fc-hint');
+  const rows = document.getElementById('div-fc-rows');
+  let r;
+  try {
+    r = await api('/api/dividends/forecast');
+  } catch (err) {
+    card.hidden = false;
+    hint.textContent = err.status === 503 ? err.message : '暫時無法估算（取不到 Yahoo 的除息資料）。';
+    rows.innerHTML = '';
+    return;
+  }
+  const paying = r.months.some(m => m.items.length);
+  card.hidden = !paying && !r.none.length && !r.errors.length;
+  const color = sourceColors(r, document.getElementById('div-fc-legend'));
+  const notes = [];
+  if (paying) notes.push(`預估一年實收 ${fmtTWD(r.total)}，平均每月 ${fmtTWD(r.monthly)}。`);
+  if (r.none.length) notes.push(`${r.none.map(stockText).join('、')} 過去一年沒有配息，沒有算進來。`);
+  if (r.errors.length) notes.push(`${r.errors.length} 檔查不到除息資料。`);
+  hint.textContent = notes.join('') || '目前的持股過去一年都沒有配息。';
+  const max = Math.max(...r.months.map(m => m.total));
+  rows.innerHTML = paying ? r.months.map((m, i) => {
+    const [y, mm] = m.month.split('-');
+    const label = (i === 0 || mm === '01' ? `${y} 年 ${Number(mm)} 月` : `${Number(mm)} 月`) +
+      (i === r.months.length - 1 ? `（到 ${Number(r.until.slice(8))} 日）` : '');
+    const items = [...m.items].sort((a, b) => b.amount_twd - a.amount_twd).map(it => `${escapeHtml(stockText(it.symbol))} ${fmtTWD(it.amount_twd)}${FC_STATUS[it.status] ? `（${FC_STATUS[it.status]}）` : ''}`);
+    return `<div class="pf-row">
+      <div class="pf-row-head"><strong>${label}</strong><span class="pf-weight">${m.total ? fmtTWD(m.total) : '--'}</span></div>
+      ${m.total ? sourceBar(m.parts, m.total, m.total / max * 100, color) : ''}
+      ${items.length ? `<div class="pf-row-sub">${items.slice(0, 4).join(' · ')}${items.length > 4 ? ` 等 ${items.length} 筆` : ''}</div>` : ''}
+    </div>`;
+  }).join('') : '';
+}
+
 /** 股利來源 (js/server/dividends.js dividendSources): each year split by stock, and what moved it. */
 async function loadDividendSources() {
   let r;
@@ -3396,18 +3451,14 @@ async function loadDividendSources() {
   const card = document.getElementById('div-sources-card');
   card.hidden = !r.years.length;
   if (!r.years.length) return;
-  // The biggest payers overall keep a color across years (same palette as 穿透持股); 其他 is gray
-  const color = (sym) => { const i = r.symbols.indexOf(sym); return i >= 0 ? `var(--lt-${i})` : 'var(--lt-5)'; };
-  document.getElementById('div-sources-legend').innerHTML = [...r.symbols, ...(r.has_other ? ['其他'] : [])]
-    .map(s => `<span class="legend-item"><span class="legend-dot" style="background:${color(s)}"></span>${escapeHtml(s === '其他' ? s : stockText(s))}</span>`).join('');
+  const color = sourceColors(r, document.getElementById('div-sources-legend'));
 
   const max = Math.max(...r.years.map(y => y.total));
   document.getElementById('div-sources-rows').innerHTML = r.years.map(y => {
     const drivers = y.drivers.map(x => `${escapeHtml(stockText(x.symbol))} <span class="${plClass(x.delta)}">${signedWan(x.delta)}</span>`).join('、');
     return `<div class="pf-row">
       <div class="pf-row-head"><strong>${y.year}</strong><span class="pf-weight">${fmtTWD(y.total)}</span></div>
-      <div class="source-bar cat-track lt-stack" aria-hidden="true" style="width:${y.total / max * 100}%">${y.parts.map(p =>
-        `<span style="width:${p.amount / y.total * 100}%;background:${color(p.symbol)}" title="${escapeAttr(stockText(p.symbol))} ${fmtTWD(p.amount)}"></span>`).join('')}</div>
+      ${sourceBar(y.parts, y.total, y.total / max * 100, color)}
       <div class="pf-row-sub">${y.parts.slice(0, 3).map(p => `${escapeHtml(stockText(p.symbol))} ${sharePct(p.amount / y.total * 100)}`).join(' · ')}${
         changeLine(y, drivers)}</div>
     </div>`;

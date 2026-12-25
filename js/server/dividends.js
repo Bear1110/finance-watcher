@@ -5,6 +5,7 @@ import { route } from './router.js';
 import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';
 import { amountField } from './amount.js';
+import { addDate, addDays } from './twr_calc.js';
 import {
   HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, settingFloat,
   storedUSDTWDRate, toTWD,
@@ -92,11 +93,7 @@ route('DELETE', '/api/dividends/{id}', ({ params }) => {
 });
 
 /** The date a year before today ('YYYY-MM-DD'): the start of 近 12 個月. */
-function yearAgo(today) {
-  const c = new Date(today + 'T00:00:00');
-  c.setFullYear(c.getFullYear() - 1);
-  return db.today(c);
-}
+const yearAgo = (today) => addDate(today, -1, 0, 0);
 
 /** Dividends received per symbol in its own currency: all-time and trailing 12 months. */
 export function dividendsBySymbol() {
@@ -118,6 +115,20 @@ export function dividendsBySymbol() {
 const SOURCE_TOP = 5;
 export const OTHER_SOURCE = '其他';
 
+/** Total `amount(row)` per `key(row)`. */
+const sumBy = (rows, key, amount) => {
+  const m = new Map();
+  for (const r of rows) m.set(key(r), (m.get(key(r)) || 0) + amount(r));
+  return m;
+};
+/** A sumBy map as [{ symbol, amount }], biggest first. */
+const sourceParts = (m) => [...m].sort((a, b) => b[1] - a[1]).map(([symbol, amount]) => ({ symbol, amount }));
+/** The biggest payers in `rows` keep their own color, the rest are 其他: { symbols, label(symbol) }. */
+function topSources(rows, amount) {
+  const symbols = sourceParts(sumBy(rows, (r) => r.symbol, amount)).slice(0, SOURCE_TOP).map((p) => p.symbol);
+  return { symbols, label: (sym) => (symbols.includes(sym) ? sym : OTHER_SOURCE) };
+}
+
 /**
  * 股利來源: each year's dividends (TWD at rate) split by stock, how much each stock added or lost
  * against the year before, and how concentrated the last 12 months are. The biggest payers overall
@@ -125,27 +136,19 @@ export const OTHER_SOURCE = '其他';
  */
 export function dividendSources(rows, rate, today) {
   const twd = (d) => toTWD(d.amount, d.currency, rate);
-  const sumBy = (list, key) => {
-    const m = new Map();
-    for (const d of list) m.set(key(d), (m.get(key(d)) || 0) + twd(d));
-    return m;
-  };
   const total = (m) => [...m.values()].reduce((a, b) => a + b, 0);
-  const parts = (m) => [...m].sort((a, b) => b[1] - a[1]).map(([symbol, amount]) => ({ symbol, amount }));
-
-  const symbols = parts(sumBy(rows, (d) => d.symbol)).slice(0, SOURCE_TOP).map((p) => p.symbol);
-  const label = (d) => (symbols.includes(d.symbol) ? d.symbol : OTHER_SOURCE);
+  const { symbols, label } = topSources(rows, twd);
 
   const byYear = new Map();
   for (const d of rows) byYear.set(d.date.slice(0, 4), [...(byYear.get(d.date.slice(0, 4)) || []), d]);
   const yearsAsc = [...byYear].sort((a, b) => cmp(a[0], b[0]));
   let prev = null; // the year before, per real symbol: what moved the total
   const years = yearsAsc.map(([year, list]) => {
-    const exact = sumBy(list, (d) => d.symbol);
+    const exact = sumBy(list, (d) => d.symbol, twd);
     const y = {
       year,
       total: total(exact),
-      parts: parts(sumBy(list, label)),
+      parts: sourceParts(sumBy(list, (d) => label(d.symbol), twd)),
       change: prev ? total(exact) - total(prev) : null,
       drivers: prev ? [...new Set([...exact.keys(), ...prev.keys()])]
         .map((symbol) => ({ symbol, delta: (exact.get(symbol) || 0) - (prev.get(symbol) || 0) }))
@@ -158,7 +161,7 @@ export function dividendSources(rows, rate, today) {
   });
 
   const cutoff = yearAgo(today);
-  const ttm = parts(sumBy(rows.filter((d) => d.date >= cutoff && d.date <= today), (d) => d.symbol));
+  const ttm = sourceParts(sumBy(rows.filter((d) => d.date >= cutoff && d.date <= today), (d) => d.symbol, twd));
   const ttmTotal = ttm.reduce((a, p) => a + p.amount, 0);
   return {
     years: years.reverse(),
@@ -191,6 +194,9 @@ export function estimateDividend(market, currency, gross, usWithholding) {
   const rnd = (v) => Math.round(v * p) / p;
   return { gross: rnd(gross), amount: rnd(net), withheld: rnd(withheld) };
 }
+
+/** The US withholding rate used for estimates (setting us_div_withholding, default 30%). */
+const usWithholdingRate = () => settingFloat('us_div_withholding', 0.30, (v) => v >= 0 && v < 1);
 
 /** A payout recorded by hand counts for an ex-date when dated 3 days before to 60 days after it. */
 const nearExDate = (exDate, date) => {
@@ -259,11 +265,13 @@ export async function dividendSuggestions(opts = {}) {
   }
 
   const existing = queryDividends('');
-  const usWithholding = settingFloat('us_div_withholding', 0.30, (v) => v >= 0 && v < 1);
+  const usWithholding = usWithholdingRate();
 
+  // At least two years back, whatever the first buy: the forecast reads the same (cached) history
+  const twoYears = addDate(today, -2, 0, 0);
   const jobs = [];
   for (const [sym, fb] of firstBuy) {
-    const since = new Date(fb + 'T00:00:00Z');
+    const since = new Date(`${fb < twoYears ? fb : twoYears}T00:00:00Z`);
     if (Number.isNaN(since.getTime())) continue;
     jobs.push(async () => {
       try {
@@ -324,6 +332,104 @@ export async function dividendSuggestions(opts = {}) {
   errors.sort(cmp);
   return { suggestions, errors };
 }
+
+// ---------------------------------------------------------------- 未來 12 個月預估
+
+/** Days from ex-date to payment when a stock has no record saying otherwise. */
+const DEFAULT_PAY_LAG = { TW: 30, US: 14 };
+
+/**
+ * The usual days from ex-date to payment per symbol: the median over its records, each matched to
+ * its ex-date (stored, else the latest Yahoo ex-date it was paid near).
+ */
+function payLags(recorded, history) {
+  const lags = new Map();
+  for (const d of recorded) {
+    const ex = d.ex_date || (history.get(d.symbol)?.cash || []).map((ev) => ev.ex_date).filter((e) => nearExDate(e, d.date)).sort().pop();
+    const n = ex && d.date ? daysBetween(ex, d.date) : -1;
+    if (n >= 0 && n <= 120) lags.set(d.symbol, [...(lags.get(d.symbol) || []), n]);
+  }
+  return new Map([...lags].map(([sym, ns]) => [sym, ns.sort((a, b) => a - b)[Math.floor(ns.length / 2)]]));
+}
+
+/**
+ * 未來 12 個月股利, paid from tomorrow to a year from today, net of the estimated withholding, paid
+ * the stock's usual days after the ex-date:
+ * - 待入帳: `pending`, the unrecorded cash payouts 建議匯入 found (shares held on the ex-date)
+ * - 已公告: an announced ex-date, with the shares held now
+ * - each payout of the last year repeated a year later with the shares held now (Yahoo's per-share
+ *   amounts are in today's shares after splits and 配股), unless a real ex-date is within half the
+ *   usual gap between its payouts: that is the same payout (announced, or this year's came early)
+ * Returns { months: [{ month, total, parts, items }] from this month to the last, until, total,
+ * monthly, symbols, has_other, none }: parts per symbol like 股利來源, none = holdings Yahoo knows no
+ * payout of in the last year.
+ */
+export function forecastDividends({ holdings, history, pending, recorded, today, usWithholding, rate }) {
+  const from = yearAgo(today);
+  const until = addDate(today, 1, 0, 0);
+  const lags = payLags(recorded, history);
+  const items = [];
+  const add = (h, ex_date, per_share, shares, status) => {
+    const pay_date = addDays(ex_date, lags.get(h.symbol) ?? DEFAULT_PAY_LAG[h.market]);
+    if (pay_date <= today || pay_date > until) return;
+    const est = estimateDividend(h.market, h.currency, shares * per_share, usWithholding);
+    items.push({
+      symbol: h.symbol, market: h.market, currency: h.currency, ex_date, pay_date, status,
+      per_share, shares, amount: est.amount, withheld: est.withheld, amount_twd: toTWD(est.amount, h.currency, rate),
+    });
+  };
+  for (const s of pending) add(s, s.ex_date, s.per_share, s.shares, 'pending');
+  const none = [];
+  for (const h of holdings) {
+    if (!history.has(h.symbol)) continue; // Yahoo failed for it: listed in errors, not as paying nothing
+    const cash = (history.get(h.symbol).cash || []).filter((ev) => ev.ex_date > from && ev.ex_date <= until);
+    const past = cash.filter((ev) => ev.ex_date <= today);
+    if (!cash.length) none.push(h.symbol);
+    const tolerance = 365 / Math.max(past.length, 1) / 2;
+    for (const ev of cash) {
+      if (ev.ex_date > today) {
+        add(h, ev.ex_date, ev.per_share, h.shares, 'announced');
+        continue;
+      }
+      const next = addDate(ev.ex_date, 1, 0, 0);
+      if (!cash.some((e) => Math.abs(daysBetween(e.ex_date, next)) < tolerance)) add(h, next, ev.per_share, h.shares, 'projected');
+    }
+  }
+  items.sort((a, b) => cmp(a.pay_date, b.pay_date) || cmp(a.symbol, b.symbol));
+
+  const { symbols, label } = topSources(items, (it) => it.amount_twd);
+  const months = [];
+  for (let month = today.slice(0, 7); month <= until.slice(0, 7); month = addDate(`${month}-01`, 0, 1, 0).slice(0, 7)) {
+    const list = items.filter((it) => it.pay_date.startsWith(month));
+    const parts = sourceParts(sumBy(list, (it) => label(it.symbol), (it) => it.amount_twd));
+    months.push({ month, total: parts.reduce((t, p) => t + p.amount, 0), parts, items: list });
+  }
+  const total = months.reduce((t, m) => t + m.total, 0);
+  return {
+    months, until, total, monthly: total / 12, symbols,
+    has_other: months.some((m) => m.parts.some((p) => p.symbol === OTHER_SOURCE)),
+    none: none.sort(cmp),
+  };
+}
+
+route('GET', '/api/dividends/forecast', async () => {
+  const today = db.today();
+  // 建議匯入's Yahoo history (the same cache) and its unrecorded cash payouts: the ones still to be paid
+  const history = new Map();
+  const fetchHistory = async (sym, since) => {
+    const evs = await fetchDividendHistory(sym, since);
+    history.set(sym, evs);
+    return evs;
+  };
+  const { suggestions, errors } = await dividendSuggestions({ fetchHistory, today });
+  return {
+    ...forecastDividends({
+      holdings: db.where('stock_holdings', (h) => h.shares > 0), history, pending: suggestions.filter((s) => s.kind === 'cash'),
+      recorded: queryDividends(''), today, usWithholding: usWithholdingRate(), rate: storedUSDTWDRate(),
+    }),
+    errors,
+  };
+});
 
 route('GET', '/api/dividends/suggestions', async () => {
   try {

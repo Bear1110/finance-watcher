@@ -63,6 +63,13 @@
 - Yahoo 的舊現金股利已經除以之後每次的分割比例，台股估算時把配股的部分乘回來（例：2884 2024 年 1.188101 → 1.2）
 - 價格 0 的買入：不算投入的錢，TWR 不用它的 0 當當天的價格；已實現損益的 % 本來就把零成本的賣出排除
 
+## 未來 12 個月股利
+
+`dividends.js` 的 `forecastDividends`（`GET /api/dividends/forecast`），跟股利建議共用同一份 Yahoo 資料與快取（至少往回兩年、往後一年，才抓得到已公告的除息日）：
+- 待入帳＝股利建議裡還沒記錄的現金股利（除息日當時的股數），不另算一套
+- 已公告的除息日照公告；其餘是過去一年每次配息、一年後用現在的股數再配一次。和真實除息日相差不到「配息間隔的一半」的視為同一次，不重複算
+- 入帳日＝除息日＋這檔過去紀錄的入帳天數中位數（沒有除息日的紀錄對到 Yahoo 的除息日），沒有紀錄時台股 30 天、美股 14 天
+
 ## 行情
 
 Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求經過代理轉送：大多是 Yahoo chart API（`/v8/finance/chart`），穿透持股另用 `quoteSummary` 的 `topHoldings`（`/v10/finance/quoteSummary`，Yahoo 要 cookie + crumb，由 Worker 代拿；只允許 `quoteType`、`topHoldings` 兩個模組）。台股中文名稱走 Worker 的 `/tw-names?codes=2330,0050`（Worker 用證交所的上市每日收盤清單，查不到的上櫃／興櫃再逐一查證交所 ISIN 頁；結果快取一天。櫃買中心的 openapi 會擋 Cloudflare，不能用）。美股現價另外走 Worker 的 `/live?tickers=AAPL,VOO`（Tiingo 24x5 報價）：Yahoo 只有正規盤和盤前／盤後，沒有 2026-12-06 起的夜盤；Tiingo 有每個時段，報價會帶時段（盤前／盤後／夜盤，畫面標在漲跌幅旁）。token 存在 Worker 的 secret（`cd worker && npx wrangler secret put TIINGO_TOKEN`），不進 repo；沒設或 Tiingo 不回（免費方案每小時 50 次）時，美股照舊用 Yahoo 的價格。Worker 改過要重新部署：
