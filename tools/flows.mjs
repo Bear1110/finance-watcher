@@ -324,12 +324,12 @@ await flow('股利頁的未來 12 個月股利（離線）', async (page) => {
 });
 
 await flow('股票子分類', async (page) => {
-  await page.evaluate(() => goToTab('stocks', 'performance'));
+  await page.evaluate(() => goToTab('stocks', 'realized'));
   await page.waitForFunction(() => document.getElementById('rpl-total').textContent !== '--', null, { timeout: 15000 });
   const labels = await page.locator('[data-tour="stock-subtabs"] .sub-tab-btn').allInnerTexts();
   return [
-    [await page.locator('#rpl-total').isVisible(), '績效頁有已實現損益'],
-    [labels.join('') === '持倉績效分析交易股利', `子分類是 ${labels.join('／')}`],
+    [await page.locator('#rpl-total').isVisible(), '損益頁有已實現損益'],
+    [labels.join('') === '持倉績效損益股利分析交易', `子分類是 ${labels.join('／')}`],
   ];
 });
 

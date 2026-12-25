@@ -32,7 +32,10 @@ export function queryDividends(year = '') {
     .sort((a, b) => cmp(b.date, a.date) || b.id - a.id);
 }
 
-route('GET', '/api/dividends', ({ query }) => queryDividends(query.get('year') || ''));
+route('GET', '/api/dividends', ({ query }) => {
+  const rate = storedUSDTWDRate();
+  return queryDividends(query.get('year') || '').map(d => ({ ...d, amount_twd: toTWD(d.amount, d.currency, rate) }));
+});
 
 route('POST', '/api/dividends', (req) => {
   const d = normalizeDividend({ ...body(req) });
@@ -173,7 +176,7 @@ export function dividendSources(rows, rate, today) {
 
 route('GET', '/api/dividends/sources', () => dividendSources(db.all('dividends'), storedUSDTWDRate(), db.today()));
 
-route('GET', '/api/dividends/by-symbol', () => ({ items: dividendsBySymbol(), usd_twd_rate: storedUSDTWDRate() }));
+route('GET', '/api/dividends/by-symbol', () => ({ items: dividendsBySymbol() }));
 
 /**
  * Estimated withholding on one payout: US uses the configured withholding rate,

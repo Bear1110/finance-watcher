@@ -107,6 +107,15 @@ test('snapshot API: stock values and the total can be sums; the two markets are 
   assert.equal(r.total_asset, 600001);
 });
 
+test('dividend list: each record also in TWD at the saved rate', async () => {
+  db._reset({ settings: [{ key: 'usd_twd_rate', value: '30' }], dividends: [
+    { id: 1, symbol: 'VOO', market: 'US', currency: 'USD', amount: 10, date: '2026-01-05' },
+    { id: 2, symbol: '0056.TW', market: 'TW', currency: 'TWD', amount: 500, date: '2026-01-06' },
+  ] });
+  const list = await handle('/api/dividends');
+  assert.deepEqual(Object.fromEntries(list.map(d => [d.symbol, d.amount_twd])), { VOO: 300, '0056.TW': 500 });
+});
+
 test('money fields of the other forms take sums too', async () => {
   db._reset({});
   const post = (url, body) => handle(url, { method: 'POST', body: JSON.stringify(body) });

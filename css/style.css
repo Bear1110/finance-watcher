@@ -1217,8 +1217,6 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 /* --- Dashboard performance (TWR) --- */
 .perf-controls { margin-bottom: 8px; }
 .rpl-controls { margin-bottom: 16px; }
-/* A section of a page (績效's 已實現損益): a heading above its own controls and cards */
-.section-title { font-size: 1.1rem; font-weight: 600; margin: 28px 0 12px; }
 
 .perf-table thead th.perf-period-th {
   cursor: pointer;
@@ -1477,8 +1475,9 @@ body { overflow-x: clip; }
   .type-btn,
   .toggle-sm,
   .chart-controls > select { flex-shrink: 0; white-space: nowrap; }
-  /* Five short 股票 sections: share the width evenly instead of bunching left */
+  /* Six short 股票 sections: share the width evenly instead of bunching left; 大字體 has no room for the icons */
   #tab-stocks .sub-tab-btn { flex: 1 1 0; padding-inline: 0.25rem; }
+  html.font-l #tab-stocks .sub-tab-btn .i { display: none; }
 
   /* --- Tables: scroll inside the card, first column stays put --- */
   .table-wrap {

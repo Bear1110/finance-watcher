@@ -236,9 +236,10 @@
       <div class="sub-tabs" data-tour="stock-subtabs">
         <button class="sub-tab-btn active" data-subtab="holdings"><span class="i" data-icon="briefcase"></span>持倉</button>
         <button class="sub-tab-btn" data-subtab="performance"><span class="i" data-icon="trending"></span>績效</button>
+        <button class="sub-tab-btn" data-subtab="realized"><span class="i" data-icon="dollar"></span>損益</button>
+        <button class="sub-tab-btn" data-subtab="dividends"><span class="i" data-icon="coins"></span>股利</button>
         <button class="sub-tab-btn" data-subtab="portfolio"><span class="i" data-icon="pie"></span>分析</button>
         <button class="sub-tab-btn" data-subtab="transactions"><span class="i" data-icon="list"></span>交易</button>
-        <button class="sub-tab-btn" data-subtab="dividends"><span class="i" data-icon="coins"></span>股利</button>
       </div>
 
       <!-- Holdings Sub-tab -->
@@ -330,14 +331,57 @@
           </div>
           <div class="trend-summary" id="holdings-trend-summary"></div>
           <div class="chart-container-md"><canvas id="chart-holdings-trend" aria-label="市值、持有成本與損益的每日走勢"></canvas></div>
-          <p class="form-hint chart-note" id="holdings-trend-hint">每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。持有成本與已實現損益依先進先出，與下方已實現損益一致；美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。</p>
+          <p class="form-hint chart-note" id="holdings-trend-hint">每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。持有成本與已實現損益依先進先出；美股已實現損益用賣出當天的匯率，「損益」頁用目前的匯率，兩邊會差一點；美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。</p>
         </div>
 
         <!-- Time-weighted return by period (built by perfCardHtml) -->
         <div id="perf-main"></div>
 
-        <!-- 已實現損益 -->
-        <h2 class="section-title">已實現損益</h2>
+        <!-- Monthly return heatmap -->
+        <div class="card">
+          <div class="card-header">
+            <h3 title="每個月的時間加權報酬（月初前一日收盤 → 月底收盤）。第一個月與本月為部分月份。">月報酬 ⓘ</h3>
+            <div class="chart-type-toggle" id="heatmap-seg"></div>
+          </div>
+          <div class="table-wrap">
+            <table class="heatmap-table scroll-grid">
+              <thead><tr><th>年</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>6月</th><th>7月</th><th>8月</th><th>9月</th><th>10月</th><th>11月</th><th>12月</th><th>全年</th></tr></thead>
+              <tbody id="heatmap-body"><tr><td colspan="14" class="text-muted">載入中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="rolling-card">
+          <div class="card-header">
+            <h3 title="每一天往回看整整一年（365 天）的時間加權報酬，連成一條線。&#10;不只看今年或近一年，而是看「任何一天開始抱一年」的結果分布。&#10;大盤用含息還原價，美股換算成台幣。">滾動一年報酬 ⓘ</h3>
+          </div>
+          <p class="form-hint card-hint">每個點是「到那天為止的一整年」賺了幾 %。只看近一年容易被最近的行情騙到；這裡看的是任何時候抱一年，最好、最差、通常是多少。</p>
+          <div class="chart-container-md"><canvas id="chart-rolling" aria-label="滾動一年報酬走勢"></canvas></div>
+          <div class="table-wrap">
+            <table class="perf-risk-table scroll-grid">
+              <thead><tr id="rolling-head"></tr></thead>
+              <tbody id="rolling-body"><tr><td class="text-muted">載入中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="costs-card">
+          <div class="card-header">
+            <h3 title="手續費＋證交稅 ÷ 那一年有持股的日子的平均市值。&#10;週轉率 = 買進與賣出金額取小者 ÷ 平均市值：只是存錢買進不算，賣掉又買回的部分才算。&#10;不含 ETF 本身的內扣費用（已反映在股價裡）。美股以成交當天的匯率換算；持股不到 20 天的年份不算 %。">交易成本 ⓘ</h3>
+          </div>
+          <p class="form-hint card-hint">每年付出去的手續費和證交稅，佔投資市值的幾 %。這筆錢跟 ETF 的內扣費用一樣，是每年一定會被吃掉的報酬；週轉率高（常常賣掉又買回）通常就是成本高的原因。</p>
+          <div class="table-wrap">
+            <table class="perf-risk-table scroll-grid">
+              <thead><tr><th>年</th><th>手續費＋稅</th><th>佔平均市值</th><th>週轉率</th></tr></thead>
+              <tbody id="costs-body"><tr><td colspan="4" class="text-muted">載入中…</td></tr></tbody>
+            </table>
+          </div>
+          <p class="form-hint chart-note" id="costs-foot" hidden></p>
+        </div>
+      </div>
+
+      <!-- 損益 Sub-tab: realized P&L -->
+      <div id="subtab-realized" class="subtab-content">
         <!-- Market and year filters -->
         <div class="chart-controls rpl-controls">
           <select id="rpl-market" data-segmented aria-label="市場" onchange="filterRealizedPL(this.value)">
@@ -425,48 +469,6 @@
               </tfoot>
             </table>
           </div>
-        </div>
-
-        <!-- Monthly return heatmap -->
-        <div class="card">
-          <div class="card-header">
-            <h3 title="每個月的時間加權報酬（月初前一日收盤 → 月底收盤）。第一個月與本月為部分月份。">月報酬 ⓘ</h3>
-            <div class="chart-type-toggle" id="heatmap-seg"></div>
-          </div>
-          <div class="table-wrap">
-            <table class="heatmap-table scroll-grid">
-              <thead><tr><th>年</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>6月</th><th>7月</th><th>8月</th><th>9月</th><th>10月</th><th>11月</th><th>12月</th><th>全年</th></tr></thead>
-              <tbody id="heatmap-body"><tr><td colspan="14" class="text-muted">載入中…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card" id="rolling-card">
-          <div class="card-header">
-            <h3 title="每一天往回看整整一年（365 天）的時間加權報酬，連成一條線。&#10;不只看今年或近一年，而是看「任何一天開始抱一年」的結果分布。&#10;大盤用含息還原價，美股換算成台幣。">滾動一年報酬 ⓘ</h3>
-          </div>
-          <p class="form-hint card-hint">每個點是「到那天為止的一整年」賺了幾 %。只看近一年容易被最近的行情騙到；這裡看的是任何時候抱一年，最好、最差、通常是多少。</p>
-          <div class="chart-container-md"><canvas id="chart-rolling" aria-label="滾動一年報酬走勢"></canvas></div>
-          <div class="table-wrap">
-            <table class="perf-risk-table scroll-grid">
-              <thead><tr id="rolling-head"></tr></thead>
-              <tbody id="rolling-body"><tr><td class="text-muted">載入中…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card" id="costs-card">
-          <div class="card-header">
-            <h3 title="手續費＋證交稅 ÷ 那一年有持股的日子的平均市值。&#10;週轉率 = 買進與賣出金額取小者 ÷ 平均市值：只是存錢買進不算，賣掉又買回的部分才算。&#10;不含 ETF 本身的內扣費用（已反映在股價裡）。美股以成交當天的匯率換算；持股不到 20 天的年份不算 %。">交易成本 ⓘ</h3>
-          </div>
-          <p class="form-hint card-hint">每年付出去的手續費和證交稅，佔投資市值的幾 %。這筆錢跟 ETF 的內扣費用一樣，是每年一定會被吃掉的報酬；週轉率高（常常賣掉又買回）通常就是成本高的原因。</p>
-          <div class="table-wrap">
-            <table class="perf-risk-table scroll-grid">
-              <thead><tr><th>年</th><th>手續費＋稅</th><th>佔平均市值</th><th>週轉率</th></tr></thead>
-              <tbody id="costs-body"><tr><td colspan="4" class="text-muted">載入中…</td></tr></tbody>
-            </table>
-          </div>
-          <p class="form-hint chart-note" id="costs-foot" hidden></p>
         </div>
       </div>
 

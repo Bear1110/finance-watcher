@@ -236,6 +236,7 @@ const ICONS = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   pie: '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
+  dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
   cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
@@ -554,6 +555,7 @@ const ROUTES = {
   overview: { tab: 'dashboard' },
   holdings: { tab: 'stocks', sub: 'holdings' },
   performance: { tab: 'stocks', sub: 'performance' },
+  realized: { tab: 'stocks', sub: 'realized' },
   portfolio: { tab: 'stocks', sub: 'portfolio' },
   transactions: { tab: 'stocks', sub: 'transactions' },
   dividends: { tab: 'stocks', sub: 'dividends' },
@@ -646,7 +648,8 @@ function onPrivacyChange() {
 const STOCKS_SUBTAB_LOADERS = {
   holdings: [loadHoldings],
   // loadPerformance first: it refreshes the shared performance data that loadHoldingsTrend reuses
-  performance: [loadXirr, loadPerformance, loadDataCheckBadge, loadHoldingsTrend, loadRealizedSummary],
+  performance: [loadXirr, loadPerformance, loadDataCheckBadge, loadHoldingsTrend],
+  realized: [loadRealizedSummary],
   portfolio: [loadPortfolioAnalysis],
   transactions: [loadTransactions],
   dividends: [loadDividends],
@@ -1675,7 +1678,7 @@ async function loadHoldings() {
   try {
     const [stockData, divData] = await Promise.all([
       api('/api/stocks'),
-      api('/api/dividends/by-symbol').catch(() => ({ items: [], usd_twd_rate: 32 })),
+      api('/api/dividends/by-symbol').catch(() => ({ items: [] })),
     ]);
     _divBySymbol = {};
     (divData.items || []).forEach(d => { _divBySymbol[d.symbol] = d; });
@@ -3500,8 +3503,7 @@ async function loadDividendSources() {
 function renderDividends() {
   const year = document.getElementById('div-year-filter').value;
   const list = _dividends.filter(d => !year || d.date.startsWith(year));
-  const rate = _rplData?.overall?.usd_twd_rate || 32;
-  const totalTwd = list.reduce((s, d) => s + toTWD(d.amount, d.currency, rate), 0);
+  const totalTwd = list.reduce((s, d) => s + d.amount_twd, 0);
   document.getElementById('div-total').innerHTML = list.length ? `<span class="positive">${fmtTWD(totalTwd)}</span>` : '--';
   document.getElementById('div-count').textContent = list.length ? `${list.length} 筆` : '--';
 
@@ -3612,7 +3614,6 @@ async function importDividendSuggestions() {
     document.getElementById('div-suggest').style.display = 'none';
     if (nStock) { loadHoldings(); loadTransactions(); }
     loadDividends();
-    loadRealizedSummary();
     loadXirr();
   } catch (err) {
     showToast('匯入失敗: ' + err.message, 'error');
@@ -3645,7 +3646,6 @@ async function submitDividend(e) {
       form.querySelector('[name="date"]').value = todayStr();
     }
     loadDividends();
-    loadRealizedSummary();
     loadXirr();
   } catch (err) {
     showToast('儲存股利失敗: ' + err.message, 'error');
@@ -3675,7 +3675,6 @@ async function deleteDividend(id) {
     await api(`/api/dividends/${id}`, { method: 'DELETE' });
     showToast('股利已刪除', 'success');
     loadDividends();
-    loadRealizedSummary();
     loadXirr();
   } catch (err) {
     showToast('刪除失敗: ' + err.message, 'error');
