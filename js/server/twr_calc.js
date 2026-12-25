@@ -6,7 +6,7 @@
 // not shift with the browser's timezone.
 
 import { USDTWD_SYMBOL } from './market.js';
-import { goRound, isBonusShares, round2, round4, toTWD } from './util.js';
+import { cmp, goRound, isBonusShares, round2, round4, toTWD } from './util.js';
 import { lotFromBuy, takeLots, lotsTotal, estSellCost } from './lots.js';
 
 
@@ -460,4 +460,48 @@ export function fmtNum(v) {
 /** A cumulative % return over `days` as a yearly rate; null for a year or less (too noisy). */
 export function annualizePct(pct, days) {
   return pct == null || !(days > 366) ? null : round2((Math.pow(1 + pct / 100, 365 / days) - 1) * 100);
+}
+
+/**
+ * 交易成本: { years, total }, years per calendar year, newest first, in TWD (USD at the day's rate in
+ * `fx`): fee, tax, their total as a share of the average value held (the days anything was held), and
+ * turnover: the smaller of buys and sells as a share of that average, so money only being added doesn't
+ * count. Both shares are null for a year held under MIN_HELD_DAYS (a few days' average says nothing).
+ * A 匯入持倉 transfer, an imported-history round trip and 配股 aren't trades. `values` and `fx` are
+ * daily, aligned with `dates`; trades before dates[0] (the 起算日) are left out.
+ */
+export function yearlyCosts(txns, dates, values, fx) {
+  const MIN_HELD_DAYS = 20;
+  const years = new Map();
+  const at = (map, y, init) => map.get(y) || map.set(y, init()).get(y);
+  let i = 0;
+  for (const t of txns) {
+    if (t.transfer || t.history || isBonusShares(t) || !isDateOnly(t.date) || t.date < dates[0]) continue;
+    while (i + 1 < dates.length && dates[i + 1] <= t.date) i++; // txns are sorted by date
+    const r = at(years, t.date.slice(0, 4), () => ({ fee: 0, tax: 0, buys: 0, sells: 0, trades: 0 }));
+    const tw = (v) => toTWD(v, t.currency, fx[i]);
+    r.fee += tw(t.fee || 0);
+    r.tax += tw(t.tax || 0);
+    r[t.action === 'BUY' ? 'buys' : 'sells'] += tw(t.shares * t.price);
+    r.trades++;
+  }
+  const held = new Map();
+  dates.forEach((d, j) => {
+    if (!(values[j] > 0)) return;
+    const h = at(held, d.slice(0, 4), () => ({ sum: 0, n: 0 }));
+    h.sum += values[j];
+    h.n++;
+  });
+  const rows = [...years].sort((a, b) => cmp(b[0], a[0])).map(([year, r]) => {
+    const h = held.get(year);
+    const avg = h ? h.sum / h.n : 0;
+    const share = (v) => (h && h.n >= MIN_HELD_DAYS ? round2((v / avg) * 100) : null);
+    const fee = goRound(r.fee);
+    const tax = goRound(r.tax);
+    return {
+      year, trades: r.trades, fee, tax, total: fee + tax,
+      avg_value: goRound(avg), cost_pct: share(r.fee + r.tax), turnover_pct: share(Math.min(r.buys, r.sells)),
+    };
+  });
+  return { years: rows, total: rows.reduce((s, r) => s + r.total, 0) };
 }

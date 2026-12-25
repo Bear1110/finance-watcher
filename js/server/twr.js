@@ -8,7 +8,7 @@ import { isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, rou
 import { fetchDailyCloses, fetchQuotes, hasProxy, MarketUnavailableError, USDTWD_SYMBOL } from './market.js';
 import { queryDividends } from './dividends.js';
 import {
-  computePerformance, perfSegments, benchValues, benchReturn, addDays, addDate, isDateOnly, rollingYear, rollingSummary,
+  computePerformance, perfSegments, benchValues, benchReturn, addDays, addDate, isDateOnly, rollingYear, rollingSummary, yearlyCosts,
 } from './twr_calc.js';
 import { listSnapshots, netWorthSeries } from './assets.js';
 import { includeOtherAssets } from './other_assets.js';
@@ -139,7 +139,8 @@ const perfTxn = (t) => ({
  * Self trades for performance and XIRR, oldest first (perfTxn shape): the
  * counted trades, plus each imported-history SELL (「歷史已實現損益」, no BUY on
  * record) as a one-day round trip, bought the day before at the cost its stored
- * realized_pl implies. That BUY is marked `synthetic` (its price is made up);
+ * realized_pl implies. Both legs are marked `history` (not a trade of that year)
+ * and the BUY `synthetic` (its price is made up);
  * the ledger and holdings never see it.
  */
 export function loadPerfTxns() {
@@ -152,7 +153,7 @@ export function loadPerfTxns() {
     }
     const cost = sellCostBasis(t);
     if (!isDateOnly(t.date) || !(t.shares > 0) || !(cost > 0)) continue;
-    out.push({ ...p, action: 'BUY', date: addDays(t.date, -1), price: cost / t.shares, fee: 0, tax: 0, synthetic: true }, p);
+    out.push({ ...p, action: 'BUY', date: addDays(t.date, -1), price: cost / t.shares, fee: 0, tax: 0, synthetic: true, history: true }, { ...p, history: true });
   }
   // Date, then id; a round trip's BUY sorts on the day before.
   return out.sort((a, b) => cmp(a.date, b.date) || a.id - b.id);
@@ -307,6 +308,7 @@ export async function performance() {
     rolling,
     benchmarks: perfBenchmarks.map(({ symbol, label }) => ({ symbol, label })),
     missing: res.missing,
+    costs: yearlyCosts(txns, series.dates, series.value.ALL, series.fx),
     series,
   };
 }

@@ -2784,13 +2784,16 @@ async function loadPerformance(view = 'main') {
   const head = perfEl(view, 'head');
   const body = perfEl(view, 'body');
   if (!head || !body) return;
-  let data;
+  let data, why;
   try {
     if (Date.now() - _perfAt > 5 * 60 * 1000) invalidatePerf(); // pick up today's quotes, but not on every visit
     data = await getPerf();
   } catch (err) {
     // 503 = no Yahoo proxy configured; its message says where to set one
-    const why = err.status === 503 ? escapeHtml(err.message) : '無法計算績效';
+    why = err.status === 503 ? escapeHtml(err.message) : '無法計算績效';
+  }
+  if (view === 'main') renderCosts(data, why); // its 載入中… goes away whatever happened
+  if (why) {
     body.innerHTML = `<tr><td class="text-muted">${why}</td></tr>`;
     return;
   }
@@ -2901,6 +2904,27 @@ function renderRolling() {
   ];
   _rollingChart = pctLineChart(document.getElementById('chart-rolling'), _rollingChart, idx.map(i => s.dates[i]), datasets,
     c => `${c[0].label} 往回一年`);
+}
+
+/** 交易成本: fee + tax per year, as a share of the average value held, and turnover. */
+function renderCosts(data, error) {
+  const rows = data && data.costs ? data.costs.years : [];
+  const body = document.getElementById('costs-body');
+  const foot = document.getElementById('costs-foot');
+  foot.hidden = rows.length < 2;
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="4" class="text-muted">${error || '還沒有買賣紀錄。'}</td></tr>`;
+    return;
+  }
+  const thisYear = data.as_of.slice(0, 4);
+  const pctCell = (v, sub) => `<td>${v == null ? '--' : `${v.toFixed(2)}%`}<span class="cell-sub">${sub}</span></td>`;
+  body.innerHTML = rows.map(r => `<tr>
+    <td>${r.year}${r.year === thisYear ? '<span class="cell-sub">到目前</span>' : ''}</td>
+    <td>${fmtTWD(r.total)}<span class="cell-sub">手續費 ${fmtTWD(r.fee)}・稅 ${fmtTWD(r.tax)}</span></td>
+    ${pctCell(r.cost_pct, r.avg_value ? `平均市值 ${fmtTWD(r.avg_value)}` : '')}
+    ${pctCell(r.turnover_pct, `${r.trades} 筆`)}
+  </tr>`).join('');
+  foot.textContent = `${rows.length} 年合計 ${fmtTWD(data.costs.total)}`;
 }
 
 /** Return rows per market, plus the selected benchmark's row */
@@ -3202,7 +3226,7 @@ function renderAnnualStats(f) {
   groups.push(['投資', [
     tile('報酬率', r && r.markets.ALL != null ? plSpan(r.markets.ALL, fmtPct) : '--', bench ? `同期 ${bench}` : ''),
     tile('股利', fmtTWD(total.dividends), total.withheld ? `另被預扣 ${fmtTWD(total.withheld)}` : ''),
-    tile('已實現損益', plSpan(total.realized), `手續費＋稅 ${fmtTWD(total.costs)}`),
+    tile('已實現損益', plSpan(total.realized), f.costs ? `手續費＋稅 ${fmtTWD(f.costs.total)}` : ''),
   ]]);
   document.getElementById('annual-stats').innerHTML = groups.map(([label, tiles]) =>
     `<div class="stats-group-label">${label}</div><div class="dash-stats">${tiles.join('')}</div>`).join('');

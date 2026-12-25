@@ -301,6 +301,16 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
   ];
 });
 
+await flow('績效頁的交易成本', async (page) => {
+  await page.evaluate(() => window.goToTab('stocks', 'performance'));
+  await page.waitForFunction(() => !/載入中/.test(document.getElementById('costs-body').textContent), null, { timeout: 15000 });
+  const text = await page.locator('#costs-card').innerText();
+  return [
+    [/\d+\.\d{2}%/.test(text) && /手續費 NT\$/.test(text), '每年列出成本、佔市值與週轉率'],
+    [!/undefined|NaN/.test(text), '沒有 undefined／NaN'],
+  ];
+});
+
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too

@@ -82,7 +82,7 @@ export function yearCashflow(records, year, today) {
   };
 }
 
-/** Trades, costs, 已實現損益 and 股利 of one year (own account only), per market, in TWD. */
+/** Trades, 已實現損益 and 股利 of one year (own account only), per market, in TWD. 交易成本 comes from performance(). */
 export function yearInvesting(year, rate) {
   const trades = db.where('stock_transactions', (t) => t.account_id == null && inYear(year)(t) && !t.is_transfer);
   const divs = queryDividends(String(year));
@@ -94,7 +94,6 @@ export function yearInvesting(year, rate) {
       buys: sum(ts.filter((t) => t.action === 'BUY' && !isBonusShares(t)), (t) => tw(t.shares * t.price, t)),
       sells: sum(ts.filter((t) => t.action === 'SELL'), (t) => tw(t.shares * t.price, t)),
       trades: ts.length,
-      costs: sum(ts, (t) => tw((t.fee || 0) + (t.tax || 0), t)),
       realized: realizedTWD(ts.filter((t) => t.action === 'SELL'), rate),
       dividends: sum(ds, (d) => tw(d.amount || 0, d)),
       withheld: sum(ds, (d) => tw(d.withheld || 0, d)),
@@ -110,7 +109,7 @@ export function yearInvesting(year, rate) {
   return {
     TW,
     US,
-    total: { dividends: both('dividends'), withheld: both('withheld'), realized: both('realized'), costs: both('costs') },
+    total: { dividends: both('dividends'), withheld: both('withheld'), realized: both('realized') },
     dividend_symbols: [...bySymbol].map(([symbol, amount]) => ({ symbol, amount })).sort((a, b) => b.amount - a.amount),
   };
 }
@@ -160,6 +159,8 @@ export async function annualFacts(year) {
     cashflow: yearCashflow(allRecords(), year, today),
     investing: yearInvesting(year, rate),
     returns: yearReturns(perf, year),
+    // 交易成本 as the 績效 page counts it (from the 起算日, at each day's rate)
+    costs: perf?.costs?.years.find((c) => c.year === String(year)) || null,
     // Holdings only exist as of today: listed for the year still in progress
     holdings: current && built ? built.stocks.holdings.filter((h) => h.market_value_twd > 0)
       .map((h) => ({ symbol: h.symbol, value: h.market_value_twd, pct: built.stocks.total_value_twd > 0 ? (h.market_value_twd / built.stocks.total_value_twd) * 100 : 0 }))
@@ -173,6 +174,7 @@ const keepFacts = (f) => ({
   income: f.cashflow.income, expense: f.cashflow.expense, saving_rate: f.cashflow.saving_rate,
   returns: f.returns && f.returns.markets,
   ...f.investing.total,
+  costs: f.costs && f.costs.total,
 });
 
 // The last facts worked out (opening the page): saving a review keeps them without computing it all again
@@ -232,8 +234,10 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   for (const [m, label] of [['TW', '台股'], ['US', '美股']]) {
     const x = inv[m];
     if (!x.trades && !x.dividends) continue;
-    sb += `- ${label}：買進 ${money(x.buys)}、賣出 ${money(x.sells)}（${x.trades} 筆），手續費＋交易稅 ${money(x.costs)}，已實現損益 ${smoney(x.realized)}，股利實收 ${money(x.dividends)}${x.withheld ? `（另被預扣 ${money(x.withheld)}）` : ''}，單筆最大股利（含預扣）${money(x.biggest_dividend)}\n`;
+    sb += `- ${label}：買進 ${money(x.buys)}、賣出 ${money(x.sells)}（${x.trades} 筆），已實現損益 ${smoney(x.realized)}，股利實收 ${money(x.dividends)}${x.withheld ? `（另被預扣 ${money(x.withheld)}）` : ''}，單筆最大股利（含預扣）${money(x.biggest_dividend)}\n`;
   }
+  const c = f.costs;
+  if (c) sb += `- 交易成本：手續費＋交易稅 ${money(c.total)}${c.cost_pct != null ? `，佔平均投資市值 ${c.cost_pct.toFixed(2)}%，週轉率 ${c.turnover_pct.toFixed(2)}%（買進與賣出取小者 ÷ 平均市值）` : ''}\n`;
   if (inv.dividend_symbols.length) sb += `- 股利來源：${inv.dividend_symbols.slice(0, 8).map((d) => `${name(names, d.symbol)} ${money(d.amount)}`).join('、')}\n`;
   if (f.holdings?.length) sb += `- 目前持股（市值佔股票比例）：${f.holdings.map((h) => `${name(names, h.symbol)} ${h.pct.toFixed(1)}%`).join('、')}\n`;
 

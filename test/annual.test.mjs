@@ -48,7 +48,7 @@ test('yearCashflow: a year in progress counts up to today, against the same days
   assert.equal(c.up_to, '06-30');
 });
 
-test('yearInvesting: own account trades of the year per market, costs, realized, dividends in TWD', () => {
+test('yearInvesting: own account trades of the year per market, realized, dividends in TWD', () => {
   db.insert('stock_transactions', { symbol: '2330.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 100, price: 500, fee: 20, tax: 0, date: '2026-02-01' });
   db.insert('stock_transactions', { symbol: '2330.TW', market: 'TW', currency: 'TWD', action: 'SELL', shares: 50, price: 600, fee: 20, tax: 90, realized_pl: 4890, date: '2026-05-01' });
   db.insert('stock_transactions', { symbol: '2330.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 1, price: 1, date: '2025-02-01' }); // last year
@@ -56,7 +56,7 @@ test('yearInvesting: own account trades of the year per market, costs, realized,
   db.insert('dividends', { symbol: 'VOO', market: 'US', currency: 'USD', amount: 7, withheld: 3, date: '2026-04-01' });
   db.insert('dividends', { symbol: '0050.TW', market: 'TW', currency: 'TWD', amount: 25000, date: '2026-07-20' });
   const inv = yearInvesting(2026, 30);
-  assert.deepEqual([inv.TW.buys, inv.TW.sells, inv.TW.trades, inv.TW.costs, inv.TW.realized, inv.TW.dividends], [50000, 30000, 2, 130, 4890, 25000]);
+  assert.deepEqual([inv.TW.buys, inv.TW.sells, inv.TW.trades, inv.TW.realized, inv.TW.dividends], [50000, 30000, 2, 4890, 25000]);
   assert.deepEqual([inv.US.trades, inv.US.dividends, inv.US.withheld, inv.US.biggest_dividend], [0, 210, 90, 300]);
   assert.deepEqual(inv.dividend_symbols.map((d) => d.symbol), ['0050.TW', 'VOO']);
 });
@@ -83,7 +83,8 @@ const facts = {
   net_worth: { from: '2025-12-31', to: '2026-12-25', start: 1_000_000, change: 300_000, price: 150_000, dividends: 30_000, other: 0, savings: 120_000, end: 1_300_000, investing: 180_000 },
   prev_net_worth: null,
   cashflow: yearCashflow([], 2026, '2026-12-25'),
-  investing: { TW: { buys: 0, sells: 0, trades: 0, costs: 0, realized: 0, dividends: 30_000, withheld: 0, biggest_dividend: 30_000 }, US: { trades: 0, dividends: 0 }, dividend_symbols: [{ symbol: '0050.TW', amount: 30_000 }], total: { dividends: 30_000, withheld: 0, realized: 0, costs: 0 } },
+  investing: { TW: { buys: 0, sells: 0, trades: 0, realized: 0, dividends: 30_000, withheld: 0, biggest_dividend: 30_000 }, US: { trades: 0, dividends: 0 }, dividend_symbols: [{ symbol: '0050.TW', amount: 30_000 }], total: { dividends: 30_000, withheld: 0, realized: 0 } },
+  costs: { year: '2026', total: 1200, cost_pct: 0.1, turnover_pct: 5 },
   returns: { to: '2026-12-24', partial: false, markets: { ALL: 12.3, TW: 12.3, US: null }, bench: [{ label: '台灣50 (0050)', pct: 15 }] },
   holdings: [{ symbol: '0050.TW', value: 1, pct: 100 }],
 };
@@ -97,6 +98,7 @@ test('annualPrompt: the year so far, the answer format, last year\'s review to f
   assert.match(p, /台灣50 \(0050\) \+15\.00%/);
   assert.match(p, /0050\.TW 元大台灣50/);
   assert.match(p, /儲蓄率 40%/);
+  assert.match(p, /交易成本：手續費＋交易稅 1,200，佔平均投資市值 0\.10%，週轉率 5\.00%/);
   assert.match(p, /## 去年的計畫做到了沒有/);
   assert.match(p, /以財政部、健保署當年度公告為準/);
   assert.doesNotMatch(p, /undefined|NaN/);
