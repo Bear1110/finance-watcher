@@ -583,11 +583,8 @@ select option {
   }
 }
 
-.action-buttons {
-  display: flex;
-  gap: 4px;
-  flex-wrap: nowrap;
-}
+/* Stays a real table cell so it stretches to the row height and its bottom border lines up */
+.action-buttons > .btn + .btn { margin-left: 4px; }
 
 .trade-stock-info {
   background: var(--accent-subtle);
@@ -1932,7 +1929,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .holdings-table.as-cards .c-sym { grid-area: sym; font-size: 1.05rem; }
 /* The name on its own line under the code, cut with … when it doesn't fit (fonts differ: Windows' are wider) */
 .holdings-table.as-cards .c-sym .sym-name { display: block; max-width: 100%; margin-top: 2px; }
-.holdings-table.as-cards .c-act { grid-area: act; justify-content: flex-end; align-items: flex-start; }
+.holdings-table.as-cards .c-act { grid-area: act; display: flex; justify-content: flex-end; align-items: flex-start; }
 .holdings-table.as-cards .c-mv { grid-area: mv; }
 .holdings-table.as-cards .c-pl { grid-area: pl; }
 .holdings-table.as-cards :is(.c-mv, .c-pl) { font-size: 1.1rem; font-weight: 600; }
