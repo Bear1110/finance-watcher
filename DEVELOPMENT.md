@@ -143,7 +143,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 ### 數字、顏色、圖表、表單
 
 - 數字卡片：`.dash-stats` 網格 + `.stat-card`（`.stat-label` / `.stat-value` / `.stat-sub`），用 `setStat(id, html, sub)` 寫入。一排 4 張；分組時上方加 `.stats-group-label`。
-- **配色**：`css/style.css` 的 `:root` 是唯一的顏色來源（Warm Minimal 深色）：三層底色 `--bg-primary`（頁面）／`--bg-card`（卡片）／`--bg-input`（輸入框、hover），用底色深淺分層、少用框線陰影。文字色在三層上都要 ≥ 4.5:1，`test/contrast.test.mjs` 會擋；換色也要同步 `theme-color`（index、privacy、terms、manifest，同一個測試會擋）。半透明底用 `color-mix(in srgb, var(--x) 10%, transparent)`（舊瀏覽器的備援在 `:root` 下面的 `@supports`）。圖表不能用 `var()`：讀 `THEME`（載入時讀一次）或 `cssVar('--x')`，不要在 `app.js` 寫死色碼。
+- **配色**：`css/style.css` 的 `:root` 是唯一的顏色來源（Warm Minimal 深色）：三層底色 `--bg-primary`（頁面）／`--bg-card`（卡片）／`--bg-input`（輸入框、hover），用底色深淺分層、少用框線陰影。文字色在三層上都要 ≥ 4.5:1，`test/contrast.test.mjs` 會擋；換色也要同步 `theme-color`（index、privacy、terms、manifest，同一個測試會擋）。半透明底用 `color-mix(in srgb, var(--x) 10%, transparent)`（舊瀏覽器的備援在 `:root` 下面的 `@supports`）。`:root` 有 `color-scheme: dark`：日期選擇器的圖示和彈出的日曆、下拉選單、捲軸才會是深色（拿掉的話日曆圖示會變成黑色、在深色欄位上看不到；測試會擋）。圖表不能用 `var()`：讀 `THEME`（載入時讀一次）或 `cssVar('--x')`，不要在 `app.js` 寫死色碼。
 - 成功／警告／危險（`--green` / `--yellow` / `--red`）**不能是唯一的訊號**：配 ✓ ⚠ 圖示、+/−、或文字。實心綠／紅按鈕上的字用 `--on-status-fill`（深色；白字在上面不到 3:1）。
 - 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。不要寫 `background: var(--accent)`（`test/ui.test.mjs` 會擋）。
 - 金額與百分比用 `fmtTWD` / `fmtPL` / `fmtPct` / `fmtWan`（隱私模式自動遮蔽），正負色用 `plSpan(v, fmt)` / `plClass(v)`，不要自己 `toLocaleString`。

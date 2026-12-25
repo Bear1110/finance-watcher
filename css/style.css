@@ -63,6 +63,9 @@
   --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.35);
   --transition: 0.2s ease;
   --focus-outline: 2px solid var(--accent); /* keyboard focus, everywhere (outline-offset per element) */
+  /* Native controls follow the dark theme: the date picker's calendar icon and popup, select menus, scrollbars
+     (without it the icon is drawn black on the dark field) */
+  color-scheme: dark;
 
   --nav-height: 60px;
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans TC', sans-serif;

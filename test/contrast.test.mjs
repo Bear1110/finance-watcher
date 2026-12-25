@@ -56,3 +56,7 @@ test('樣式表和 app.js 沒有寫死舊主題的顏色（改用 token、cssVar
     assert.ok(!app.toLowerCase().includes(old), `app.js 還有 ${old}`);
   }
 });
+
+test('native controls (date picker icon and popup, select menus, scrollbars) are told the theme is dark', () => {
+  assert.match(root, /color-scheme:\s*dark/, ':root needs color-scheme: dark, or the date picker icon is drawn black on the dark field');
+});
