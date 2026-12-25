@@ -545,53 +545,87 @@ function initTapTips() {
 // SECTION: Tab Navigation
 // ============================================================
 
-// Pages without their own nav button: the nav tab they were opened from stays
-// highlighted, and their back link (text filled in here) returns there.
+// Every page has its own #address (ROUTES), so the browser's back button returns to the previous page
+// and a page can be bookmarked or reloaded where it was. 股票's sub-tabs are pages of their own
+// (#holdings, #transactions …): the nav highlights 股票 for them. Pages without a nav button (#managed,
+// #ai) keep the nav tab they were opened from highlighted; their ‹ back link returns there.
+const ROUTES = {
+  overview: { tab: 'dashboard' },
+  holdings: { tab: 'stocks', sub: 'holdings' },
+  performance: { tab: 'stocks', sub: 'performance' },
+  portfolio: { tab: 'stocks', sub: 'portfolio' },
+  realized: { tab: 'stocks', sub: 'realized' },
+  transactions: { tab: 'stocks', sub: 'transactions' },
+  dividends: { tab: 'stocks', sub: 'dividends' },
+  expenses: { tab: 'expenses' },
+  settings: { tab: 'settings' },
+  managed: { tab: 'managed' },
+  ai: { tab: 'llm' },
+};
 const SUB_PAGES = new Set(['managed', 'llm']);
+const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
+/** The route of a page (股票: the sub-tab it was last on) */
+const routeOf = (tab, sub = tab === 'stocks' && document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab) =>
+  Object.keys(ROUTES).find(r => ROUTES[r].tab === tab && (!ROUTES[r].sub || ROUTES[r].sub === sub)) || 'overview';
 const activeNav = () => document.querySelector('.tab-btn.active');
 
-// Where each page was scrolled to: the nav buttons and ‹ back return there (filters stay too, they're
-// kept in memory); going somewhere on purpose (goToTab: a card, a link) starts at the top.
+// Where each page was scrolled to: back / the nav buttons return there (filters stay too, they're kept
+// in memory); going somewhere on purpose (goToTab: a card, a link) starts at the top.
 const _tabScroll = new Map();
+let _shown = ''; // route on screen
+let _routeTop = false; // set by go(): the next page starts at the top
+let _routeDone = null; // go()'s promise: resolved once the page it asked for has loaded
 
-function showTab(tab, { top = false } = {}) {
-  const from = document.body.dataset.tab;
-  if (from) _tabScroll.set(from, window.scrollY);
+/** Draws the page the address names (on hashchange: back / forward, go(), a typed address). */
+function navigate() {
+  const name = routeName();
+  const { tab, sub } = ROUTES[name];
+  const top = _routeTop;
+  const done = _routeDone;
+  _routeTop = false;
+  _routeDone = null;
+  if (_shown) _tabScroll.set(_shown, window.scrollY);
+  const same = _shown === name;
+  _shown = name;
   if (SUB_PAGES.has(tab)) {
     const label = activeNav().querySelector('.tab-label').textContent;
     document.querySelectorAll(`#tab-${tab} > .back-link`).forEach(b => { b.textContent = `‹ ${label}`; });
   } else {
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   }
+  if (sub) {
+    document.querySelectorAll('#tab-stocks .sub-tab-btn').forEach(b => b.classList.toggle('active', b.dataset.subtab === sub));
+    document.querySelectorAll('#tab-stocks .subtab-content').forEach(c => c.classList.toggle('active', c.id === 'subtab-' + sub));
+  }
   document.querySelectorAll('.tab-content').forEach(tc => tc.classList.toggle('active', tc.id === 'tab-' + tab));
   // the page's last render is still there, so its height is right before it reloads; the same page again → top
   // instant: a smooth scroll would read as the user scrolling down (tabbar.js folds the bar)
-  const y = top || from === tab ? 0 : _tabScroll.get(tab) || 0;
+  const y = top || same ? 0 : _tabScroll.get(name) || 0;
   window.scrollTo({ top: y, behavior: 'instant' });
   const at = window.scrollY; // less than y while the page is still short (a list that loads again)
-  return Promise.resolve(onTabActivated(tab)).then(() => {
+  const loaded = Promise.resolve(onTabActivated(tab)).then(() => {
     if (at !== y && window.scrollY === at) window.scrollTo({ top: y, behavior: 'instant' }); // not scrolled meanwhile
   });
+  loaded.finally(() => done?.());
+  return loaded;
+}
+// Registered before main.js's tabbar (module scripts run later): the bar unfolds after the page has scrolled
+window.addEventListener('hashchange', () => navigate());
+
+/** Go to a route (a new history entry); resolves once that page has loaded. The page it is on → drawn again from the top. */
+function go(name, { top = false } = {}) {
+  _routeTop = top;
+  if (routeName() === name && (location.hash || name === 'overview')) return navigate();
+  return new Promise(resolve => { _routeDone = resolve; location.hash = name; });
 }
 
-const goBack = () => showTab(activeNav().dataset.tab);
+/** Show a page (and optionally a 股票 sub-tab), from the top; also for pages without a nav button */
+function goToTab(tab, subtab) { return go(routeOf(tab, subtab), { top: true }); }
+function goBack() { return go(routeOf(activeNav().dataset.tab)); }
 
 function initTabs() {
-  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => showTab(btn.dataset.tab)));
-
-  // Sub-tabs (stocks)
-  document.querySelectorAll('.sub-tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const parent = btn.closest('section');
-      parent.querySelectorAll('.sub-tab-btn').forEach(b => b.classList.remove('active'));
-      parent.querySelectorAll('.subtab-content').forEach(c => c.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById('subtab-' + btn.dataset.subtab).classList.add('active');
-      // Each 股票 sub-tab loads when shown (charts need a visible canvas to size)
-      STOCKS_SUBTAB_LOADERS[btn.dataset.subtab]?.forEach(load => load());
-    });
-  });
-
+  document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => go(routeOf(btn.dataset.tab))));
+  document.querySelectorAll('#tab-stocks .sub-tab-btn').forEach(btn => btn.addEventListener('click', () => go(btn.dataset.subtab)));
 }
 
 /** Set once the page has started loading its data (before that there is nothing to redraw). */
@@ -3105,12 +3139,6 @@ async function loadDataCheckBadge() {
   badge.innerHTML = warns ? ` · <a href="#" onclick="goToTab('settings');return false">⚠ 資料檢查 ${warns} 項提醒</a>` : '';
 }
 
-/** Show a page (and optionally a stocks sub-tab); also for pages without a nav button */
-function goToTab(tab, subtab) {
-  const loaded = showTab(tab, { top: true });
-  if (subtab) document.querySelector(`.sub-tab-btn[data-subtab="${subtab}"]`)?.click();
-  return loaded;
-}
 
 const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
 const CHECK_ACTIONS = {
@@ -5298,8 +5326,8 @@ document.addEventListener('DOMContentLoaded', () => {
   initExpenseDefaults();
   renderAISites();
 
-  // Load dashboard data (once the cached stock names are in, so it draws with them)
-  loadStockNames().finally(loadDashboard);
+  // Draw the page the address names (once the cached stock names are in, so it draws with them)
+  loadStockNames().finally(navigate);
 
   initHoldingsView();
   initListTables();

@@ -233,6 +233,31 @@ await flow('回到上一頁保留捲動位置', async (page) => {
   ];
 });
 
+await flow('每頁有自己的網址，上一頁回上一頁', async (page) => {
+  await tapNav(page, 'stocks');
+  await page.locator('.sub-tab-btn[data-subtab="transactions"]').click();
+  await page.waitForTimeout(700);
+  const h1 = await page.evaluate(() => location.hash);
+  await tapNav(page, 'expenses');
+  await page.goBack();
+  await page.waitForTimeout(800);
+  const back = await page.evaluate(() => [location.hash, document.querySelector('#subtab-transactions').classList.contains('active'),
+    document.querySelector('.tab-btn.active')?.dataset.tab]);
+  await page.reload();
+  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForTimeout(1200);
+  const reloaded = await page.evaluate(() => [location.hash, document.querySelector('#subtab-transactions').classList.contains('active')]);
+  await page.goBack();
+  await page.waitForTimeout(800);
+  const back2 = await page.evaluate(() => location.hash);
+  return [
+    [h1 === '#transactions', `交易紀錄的網址是 #transactions（${h1}）`],
+    [back[0] === '#transactions' && back[1] && back[2] === 'stocks', `從收支按上一頁回到交易紀錄（${back.join(' ')}）`],
+    [reloaded[0] === '#transactions' && reloaded[1], '重新整理還在交易紀錄'],
+    [back2 === '#holdings', `再上一頁回到持倉（${back2}）`],
+  ];
+});
+
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too
