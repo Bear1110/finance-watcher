@@ -323,14 +323,12 @@ await flow('股利頁的未來 12 個月股利（離線）', async (page) => {
   ];
 });
 
-await flow('舊網址 #realized 導到績效頁的已實現損益', async (page) => {
-  await page.evaluate(() => { location.hash = 'realized'; });
-  await page.waitForFunction(() => location.hash === '#performance' && document.getElementById('rpl-total').textContent !== '--', null, { timeout: 15000 });
-  await page.waitForTimeout(500);
-  const top = await page.evaluate(() => document.getElementById('realized-section').getBoundingClientRect().top);
+await flow('股票子分類', async (page) => {
+  await page.evaluate(() => goToTab('stocks', 'performance'));
+  await page.waitForFunction(() => document.getElementById('rpl-total').textContent !== '--', null, { timeout: 15000 });
   const labels = await page.locator('[data-tour="stock-subtabs"] .sub-tab-btn').allInnerTexts();
   return [
-    [top >= 0 && top < 200, `捲到已實現損益（距頂端 ${Math.round(top)}px）`],
+    [await page.locator('#rpl-total').isVisible(), '績效頁有已實現損益'],
     [labels.join('') === '持倉績效分析交易股利', `子分類是 ${labels.join('／')}`],
   ];
 });

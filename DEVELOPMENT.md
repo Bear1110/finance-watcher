@@ -177,7 +177,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 
 ### 版面
 
-- **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。頁面拆併時舊網址不要壞：加進 `ROUTE_MOVED`（例：`#realized` → 績效頁的已實現損益段落）。
+- **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。
 - **手機（`pointer: coarse`）可以點的東西至少 44×44px**：規則在 `style.css` 檔尾（放最後，元件自己的 min-width 才蓋不掉）；句子或表格裡的按鈕用負的上下 margin，點擊範圍夠大但不撐高那一行；要一起分寬度的一排（底部分頁、快照月份）在那裡設 `min-width: 0`。`tools/shots.mjs` 會列出還不到 44px 的。
 - 鍵盤：全站一致的焦點框 `--focus-outline`（不要 `outline: none`；在會裁切的框裡用負的 `outline-offset`）。
 - 資料新不新要看得到：淨資產卡片底部的資料狀態（`renderDataStatus`）分開寫各市場報價、匯率各自上次成功的時間，缺報價或匯率太舊變 ⚠；雲端同步看右上角，不重複。只有讀取失敗會放到總覽最上面：保留上次的數字並說明是幾點的資料，不要清成 0。「沒有資料」和「真的是 0」要分開（收支圖沒紀錄的月份不畫，server 給 `no_data`）。

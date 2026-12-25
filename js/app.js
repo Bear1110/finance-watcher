@@ -563,8 +563,6 @@ const ROUTES = {
   ai: { tab: 'llm', parent: 'settings' },
   annual: { tab: 'annual', parent: 'settings' },
 };
-/** Old addresses that became a section of another page: the route, and the element to scroll to. */
-const ROUTE_MOVED = { realized: ['performance', 'realized-section'] };
 const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
 /** The route of a page (股票: the sub-tab it was last on) */
 const routeOf = (tab, sub = tab === 'stocks' && document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab) =>
@@ -581,8 +579,6 @@ history.scrollRestoration = 'manual'; // navigate() puts each page where it was;
 
 /** Draws the page the address names (on hashchange: back / forward, go(), a typed address). */
 function navigate() {
-  const moved = ROUTE_MOVED[location.hash.slice(1)];
-  if (moved) history.replaceState(null, '', `#${moved[0]}`); // a bookmark of a page that is now a section
   const name = routeName();
   const { tab, sub, parent } = ROUTES[name];
   const top = _routeTop;
@@ -607,14 +603,12 @@ function navigate() {
   document.querySelectorAll('.tab-content').forEach(tc => tc.classList.toggle('active', tc.id === 'tab-' + tab));
   // the page's last render is still there, so its height is right before it reloads; the same page again → top
   // instant: a smooth scroll would read as the user scrolling down (tabbar.js folds the bar)
-  const y = top || same || moved ? 0 : _tabScroll.get(name) || 0;
+  const y = top || same ? 0 : _tabScroll.get(name) || 0;
   window.scrollTo({ top: y, behavior: 'instant' });
   const at = window.scrollY; // less than y while the page is still short (a list that loads again)
   const loaded = new Promise(resolve => resolve(onTabActivated(tab))).then(() => { // a throw still settles go()
     // still on this page and not scrolled meanwhile
-    if (_shown !== name || window.scrollY !== at) return;
-    if (moved) document.getElementById(moved[1])?.scrollIntoView({ behavior: 'instant' }); // down to the section, once the page above it is there
-    else if (at !== y) window.scrollTo({ top: y, behavior: 'instant' });
+    if (_shown === name && at !== y && window.scrollY === at) window.scrollTo({ top: y, behavior: 'instant' });
   });
   loaded.finally(() => done?.());
   return loaded;
