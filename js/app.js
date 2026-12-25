@@ -3192,6 +3192,7 @@ async function loadAnnual(year = _annualYear) {
     document.getElementById('annual-y2').textContent = year;
     renderAnnualReviews(reviews);
     document.getElementById('annual-stats').innerHTML = '<p class="form-hint"><span class="spinner" aria-hidden="true"></span>計算中…</p>';
+    document.getElementById('annual-tax-card').hidden = true; // not last year's numbers under this year
     const { facts, prompt } = await api(`/api/annual/${year}`);
     if (year !== _annualYear) return; // another year was picked meanwhile
     renderAnnualStats(facts);
@@ -3230,6 +3231,32 @@ function renderAnnualStats(f) {
   ]]);
   document.getElementById('annual-stats').innerHTML = groups.map(([label, tiles]) =>
     `<div class="stats-group-label">${label}</div><div class="dash-stats">${tiles.join('')}</div>`).join('');
+  renderAnnualTax(f);
+}
+
+/** 報稅資料 (js/server/annual.js taxSummary): the numbers a tax return asks for, with what to check. */
+function renderAnnualTax(f) {
+  const t = f.tax;
+  const card = document.getElementById('annual-tax-card');
+  card.hidden = !t.any;
+  if (card.hidden) return;
+  document.getElementById('annual-tax-y').textContent = `${f.year} 年度，${f.year + 1} 年 5 月申報${f.current ? '・今年到目前' : ''}`;
+  document.getElementById('annual-tax-fx').textContent = f.fx_daily ? '美元依入帳日或成交日的匯率換算。' : '還沒取得每日匯率（離線或沒有行情來源），美元暫時依目前匯率換算。';
+  const row = (label, value, sub = '') => `<div class="settings-row"><div><strong>${label}</strong>${sub ? `<p class="form-hint">${sub}</p>` : ''}</div><span class="tax-value">${value}</span></div>`;
+  const list = (symbols) => symbols.map(s => `${escapeHtml(stockText(s.symbol))} ${fmtTWD(s.amount)}`).join('、');
+  const rows = [];
+  if (t.tw.any) {
+    rows.push('<div class="stats-group-label">綜合所得稅</div>');
+    rows.push(row('台股現金配息', fmtTWD(t.tw.dividends), `含被扣的補充保費：${list(t.tw.symbols)}。ETF 配息可能含收益平準金等不算股利所得的部分，以扣繳憑單為準`));
+    if (t.tw.nhi) rows.push(row('已扣二代健保補充保費', fmtTWD(t.tw.nhi), '單筆股利達門檻時券商先扣的，不是所得稅'));
+  }
+  if (t.us.any) {
+    rows.push('<div class="stats-group-label">海外所得（最低稅負制）</div>');
+    rows.push(row('海外所得合計', fmtTWD(t.us.overseas), `股利 ${fmtTWD(t.us.dividends)}＋已實現損益（台幣計，含匯差）${fmtTWD(t.us.realized_counted)}${t.us.realized < 0 ? `（虧損 ${fmtTWD(-t.us.realized)} 以 0 計）` : ''}`));
+    if (t.us.dividends) rows.push(row('美股股利（預扣前）', fmtTWD(t.us.dividends), list(t.us.symbols)));
+    if (t.us.withheld) rows.push(row('美國已預扣的稅', fmtTWD(t.us.withheld), '有券商的 1042-S，可以用來扣抵基本稅額'));
+  }
+  document.getElementById('annual-tax-rows').innerHTML = rows.join('');
 }
 
 /**

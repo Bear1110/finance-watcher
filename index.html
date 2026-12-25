@@ -1114,6 +1114,14 @@
         <p class="form-hint card-hint">一整年的淨資產、收支、投資放在一起看。下面可以產生提示詞給你常用的 AI 寫年度回顧，再把回覆貼回來存著；明年的提示詞會帶上今年的回顧，讓 AI 對照計畫做到了沒有。</p>
         <div id="annual-stats"></div>
       </div>
+      <div class="card" id="annual-tax-card" hidden>
+        <div class="card-header">
+          <h3 title="美元依入帳日或成交日的匯率（Yahoo）估算，跟券商、銀行公告的匯率會有些微差異。&#10;美股已實現損益＝賣出價款（賣出日匯率）－買進成本（各批買進日匯率），所以匯差也算在內。&#10;只算你自己的帳戶，不含替別人代管的。">報稅資料 ⓘ <small class="card-meta" id="annual-tax-y"></small></h3>
+        </div>
+        <p class="form-hint card-hint">報稅時要填的數字整理在這裡。<span id="annual-tax-fx"></span></p>
+        <div id="annual-tax-rows"></div>
+        <p class="form-hint chart-note">只是幫你把數字整理好：海外所得要加上配偶和受扶養親屬的，合計達到財政部公告的門檻才需要計入基本所得額；門檻、稅率每年可能調整，以財政部當年公告和券商的年度報表為準。台股買賣價差目前停徵證所稅，不用申報。</p>
+      </div>
       <div class="card">
         <div class="card-header"><h3>請 AI 寫 <span id="annual-y1">--</span> 年的回顧</h3></div>
         <p class="import-step">1. 選一個 AI 開啟（會一起複製提示詞），或先複製再貼到 AI</p>

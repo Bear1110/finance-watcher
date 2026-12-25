@@ -298,6 +298,7 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
     [saved.length === 1, `存了一份回顧（${saved.length}）`],
     [html.includes('<h4>') && html.includes('<strong>存了不少</strong>'), '回顧的標題、粗體照 Markdown 顯示'],
     [await page.locator('#annual-review').inputValue() === '', '存好後貼上的框清空'],
+    [await page.locator('#annual-tax-card').isVisible() && !/undefined|NaN/.test(await page.locator('#annual-tax-card').innerText()), '有股利的年份列出報稅資料'],
   ];
 });
 

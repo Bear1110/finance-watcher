@@ -640,6 +640,7 @@ select option {
 .annual-prompt { margin: 8px 0 16px; }
 .annual-prompt textarea, #annual-review { width: 100%; margin-top: 8px; }
 .annual-saved { border-top: 1px solid var(--divider); padding: 10px 0; }
+.tax-value { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .annual-saved:first-child { border-top: none; }
 .annual-saved > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
 .annual-review-text { overflow-wrap: anywhere; margin-top: 4px; color: var(--text-primary); font-size: 0.9rem; line-height: 1.7; }

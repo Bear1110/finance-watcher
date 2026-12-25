@@ -15,6 +15,33 @@ const actionOrder = (a) => (a === 'BUY' ? 0 : 1);
 export const ledgerOrder = (a, b) => cmp(a.date, b.date) || actionOrder(a.action) - actionOrder(b.action) || a.id - b.id;
 
 /**
+ * The FIFO walk every ledger uses, with no writes: onSell(t, cost, left) for each SELL in ledgerOrder,
+ * with the cost of the lots it took and the shares no lot covered. Returns the lots left.
+ * `costOf(t)`: a BUY's cost per share (default: price plus its fee, lotFromBuy).
+ */
+export function walkFIFO(txns, onSell, costOf = (t) => lotFromBuy(t).cost) {
+  const lots = [];
+  for (const t of [...txns].sort(ledgerOrder)) {
+    if (t.action === 'BUY') {
+      if (t.shares > 0) lots.push({ shares: t.shares, cost: costOf(t) });
+      continue;
+    }
+    const { cost, left } = takeLots(lots, t.shares);
+    onSell(t, cost, left);
+  }
+  return lots;
+}
+
+/**
+ * A SELL's realized P&L after the walk: its stored one when pl_manual or when no lot covered it,
+ * else on the covered shares less fee and tax. `rate` converts its price and costs when the lots'
+ * `cost` is in another currency (TWD lots for a USD sale); 1 keeps the trade's own currency.
+ */
+export const sellPL = (t, cost, left, rate = 1) => (t.pl_manual === 1 || left >= t.shares - 1e-9
+  ? t.realized_pl * rate
+  : ((t.shares - left) * t.price - t.fee - t.tax) * rate - cost);
+
+/**
  * FIFO replay of one symbol's trades (any account): the one rule every ledger uses.
  * Must run inside db.transaction. Writes each SELL's realized_pl when it changed.
  *
@@ -28,22 +55,15 @@ export const ledgerOrder = (a, b) => cmp(a.date, b.date) || actionOrder(a.action
 export function replayTrades(txns) {
   const out = { lots: [], hasBuys: false, market: '', currency: '', uncovered: new Map() };
   const updates = [];
-  for (const t of [...txns].sort(ledgerOrder)) {
-    if (t.action === 'BUY') {
-      out.hasBuys = true;
-      out.market = t.market;
-      out.currency = t.currency;
-      if (t.shares > 0) out.lots.push(lotFromBuy(t));
-      continue;
-    }
-    const { cost, left: remaining } = takeLots(out.lots, t.shares);
-    const pl = (t.shares - remaining) * t.price - cost; // on the shares the lots covered
-    if (t.pl_manual === 1) continue; // consumed what it could; realized_pl is fixed
-    if (remaining > 1e-9) out.uncovered.set(t.id, remaining);
-    if (remaining >= t.shares - 1e-9) continue; // nothing consumed: legacy import, keep stored realized_pl
-    const newPL = round4(pl - t.fee - t.tax);
+  const lastBuy = txns.filter((t) => t.action === 'BUY').sort(ledgerOrder).at(-1);
+  if (lastBuy) Object.assign(out, { hasBuys: true, market: lastBuy.market, currency: lastBuy.currency });
+  out.lots = walkFIFO(txns, (t, cost, left) => {
+    if (t.pl_manual === 1) return; // consumed what it could; realized_pl is fixed
+    if (left > 1e-9) out.uncovered.set(t.id, left);
+    if (left >= t.shares - 1e-9) return; // nothing consumed: legacy import, keep stored realized_pl
+    const newPL = round4(sellPL(t, cost, left));
     if (Math.abs(newPL - t.realized_pl) > 1e-6) updates.push({ id: t.id, pl: newPL });
-  }
+  });
   for (const u of updates) db.update('stock_transactions', u.id, { realized_pl: u.pl });
   return out;
 }

@@ -462,6 +462,23 @@ export function annualizePct(pct, days) {
   return pct == null || !(days > 366) ? null : round2((Math.pow(1 + pct / 100, 365 / days) - 1) * 100);
 }
 
+/** USD→TWD on a date from a daily series: the last day on or before it; `fallback` before the series. */
+export function rateOn(dates, fx, fallback) {
+  return (date) => {
+    let lo = 0;
+    let hi = dates.length - 1;
+    let at = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (dates[mid] <= date) {
+        at = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return at >= 0 ? fx[at] : fallback;
+  };
+}
+
 /**
  * 交易成本: { years, total }, years per calendar year, newest first, in TWD (USD at the day's rate in
  * `fx`): fee, tax, their total as a share of the average value held (the days anything was held), and
@@ -474,12 +491,11 @@ export function yearlyCosts(txns, dates, values, fx) {
   const MIN_HELD_DAYS = 20;
   const years = new Map();
   const at = (map, y, init) => map.get(y) || map.set(y, init()).get(y);
-  let i = 0;
+  const fxAt = rateOn(dates, fx, fx[0]);
   for (const t of txns) {
     if (t.transfer || t.history || isBonusShares(t) || !isDateOnly(t.date) || t.date < dates[0]) continue;
-    while (i + 1 < dates.length && dates[i + 1] <= t.date) i++; // txns are sorted by date
     const r = at(years, t.date.slice(0, 4), () => ({ fee: 0, tax: 0, buys: 0, sells: 0, trades: 0 }));
-    const tw = (v) => toTWD(v, t.currency, fx[i]);
+    const tw = (v) => toTWD(v, t.currency, fxAt(t.date));
     r.fee += tw(t.fee || 0);
     r.tax += tw(t.tax || 0);
     r[t.action === 'BUY' ? 'buys' : 'sells'] += tw(t.shares * t.price);

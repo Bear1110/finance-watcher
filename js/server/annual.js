@@ -6,10 +6,14 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body, storedUSDTWDRate, toTWD, round2, realizedTWD, isBonusShares } from './util.js';
+import { badRequest, body, storedUSDTWDRate, round2, isBonusShares, isCounted, isHistorySell } from './util.js';
+import { lotFromBuy } from './lots.js';
+import { walkFIFO, sellPL } from './ledger.js';
+import { USDTWD_SYMBOL } from './market.js';
 import { queryDividends } from './dividends.js';
 import { buildOverview } from './overview.js';
-import { performance, perfBenchmarks } from './twr.js';
+import { performance, perfBenchmarks, loadPriceHistory } from './twr.js';
+import { rateOn } from './twr_calc.js';
 import { allRecords, savingRate, catName, WORK_INCOME } from './spending.js';
 import { itemKey } from './recurring.js';
 import { profileSection, money, smoney, pct } from './llm.js';
@@ -82,27 +86,36 @@ export function yearCashflow(records, year, today) {
   };
 }
 
-/** Trades, 已實現損益 and 股利 of one year (own account only), per market, in TWD. 交易成本 comes from performance(). */
-export function yearInvesting(year, rate) {
+/** Total per stock, biggest first: [{ symbol, amount }]. */
+const perSymbol = (rows, value) => [...rows.reduce((m, r) => m.set(r.symbol, (m.get(r.symbol) || 0) + value(r)), new Map())]
+  .map(([symbol, amount]) => ({ symbol, amount })).sort((a, b) => b.amount - a.amount);
+
+/**
+ * Trades, 已實現損益 and 股利 of one year (own account only), per market, in TWD at each day's rate
+ * (`fxAt(date)`); 已實現損益 is the ledger's, at the sale day's rate like the 績效 page. 交易成本 comes
+ * from performance().
+ */
+export function yearInvesting(year, fxAt) {
   const trades = db.where('stock_transactions', (t) => t.account_id == null && inYear(year)(t) && !t.is_transfer);
   const divs = queryDividends(String(year));
+  const tw = (v, r) => (r.currency === 'USD' ? v * fxAt(r.date) : v);
+  const gross = (d) => tw((d.amount || 0) + (d.withheld || 0), d);
   const byMarket = (m) => {
     const ts = trades.filter((t) => t.market === m);
     const ds = divs.filter((d) => d.market === m);
-    const tw = (v, t) => toTWD(v, t.currency, rate);
     return {
       buys: sum(ts.filter((t) => t.action === 'BUY' && !isBonusShares(t)), (t) => tw(t.shares * t.price, t)),
       sells: sum(ts.filter((t) => t.action === 'SELL'), (t) => tw(t.shares * t.price, t)),
       trades: ts.length,
-      realized: realizedTWD(ts.filter((t) => t.action === 'SELL'), rate),
+      realized: sum(ts.filter((t) => t.action === 'SELL'), (t) => tw(t.realized_pl || 0, t)),
       dividends: sum(ds, (d) => tw(d.amount || 0, d)),
       withheld: sum(ds, (d) => tw(d.withheld || 0, d)),
       // before withholding: what a 二代健保 threshold looks at
-      biggest_dividend: ds.reduce((mx, d) => Math.max(mx, tw((d.amount || 0) + (d.withheld || 0), d)), 0),
+      biggest_dividend: ds.reduce((mx, d) => Math.max(mx, gross(d)), 0),
+      // per stock before withholding: what a 扣繳憑單 / 1042-S lists
+      gross_symbols: perSymbol(ds, gross),
     };
   };
-  const bySymbol = new Map();
-  for (const d of divs) bySymbol.set(d.symbol, (bySymbol.get(d.symbol) || 0) + toTWD(d.amount || 0, d.currency, rate));
   const TW = byMarket('TW');
   const US = byMarket('US');
   const both = (k) => TW[k] + US[k];
@@ -110,8 +123,48 @@ export function yearInvesting(year, rate) {
     TW,
     US,
     total: { dividends: both('dividends'), withheld: both('withheld'), realized: both('realized') },
-    dividend_symbols: [...bySymbol].map(([symbol, amount]) => ({ symbol, amount })).sort((a, b) => b.amount - a.amount),
+    dividend_symbols: perSymbol(divs, (d) => tw(d.amount || 0, d)),
   };
+}
+
+/**
+ * 已實現損益 of a year's USD sales in TWD, as a tax return counts 財產交易所得: the proceeds at the sale
+ * day's rate less each lot's cost at its buy day's rate, so the dollar's move is part of it. The
+ * ledger's FIFO walk and rules (walkFIFO / sellPL): a pl_manual sale or one no lot covered keeps its
+ * stored P&L, at the sale day's rate. `txns`: own trades of every year.
+ */
+export function usdGainsTWD(txns, year, fxAt) {
+  const counts = inYear(year);
+  const usd = txns.filter((t) => t.currency === 'USD' && t.date <= `${year}-12-31`);
+  let gain = 0;
+  for (const t of usd) if (isHistorySell(t) && counts(t)) gain += (t.realized_pl || 0) * fxAt(t.date); // no lots: kept out of the walk
+  const bySymbol = new Map();
+  for (const t of usd.filter(isCounted)) bySymbol.set(t.symbol, [...(bySymbol.get(t.symbol) || []), t]);
+  for (const list of bySymbol.values()) {
+    walkFIFO(list, (t, cost, left) => {
+      if (counts(t)) gain += sellPL(t, cost, left, fxAt(t.date));
+    }, (t) => lotFromBuy(t).cost * fxAt(t.date));
+  }
+  return gain;
+}
+
+/**
+ * 報稅資料 of a year (TWD at each day's rate), from yearInvesting and usdGainsTWD:
+ * - 國內 (綜合所得稅): 台股 cash payouts before the 二代健保 premium, the premium paid
+ * - 海外所得 (最低稅負制): 美股股利 before the US withholding, plus the USD sales' gains in TWD (a net
+ *   loss counts as 0: losses only offset gains of the same year), and the US tax withheld (creditable
+ *   with a 1042-S)
+ * `any`: something to show. Thresholds and rates are left to the official announcements: none here.
+ */
+export function taxSummary(inv, usGains) {
+  const gross = (m) => inv[m].dividends + inv[m].withheld;
+  const tw = { any: gross('TW') > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols };
+  const counted = Math.max(0, usGains);
+  const us = {
+    any: gross('US') > 0 || usGains !== 0, dividends: gross('US'), withheld: inv.US.withheld,
+    realized: usGains, realized_counted: counted, overseas: gross('US') + counted, symbols: inv.US.gross_symbols,
+  };
+  return { any: tw.any || us.any, tw, us };
 }
 
 /** Return of one calendar year from the performance series (growth index): ALL / TW / US and the benchmarks. */
@@ -149,15 +202,22 @@ export async function annualFacts(year) {
     return g ? { ...g, end: g.start + g.change, investing: g.price + g.dividends } : null;
   };
   const current = String(year) === today.slice(0, 4);
+  // Each day's USD→TWD close (kept since the first trade); today's rate when there is none
+  const fx = loadPriceHistory([USDTWD_SYMBOL])[USDTWD_SYMBOL] || [];
+  const fxAt = rateOn(fx.map((r) => r.date), fx.map((r) => r.close), rate);
+  const investing = yearInvesting(year, fxAt);
+  const usGains = usdGainsTWD(db.where('stock_transactions', (t) => t.account_id == null), year, fxAt);
   return {
     year,
     today,
     current,
     rate,
+    fx_daily: fx.length > 0,
     net_worth: growth(year),
     prev_net_worth: growth(year - 1),
     cashflow: yearCashflow(allRecords(), year, today),
-    investing: yearInvesting(year, rate),
+    investing,
+    tax: taxSummary(investing, usGains),
     returns: yearReturns(perf, year),
     // 交易成本 as the 績效 page counts it (from the 起算日, at each day's rate)
     costs: perf?.costs?.years.find((c) => c.year === String(year)) || null,
@@ -195,7 +255,7 @@ export function annualPrompt(f, { profile, names = {}, previous = null }) {
   const cf = f.cashflow;
   const inv = f.investing;
   let sb = `你是一位專業的個人財務顧問。請幫使用者做 ${y} 年的年度財務回顧（使用者在台灣，資料來自使用者自己記錄的個人資產與記帳 App）。
-金額單位為新台幣，美元依目前匯率 ${f.rate.toFixed(2)} 換算；不含使用者替別人代管的資金與持股。
+金額單位為新台幣；美元在淨資產與持股依目前匯率 ${f.rate.toFixed(2)} 換算，股利、買賣與已實現損益依當天匯率換算；不含使用者替別人代管的資金與持股。
 ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「到目前為止」的回顧，並提醒年底前還能做的事。\n` : ''}回答使用繁體中文、數字用千分位。
 
 `;
@@ -240,6 +300,16 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   if (c) sb += `- 交易成本：手續費＋交易稅 ${money(c.total)}${c.cost_pct != null ? `，佔平均投資市值 ${c.cost_pct.toFixed(2)}%，週轉率 ${c.turnover_pct.toFixed(2)}%（買進與賣出取小者 ÷ 平均市值）` : ''}\n`;
   if (inv.dividend_symbols.length) sb += `- 股利來源：${inv.dividend_symbols.slice(0, 8).map((d) => `${name(names, d.symbol)} ${money(d.amount)}`).join('、')}\n`;
   if (f.holdings?.length) sb += `- 目前持股（市值佔股票比例）：${f.holdings.map((h) => `${name(names, h.symbol)} ${h.pct.toFixed(1)}%`).join('、')}\n`;
+
+  const t = f.tax;
+  if (t.any) {
+    sb += `\n# 報稅資料（${y} 年度所得，${y + 1} 年 5 月申報；${f.fx_daily ? '依當天匯率' : '沒有每日匯率，依目前匯率'}估算，以券商年度報表為準）\n\n`;
+    if (t.tw.any) sb += `- 台股現金配息合計（含被扣的補充保費）${money(t.tw.dividends)}；已扣二代健保補充保費 ${money(t.tw.nhi)}。ETF 的配息可能含收益平準金等不算股利所得的部分，股利所得以扣繳憑單為準\n`;
+    if (t.us.any) {
+      sb += `- 海外所得（最低稅負制）${money(t.us.overseas)}：美股股利（預扣前）${money(t.us.dividends)}＋已實現損益（台幣計，含匯差）${smoney(t.us.realized)}${t.us.realized < 0 ? '（虧損以 0 計）' : ''}；只有這個申報戶自己的帳戶，配偶與受扶養親屬的海外所得要另外加\n`;
+      if (t.us.withheld) sb += `- 美國已預扣的稅 ${money(t.us.withheld)}（有券商的 1042-S 可用來扣抵基本稅額）\n`;
+    }
+  }
 
   if (previous) {
     const text = previous.review.length > PREVIOUS_MAX ? `${previous.review.slice(0, PREVIOUS_MAX)}…（以下省略）` : previous.review;

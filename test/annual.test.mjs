@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as db from '../js/server/db.js';
 import { handle } from '../js/server/router.js';
-import { yearCashflow, yearInvesting, yearReturns, annualPrompt } from '../js/server/annual.js';
+import { yearCashflow, yearInvesting, yearReturns, annualPrompt, taxSummary, usdGainsTWD } from '../js/server/annual.js';
 import { noteTags } from '../js/server/expenses.js';
 
 beforeEach(() => db._reset());
@@ -55,10 +55,11 @@ test('yearInvesting: own account trades of the year per market, realized, divide
   db.insert('stock_transactions', { symbol: 'VOO', market: 'US', currency: 'USD', action: 'BUY', shares: 1, price: 500, fee: 1, date: '2026-03-01', account_id: 7 }); // managed: not counted
   db.insert('dividends', { symbol: 'VOO', market: 'US', currency: 'USD', amount: 7, withheld: 3, date: '2026-04-01' });
   db.insert('dividends', { symbol: '0050.TW', market: 'TW', currency: 'TWD', amount: 25000, date: '2026-07-20' });
-  const inv = yearInvesting(2026, 30);
+  const inv = yearInvesting(2026, (date) => (date < '2026-04-01' ? 31 : 30)); // each day's rate
   assert.deepEqual([inv.TW.buys, inv.TW.sells, inv.TW.trades, inv.TW.realized, inv.TW.dividends], [50000, 30000, 2, 4890, 25000]);
   assert.deepEqual([inv.US.trades, inv.US.dividends, inv.US.withheld, inv.US.biggest_dividend], [0, 210, 90, 300]);
   assert.deepEqual(inv.dividend_symbols.map((d) => d.symbol), ['0050.TW', 'VOO']);
+  assert.deepEqual(inv.US.gross_symbols, [{ symbol: 'VOO', amount: 300 }]); // before withholding, for the 1042-S
 });
 
 test('yearReturns: from the last close of last year to the last close of the year; a late start from its first value', () => {
@@ -79,12 +80,13 @@ test('yearReturns: from the last close of last year to the last close of the yea
 });
 
 const facts = {
-  year: 2026, today: '2026-12-25', current: true, rate: 32,
+  year: 2026, today: '2026-12-25', current: true, rate: 32, fx_daily: true,
   net_worth: { from: '2025-12-31', to: '2026-12-25', start: 1_000_000, change: 300_000, price: 150_000, dividends: 30_000, other: 0, savings: 120_000, end: 1_300_000, investing: 180_000 },
   prev_net_worth: null,
   cashflow: yearCashflow([], 2026, '2026-12-25'),
   investing: { TW: { buys: 0, sells: 0, trades: 0, realized: 0, dividends: 30_000, withheld: 0, biggest_dividend: 30_000 }, US: { trades: 0, dividends: 0 }, dividend_symbols: [{ symbol: '0050.TW', amount: 30_000 }], total: { dividends: 30_000, withheld: 0, realized: 0 } },
   costs: { year: '2026', total: 1200, cost_pct: 0.1, turnover_pct: 5 },
+  tax: { any: true, tw: { any: true, dividends: 30_000, nhi: 633, symbols: [] }, us: { any: true, dividends: 3_000, withheld: 900, realized: -5_000, realized_counted: 0, overseas: 3_000, symbols: [] } },
   returns: { to: '2026-12-24', partial: false, markets: { ALL: 12.3, TW: 12.3, US: null }, bench: [{ label: '台灣50 (0050)', pct: 15 }] },
   holdings: [{ symbol: '0050.TW', value: 1, pct: 100 }],
 };
@@ -98,6 +100,10 @@ test('annualPrompt: the year so far, the answer format, last year\'s review to f
   assert.match(p, /台灣50 \(0050\) \+15\.00%/);
   assert.match(p, /0050\.TW 元大台灣50/);
   assert.match(p, /儲蓄率 40%/);
+  assert.match(p, /# 報稅資料（2026 年度所得，2027 年 5 月申報/);
+  assert.match(p, /海外所得（最低稅負制）3,000：美股股利（預扣前）3,000＋已實現損益（台幣計，含匯差）-5,000（虧損以 0 計）/);
+  assert.match(p, /依當天匯率估算/);
+  assert.match(p, /美國已預扣的稅 900/);
   assert.match(p, /交易成本：手續費＋交易稅 1,200，佔平均投資市值 0\.10%，週轉率 5\.00%/);
   assert.match(p, /## 去年的計畫做到了沒有/);
   assert.match(p, /以財政部、健保署當年度公告為準/);
@@ -133,4 +139,34 @@ test('deleting a review returns it, 復原 puts it back unless that year has a n
   const { years, default: def } = await call('GET', '/api/annual/years');
   assert.ok(years.includes(Number(db.today().slice(0, 4))));
   assert.ok(years.includes(def));
+});
+
+test('taxSummary: 台股 dividends before the premium; 海外所得 = 美股 dividends before withholding + gains (a loss counts as 0)', () => {
+  const inv = {
+    TW: { dividends: 29_367, withheld: 633, gross_symbols: [{ symbol: '0056.TW', amount: 30_000 }] },
+    US: { dividends: 2_100, withheld: 900, gross_symbols: [] },
+  };
+  const t = taxSummary(inv, 10_000);
+  assert.deepEqual([t.tw.dividends, t.tw.nhi], [30_000, 633]);
+  assert.deepEqual([t.us.dividends, t.us.withheld, t.us.realized_counted, t.us.overseas], [3_000, 900, 10_000, 13_000]);
+  assert.deepEqual([t.any, t.tw.any, t.us.any], [true, true, true]);
+  const loss = taxSummary(inv, -4_000);
+  assert.deepEqual([loss.us.realized, loss.us.realized_counted, loss.us.overseas], [-4_000, 0, 3_000]);
+  const none = taxSummary({ TW: { dividends: 0, withheld: 0, gross_symbols: [] }, US: { dividends: 0, withheld: 0, gross_symbols: [] } }, 0);
+  assert.equal(none.any, false);
+});
+
+test('usdGainsTWD: proceeds at the sale day\'s rate less each lot\'s cost at its own day\'s rate (the dollar\'s move counts)', () => {
+  const t = (o) => ({ symbol: 'VOO', market: 'US', currency: 'USD', fee: 0, tax: 0, ...o });
+  const txns = [
+    t({ action: 'BUY', shares: 10, price: 100, date: '2025-03-01' }), // NT$ 28,000 at 28
+    t({ action: 'BUY', shares: 10, price: 100, fee: 10, date: '2025-09-01' }), // US$ 1,010 at 30: NT$ 30,300
+    t({ action: 'SELL', shares: 15, price: 100, fee: 5, date: '2026-05-01', realized_pl: -10 }), // no gain in dollars
+    t({ action: 'SELL', shares: 1, price: 50, date: '2026-06-01', realized_pl: 20, pl_manual: 1, lots_consumed: 0 }), // imported history sale
+    t({ action: 'SELL', shares: 2, price: 120, date: '2026-07-01', realized_pl: 30, pl_manual: 1, lots_consumed: 1 }), // manual P&L: kept, like the ledger
+  ];
+  const fxAt = (d) => (d < '2025-06' ? 28 : d < '2026' ? 30 : 32);
+  // (1500 − 5) × 32 − (28,000 + 5 × 101 × 30) + 20 × 32
+  assert.equal(Math.round(usdGainsTWD(txns, 2026, fxAt)), 47840 - 43150 + 640 + 30 * 32);
+  assert.equal(usdGainsTWD(txns, 2025, fxAt), 0);
 });
