@@ -258,6 +258,32 @@ await flow('每頁有自己的網址，上一頁回上一頁', async (page) => {
   ];
 });
 
+await flow('上一頁的捲動位置不被瀏覽器蓋掉；直接開子頁面的返回是設定', async (page) => {
+  await tapNav(page, 'stocks');
+  await page.locator('.sub-tab-btn[data-subtab="transactions"]').click();
+  await page.waitForTimeout(700);
+  await page.evaluate(() => window.scrollTo(0, 1500));
+  await page.waitForTimeout(300);
+  await tapNav(page, 'expenses');
+  await page.evaluate(() => window.scrollTo(0, 400));
+  await page.waitForTimeout(300);
+  const exp = await scrollY(page);
+  await page.goBack();
+  await page.waitForTimeout(900);
+  await page.goForward();
+  await page.waitForTimeout(900);
+  const again = await scrollY(page);
+  await page.goto(page.url().replace(/#.*$/, '') + '#annual');
+  await page.reload();
+  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForTimeout(1200);
+  const back = await page.locator('#tab-annual > .back-link').innerText();
+  return [
+    [exp > 0 && Math.abs(again - exp) < 5, `收支捲到 ${exp}，上一頁再下一頁回來在 ${again}`],
+    [back.includes('設定'), `直接開 #annual 的返回寫「${back}」`],
+  ];
+});
+
 await flow('年度總覽：產生提示詞、存回顧', async (page) => {
   await page.evaluate(() => window.goToTab('annual'));
   await page.waitForFunction(() => document.getElementById('annual-prompt').value.length > 0);

@@ -549,7 +549,8 @@ function initTapTips() {
 // Every page has its own #address (ROUTES), so the browser's back button returns to the previous page
 // and a page can be bookmarked or reloaded where it was. 股票's sub-tabs are pages of their own
 // (#holdings, #transactions …): the nav highlights 股票 for them. Pages without a nav button (#managed,
-// #ai) keep the nav tab they were opened from highlighted; their ‹ back link returns there.
+// #ai, #annual: `parent`) keep the nav tab they were opened from highlighted (opened straight from an address:
+// their parent) and their ‹ back link returns there.
 const ROUTES = {
   overview: { tab: 'dashboard' },
   holdings: { tab: 'stocks', sub: 'holdings' },
@@ -560,11 +561,10 @@ const ROUTES = {
   dividends: { tab: 'stocks', sub: 'dividends' },
   expenses: { tab: 'expenses' },
   settings: { tab: 'settings' },
-  managed: { tab: 'managed' },
-  ai: { tab: 'llm' },
-  annual: { tab: 'annual' },
+  managed: { tab: 'managed', parent: 'settings' },
+  ai: { tab: 'llm', parent: 'settings' },
+  annual: { tab: 'annual', parent: 'settings' },
 };
-const SUB_PAGES = new Set(['managed', 'llm', 'annual']);
 const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
 /** The route of a page (股票: the sub-tab it was last on) */
 const routeOf = (tab, sub = tab === 'stocks' && document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab) =>
@@ -577,19 +577,22 @@ const _tabScroll = new Map();
 let _shown = ''; // route on screen
 let _routeTop = false; // set by go(): the next page starts at the top
 let _routeDone = null; // go()'s promise: resolved once the page it asked for has loaded
+history.scrollRestoration = 'manual'; // navigate() puts each page where it was; the browser restoring first would be saved as the page left
 
 /** Draws the page the address names (on hashchange: back / forward, go(), a typed address). */
 function navigate() {
   const name = routeName();
-  const { tab, sub } = ROUTES[name];
+  const { tab, sub, parent } = ROUTES[name];
   const top = _routeTop;
   const done = _routeDone;
   _routeTop = false;
   _routeDone = null;
   if (_shown) _tabScroll.set(_shown, window.scrollY);
   const same = _shown === name;
+  const first = !_shown;
   _shown = name;
-  if (SUB_PAGES.has(tab)) {
+  if (parent) {
+    if (first) document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === parent)); // opened from an address
     const label = activeNav().querySelector('.tab-label').textContent;
     document.querySelectorAll(`#tab-${tab} > .back-link`).forEach(b => { b.textContent = `‹ ${label}`; });
   } else {
@@ -605,7 +608,7 @@ function navigate() {
   const y = top || same ? 0 : _tabScroll.get(name) || 0;
   window.scrollTo({ top: y, behavior: 'instant' });
   const at = window.scrollY; // less than y while the page is still short (a list that loads again)
-  const loaded = Promise.resolve(onTabActivated(tab)).then(() => {
+  const loaded = new Promise(resolve => resolve(onTabActivated(tab))).then(() => { // a throw still settles go()
     if (at !== y && window.scrollY === at) window.scrollTo({ top: y, behavior: 'instant' }); // not scrolled meanwhile
   });
   loaded.finally(() => done?.());
@@ -617,6 +620,8 @@ window.addEventListener('hashchange', () => navigate());
 /** Go to a route (a new history entry); resolves once that page has loaded. The page it is on → drawn again from the top. */
 function go(name, { top = false } = {}) {
   _routeTop = top;
+  _routeDone?.(); // an earlier go() whose page never came (this one replaces it): don't leave it waiting
+  _routeDone = null;
   if (routeName() === name && (location.hash || name === 'overview')) return navigate();
   return new Promise(resolve => { _routeDone = resolve; location.hash = name; });
 }
@@ -768,16 +773,15 @@ function dsTime(t) {
   return todayStr() === localDateStr(d) ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }
 
-/** One chip: kind 'ok' | 'warn' | 'info'; the icon says it too. */
+/** One item: kind 'ok' | 'warn'; the icon says it too. */
 const dsItem = (kind, text, title = '', action = '') =>
   `<span class="ds-item ds-${kind}"${title ? ` title="${escapeAttr(title)}"` : ''}><span class="ds-icon" aria-hidden="true">${CHECK_ICONS[kind]}</span>${text}${action}</span>`;
 
 function renderDataStatus() {
   const ov = _overview;
   const top = document.getElementById('data-status');
-  const err = !_dsLoadError ? ''
-    : ov ? dsItem('warn', `重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, ' <button type="button" class="ds-action" onclick="loadDashboard()">重試</button>')
-    : dsItem('warn', `讀取失敗：${escapeHtml(_dsLoadError)}`, '', ' <button type="button" class="ds-action" onclick="loadDashboard()">重新讀取</button>');
+  const [text, title, label] = ov ? [`重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, '重試'] : [`讀取失敗：${escapeHtml(_dsLoadError)}`, '', '重新讀取'];
+  const err = _dsLoadError ? dsItem('warn', text, title, ` <button type="button" class="ds-action" onclick="loadDashboard()">${label}</button>`) : '';
   if (top.innerHTML !== err) top.innerHTML = err;
   top.hidden = !err;
 
@@ -904,7 +908,7 @@ function renderGettingStarted(done) {
       <div class="check-detail">${done[s.key] ? '已完成' : s.hint}</div>
     </li>`).join('');
   document.getElementById('gs-storage').innerHTML = window.fwCloud?.()?.email ? '紀錄會同步到你 Google 雲端硬碟裡的試算表。'
-    : '紀錄先存在這台裝置；想換裝置也看得到，到 <a href="#" onclick="goToTab(\'settings\');return false">設定 › 帳號與同步</a> 用 Google 登入。';
+    : '紀錄先存在這台裝置；想換裝置也看得到，到 <a href="#settings" onclick="goToTab(\'settings\');return false">設定 › 帳號與同步</a> 用 Google 登入。';
 }
 
 function hideGettingStarted() {
@@ -2330,7 +2334,7 @@ async function loadStressTest() {
 
   const hints = [max
     ? `細線是你能接受的跌幅（淨資產 −${max}%）。`
-    : '到 <a href="#" onclick="goToTab(\'llm\'); return false">AI 分析 › 關於你</a> 填「可接受的最大跌幅」，這裡會標出超過的情境。'];
+    : '到 <a href="#ai" onclick="goToTab(\'llm\'); return false">AI 分析 › 關於你</a> 填「可接受的最大跌幅」，這裡會標出超過的情境。'];
   if (st.big.length) {
     const list = st.big.map(bigExpenseLabel).join('、');
     hints.push(`${st.years} 年內的大筆支出：${list}。` + (
@@ -3139,7 +3143,7 @@ async function loadDataCheckBadge() {
     d = await getDataCheck();
   } catch (_) { return; }
   const warns = dataCheckWarnings(d).length;
-  badge.innerHTML = warns ? ` · <a href="#" onclick="goToTab('settings');return false">⚠ 資料檢查 ${warns} 項提醒</a>` : '';
+  badge.innerHTML = warns ? ` · <a href="#settings" onclick="goToTab('settings');return false">⚠ 資料檢查 ${warns} 項提醒</a>` : '';
 }
 
 
@@ -3154,58 +3158,51 @@ const savedAt = (s) => (s ? localDateStr(new Date(s.replace(' ', 'T') + 'Z')).re
 /** Draws the year's numbers, its prompt and the saved reviews; `year` omitted: the one on screen, else the default. */
 async function loadAnnual(year = _annualYear) {
   try {
-    const years = await api('/api/annual/years');
-    // Early in the year the one to look back on is last year
-    const now = new Date();
-    if (!years.includes(year)) year = now.getMonth() < 2 && years.includes(now.getFullYear() - 1) ? now.getFullYear() - 1 : years[0];
+    const [{ years, default: def }, reviews] = await Promise.all([api('/api/annual/years'), api('/api/annual/reviews')]);
+    if (!years.includes(year)) year = def;
     _annualYear = year;
     const sel = document.getElementById('annual-year');
-    sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
-    segmentSelect(sel);
+    fillYearFilter(sel, years.map(String), null);
     sel.value = String(year);
     document.getElementById('annual-y1').textContent = year;
     document.getElementById('annual-y2').textContent = year;
+    renderAnnualReviews(reviews);
     document.getElementById('annual-stats').innerHTML = '<p class="form-hint"><span class="spinner" aria-hidden="true"></span>計算中…</p>';
-    const [{ facts, review }, { prompt }, reviews] = await Promise.all([
-      api(`/api/annual/${year}`), api(`/api/annual/${year}/prompt`, { method: 'POST' }), api('/api/annual/reviews'),
-    ]);
+    const { facts, prompt } = await api(`/api/annual/${year}`);
     if (year !== _annualYear) return; // another year was picked meanwhile
     renderAnnualStats(facts);
     document.getElementById('annual-prompt').value = prompt;
-    document.getElementById('annual-review-note').textContent = review
-      ? `已存 ${year} 年的回顧（${savedAt(review.updated_at)}，在下面）；再貼一次儲存會換成新的。`
-      : (reviews.some(r => r.year === year - 1) ? `提示詞裡已帶上 ${year - 1} 年存下的回顧，AI 會對照去年的計畫。` : '');
-    renderAnnualSaved(reviews);
   } catch (err) {
     showToast('載入年度總覽失敗：' + err.message, 'error');
   }
 }
 
-/** The year's key numbers as stat tiles (privacy mode masks amounts like everywhere else). */
+/** The year's key numbers as stat tiles (all worked out in js/server/annual.js; privacy mode masks amounts). */
 function renderAnnualStats(f) {
   const nw = f.net_worth;
   const cf = f.cashflow;
-  const inv = f.investing;
+  const total = f.investing.total;
   const r = f.returns;
   const tile = (label, value, sub = '') => `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${sub}</div>` : ''}</div>`;
-  const vsPrev = (cur, prev) => (prev > 0 ? `去年 ${fmtTWD(prev)}（${fmtPct((cur / prev - 1) * 100)}）` : '');
+  const lastYear = cf.up_to ? '去年同期' : '去年';
+  const vsPrev = (prev, pct) => (pct == null ? '' : `${lastYear} ${fmtTWD(prev)}（${fmtPct(pct)}）`);
   const groups = [];
   groups.push(['淨資產', nw ? [
-    tile(`${f.current ? '今年到目前' : '全年'}變化`, plSpan(nw.change), `${fmtTWD(nw.start)} → ${fmtTWD(nw.start + nw.change)}${nw.partial ? '（年中才開始記錄）' : ''}`),
-    tile('來自投資', plSpan(nw.price + nw.dividends), `股價 ${fmtTWD(nw.price)} · 股利 ${fmtTWD(nw.dividends)}`),
+    tile(`${f.current ? '今年到目前' : '全年'}變化`, plSpan(nw.change), `${fmtTWD(nw.start)} → ${fmtTWD(nw.end)}${nw.partial ? '（年中才開始記錄）' : ''}`),
+    tile('來自投資', plSpan(nw.investing), `股價 ${fmtTWD(nw.price)} · 股利 ${fmtTWD(nw.dividends)}`),
+    ...(nw.other ? [tile('其他資產', plSpan(nw.other), '自己填的價值變化')] : []),
     tile('存入與其他', plSpan(nw.savings), '變化扣掉投資賺的：存下來的錢等'),
   ] : [tile('變化', '--', '這一年的資產快照不夠，算不出來')]]);
   groups.push(['收支', cf.months ? [
-    tile('收入', fmtTWD(cf.income), vsPrev(cf.income, cf.prev?.income)),
-    tile('支出', fmtTWD(cf.expense), vsPrev(cf.expense, cf.prev?.expense)),
-    tile('儲蓄率', cf.saving_rate == null ? '--' : `${fmtNum(cf.saving_rate, 1)}%`, `${cf.months} 個月有記帳${cf.prev?.saving_rate != null ? ` · 去年 ${fmtNum(cf.prev.saving_rate, 1)}%` : ''}`),
+    tile('收入', fmtTWD(cf.income), vsPrev(cf.prev?.income, cf.income_change)),
+    tile('支出', fmtTWD(cf.expense), vsPrev(cf.prev?.expense, cf.expense_change)),
+    tile('儲蓄率', rateText(cf.saving_rate), `${cf.months} 個月有記帳${cf.prev?.saving_rate != null ? ` · ${lastYear} ${rateText(cf.prev.saving_rate)}` : ''}`),
   ] : [tile('收支', '--', '這一年沒有記帳')]]);
-  const sumBoth = k => inv.TW[k] + inv.US[k];
   const bench = r && r.bench.length ? r.bench.map(b => `${b.label} ${fmtPct(b.pct)}`).join(' · ') : '';
   groups.push(['投資', [
     tile('報酬率', r && r.markets.ALL != null ? plSpan(r.markets.ALL, fmtPct) : '--', bench ? `同期 ${bench}` : ''),
-    tile('股利', fmtTWD(sumBoth('dividends')), sumBoth('withheld') ? `另被預扣 ${fmtTWD(sumBoth('withheld'))}` : ''),
-    tile('已實現損益', plSpan(sumBoth('realized')), `手續費＋稅 ${fmtTWD(sumBoth('costs'))}`),
+    tile('股利', fmtTWD(total.dividends), total.withheld ? `另被預扣 ${fmtTWD(total.withheld)}` : ''),
+    tile('已實現損益', plSpan(total.realized), `手續費＋稅 ${fmtTWD(total.costs)}`),
   ]]);
   document.getElementById('annual-stats').innerHTML = groups.map(([label, tiles]) =>
     `<div class="stats-group-label">${label}</div><div class="dash-stats">${tiles.join('')}</div>`).join('');
@@ -3232,16 +3229,24 @@ function reviewHTML(text) {
   return html + (list ? '</ul>' : '');
 }
 
-/** Saved reviews, newest first, each folded (the year on screen open). */
-function renderAnnualSaved(reviews) {
+/** Saved reviews, newest first, each folded (the year on screen open), and the note under the paste box. */
+function renderAnnualReviews(reviews) {
+  const y = _annualYear;
+  const mine = reviews.find(r => r.year === y);
+  document.getElementById('annual-review-note').textContent = mine
+    ? `已存 ${y} 年的回顧（${savedAt(mine.updated_at)}，在下面）；再貼一次儲存會換成新的。`
+    : (reviews.some(r => r.year === y - 1) ? `提示詞裡已帶上 ${y - 1} 年存下的回顧，AI 會對照去年的計畫。` : '');
   document.getElementById('annual-saved-card').hidden = !reviews.length;
   document.getElementById('annual-saved').innerHTML = reviews.map(r => `
-    <details class="annual-saved"${r.year === _annualYear ? ' open' : ''}>
+    <details class="annual-saved"${r.year === y ? ' open' : ''}>
       <summary>${r.year} 年<span class="card-meta">存於 ${savedAt(r.updated_at)}</span></summary>
       <div class="annual-review-text">${reviewHTML(r.review)}</div>
       <div class="form-actions"><button type="button" class="btn btn-outline btn-sm" onclick="withBusy(this, () => deleteAnnualReview(${r.year}))">刪除</button></div>
     </details>`).join('');
 }
+
+/** Saving or deleting changes only the saved list (the numbers and the prompt stay) */
+const reloadAnnualReviews = async () => renderAnnualReviews(await api('/api/annual/reviews'));
 
 async function submitAnnualReview() {
   const box = document.getElementById('annual-review');
@@ -3251,7 +3256,7 @@ async function submitAnnualReview() {
     await api(`/api/annual/${_annualYear}`, { method: 'PUT', body: JSON.stringify({ review }) });
     box.value = ''; // it's in 存下來的回顧 now
     showToast(`已存 ${_annualYear} 年的回顧`, 'success');
-    await loadAnnual();
+    await reloadAnnualReviews();
   } catch (err) {
     showToast('儲存失敗：' + err.message, 'error');
   }
@@ -3259,8 +3264,8 @@ async function submitAnnualReview() {
 
 async function deleteAnnualReview(year) {
   const { rows } = await api(`/api/annual/${year}`, { method: 'DELETE' });
-  if (rows.length) undoToast(`已刪除 ${year} 年的回顧`, { path: '/api/annual/restore', rows, noun: '回顧', reload: loadAnnual });
-  await loadAnnual();
+  if (rows.length) undoToast(`已刪除 ${year} 年的回顧`, { path: '/api/annual/restore', rows, noun: '回顧', reload: reloadAnnualReviews });
+  await reloadAnnualReviews();
 }
 
 const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };

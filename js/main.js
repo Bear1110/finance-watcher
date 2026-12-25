@@ -144,11 +144,8 @@ const STATUS_TEXT = {
 
 const SYNC_ICON = { synced: 'cloud-check', pending: 'cloud-up', syncing: 'cloud-sync' }; // the rest: cloud-off
 
-/** For the page (app.js 資料狀態): where the data stands with the sheet. */
-window.fwCloud = () => ({
-  status: sync.state.status, error: sync.state.error, lastSync: sync.state.lastSync,
-  email: sync.auth.getEmail(), configured: sync.auth.isConfigured(), pending: db.pendingCount(),
-});
+/** For the page (app.js 開始使用): signed in or not. */
+window.fwCloud = () => ({ email: sync.auth.getEmail() });
 
 function renderCloudStatus() {
   const st = sync.state;

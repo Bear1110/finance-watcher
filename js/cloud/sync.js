@@ -20,7 +20,7 @@ let again = false;
 let timer = null;
 let expiryTimer = null;
 const listeners = new Set();
-const LAST_SYNC_KEY = 'fw.lastSync'; // 上次成功同步的時間：重新整理後還看得到（總覽「資料狀態」）
+const LAST_SYNC_KEY = 'fw.lastSync'; // 上次成功同步的時間：重新整理後還看得到（右上角同步狀態、設定 › 帳號與同步）
 function savedLastSync() {
   try { const t = localStorage.getItem(LAST_SYNC_KEY); return t ? new Date(t) : null; } catch { return null; }
 }

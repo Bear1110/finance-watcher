@@ -6,7 +6,8 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body, storedUSDTWDRate, toTWD, round2 } from './util.js';
+import { badRequest, body, storedUSDTWDRate, toTWD, round2, realizedTWD, isBonusShares } from './util.js';
+import { queryDividends } from './dividends.js';
 import { buildOverview } from './overview.js';
 import { performance, perfBenchmarks } from './twr.js';
 import { allRecords, savingRate, catName, WORK_INCOME } from './spending.js';
@@ -23,11 +24,18 @@ const PREVIOUS_MAX = 6000; // last year's review in the prompt: its plans, not e
 
 const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 const inYear = (year) => (r) => typeof r.date === 'string' && r.date.startsWith(`${year}-`);
+/** % change against a base; null without a base */
+const changePct = (cur, prev) => (prev > 0 ? round2((cur / prev - 1) * 100) : null);
 
-/** 收支 of one year against the year before: totals, 儲蓄率, categories, the biggest single expenses, 每月固定. */
-export function yearCashflow(records, year) {
-  const cur = records.filter(inYear(year));
-  const prev = records.filter(inYear(year - 1));
+/**
+ * 收支 of one year against the year before: totals, 儲蓄率, categories, the biggest single expenses, fixed costs.
+ * A year still in progress counts up to today (not entries planned after it) against the same days of last year.
+ */
+export function yearCashflow(records, year, today) {
+  const upTo = String(year) === today.slice(0, 4) ? today.slice(5) : '12-31';
+  const span = (y) => (r) => inYear(y)(r) && r.date.slice(5, 10) <= upTo;
+  const cur = records.filter(span(year));
+  const prev = records.filter(span(year - 1));
   const totals = (rows) => {
     const income = sum(rows.filter((e) => e.type === 'income'), (e) => e.amount_twd);
     const work = sum(rows.filter((e) => e.type === 'income' && WORK_INCOME.has(e.category)), (e) => e.amount_twd);
@@ -59,9 +67,14 @@ export function yearCashflow(records, year) {
   const fixed = [...fixedKeys].map((k) => items.get(k))
     .map((it) => ({ category: catName(it.latest.category), note: it.latest.note || '', months: it.months.size, total: it.total }))
     .sort((a, b) => b.total - a.total);
+  const now = totals(cur);
+  const before = prev.length ? totals(prev) : null;
   return {
-    ...totals(cur),
-    prev: prev.length ? totals(prev) : null,
+    ...now,
+    up_to: upTo === '12-31' ? null : upTo, // 'MM-DD': both years cut there
+    prev: before,
+    income_change: before && changePct(now.income, before.income),
+    expense_change: before && changePct(now.expense, before.expense),
     categories: [...cats].map(([category, [amount, before]]) => ({ category, amount, prev: before })).filter((c) => c.amount > 0).sort((a, b) => b.amount - a.amount),
     largest: cur.filter((e) => e.type !== 'income' && !fixedKeys.has(itemKey(e))).sort((a, b) => b.amount_twd - a.amount_twd).slice(0, LARGEST)
       .map((e) => ({ date: e.date, category: catName(e.category), note: e.note || '', amount: e.amount_twd })),
@@ -71,29 +84,33 @@ export function yearCashflow(records, year) {
 
 /** Trades, costs, 已實現損益 and 股利 of one year (own account only), per market, in TWD. */
 export function yearInvesting(year, rate) {
-  const own = (t) => t.account_id == null;
-  const trades = db.where('stock_transactions', (t) => own(t) && inYear(year)(t) && !(t.transfer || t.is_transfer));
-  const divs = db.where('dividends', inYear(year));
+  const trades = db.where('stock_transactions', (t) => t.account_id == null && inYear(year)(t) && !t.is_transfer);
+  const divs = queryDividends(String(year));
   const byMarket = (m) => {
     const ts = trades.filter((t) => t.market === m);
     const ds = divs.filter((d) => d.market === m);
     const tw = (v, t) => toTWD(v, t.currency, rate);
     return {
-      buys: sum(ts.filter((t) => t.action === 'BUY'), (t) => tw(t.shares * t.price, t)),
+      buys: sum(ts.filter((t) => t.action === 'BUY' && !isBonusShares(t)), (t) => tw(t.shares * t.price, t)),
       sells: sum(ts.filter((t) => t.action === 'SELL'), (t) => tw(t.shares * t.price, t)),
       trades: ts.length,
       costs: sum(ts, (t) => tw((t.fee || 0) + (t.tax || 0), t)),
-      realized: sum(ts.filter((t) => t.action === 'SELL'), (t) => tw(t.realized_pl || 0, t)),
+      realized: realizedTWD(ts.filter((t) => t.action === 'SELL'), rate),
       dividends: sum(ds, (d) => tw(d.amount || 0, d)),
       withheld: sum(ds, (d) => tw(d.withheld || 0, d)),
+      // before withholding: what a 二代健保 threshold looks at
       biggest_dividend: ds.reduce((mx, d) => Math.max(mx, tw((d.amount || 0) + (d.withheld || 0), d)), 0),
     };
   };
   const bySymbol = new Map();
   for (const d of divs) bySymbol.set(d.symbol, (bySymbol.get(d.symbol) || 0) + toTWD(d.amount || 0, d.currency, rate));
+  const TW = byMarket('TW');
+  const US = byMarket('US');
+  const both = (k) => TW[k] + US[k];
   return {
-    TW: byMarket('TW'),
-    US: byMarket('US'),
+    TW,
+    US,
+    total: { dividends: both('dividends'), withheld: both('withheld'), realized: both('realized'), costs: both('costs') },
     dividend_symbols: [...bySymbol].map(([symbol, amount]) => ({ symbol, amount })).sort((a, b) => b.amount - a.amount),
   };
 }
@@ -108,8 +125,10 @@ export function yearReturns(perf, year) {
   const ret = (vals) => {
     if (!vals) return null;
     let b = Math.max(startIdx, 0);
-    while (b < endIdx && vals[b] == null) b++; // started during the year: from its first value
-    return vals[b] && vals[endIdx] != null ? round2((vals[endIdx] / vals[b] - 1) * 100) : null;
+    let e = endIdx;
+    while (b < e && vals[b] == null) b++; // started during the year: from its first value
+    while (e > b && vals[e] == null) e--; // sold out during the year: up to its last value
+    return e > b && vals[b] && vals[e] != null ? round2((vals[e] / vals[b] - 1) * 100) : null;
   };
   return {
     to: s.dates[endIdx],
@@ -126,7 +145,10 @@ export async function annualFacts(year) {
   const soft = (p) => Promise.resolve(p).catch(() => null);
   const [built, perf] = await Promise.all([soft(buildOverview()), soft(performance())]);
   const ov = built && built.overview;
-  const growth = (y) => (ov && ov.years.find((g) => g.year === y)) || null;
+  const growth = (y) => {
+    const g = ov && ov.years.find((x) => x.year === y);
+    return g ? { ...g, end: g.start + g.change, investing: g.price + g.dividends } : null;
+  };
   const current = String(year) === today.slice(0, 4);
   return {
     year,
@@ -135,7 +157,7 @@ export async function annualFacts(year) {
     rate,
     net_worth: growth(year),
     prev_net_worth: growth(year - 1),
-    cashflow: yearCashflow(allRecords(), year),
+    cashflow: yearCashflow(allRecords(), year, today),
     investing: yearInvesting(year, rate),
     returns: yearReturns(perf, year),
     // Holdings only exist as of today: listed for the year still in progress
@@ -147,19 +169,24 @@ export async function annualFacts(year) {
 
 /** The numbers kept with a saved review (what the AI saw), small enough for one sheet cell. */
 const keepFacts = (f) => ({
-  net_worth: f.net_worth && { start: f.net_worth.start, change: f.net_worth.change, price: f.net_worth.price, dividends: f.net_worth.dividends, savings: f.net_worth.savings },
+  net_worth: f.net_worth && { start: f.net_worth.start, change: f.net_worth.change, price: f.net_worth.price, dividends: f.net_worth.dividends, other: f.net_worth.other, savings: f.net_worth.savings },
   income: f.cashflow.income, expense: f.cashflow.expense, saving_rate: f.cashflow.saving_rate,
   returns: f.returns && f.returns.markets,
-  dividends: f.investing.TW.dividends + f.investing.US.dividends,
-  realized: f.investing.TW.realized + f.investing.US.realized,
-  costs: f.investing.TW.costs + f.investing.US.costs,
+  ...f.investing.total,
 });
+
+// The last facts worked out (opening the page): saving a review keeps them without computing it all again
+let lastFacts = null;
+async function factsFor(year) {
+  if (lastFacts?.year !== year || lastFacts.today !== db.today()) lastFacts = await annualFacts(year);
+  return lastFacts;
+}
 
 // ---------------------------------------------------------------- prompt
 
-const rate1 = (v) => (v == null ? '--' : `${v.toFixed(1)}%`);
+const rate1 = (v) => (v == null ? '--' : `${v.toFixed(1)}%`); // 儲蓄率: a share, no sign
 const name = (names, sym) => (names[sym] ? `${sym} ${names[sym]}` : sym);
-const change = (cur, prev) => (prev > 0 ? `（去年 ${money(prev)}，${pct((cur / prev - 1) * 100)}）` : '');
+const change = (prev, p) => (p == null ? '' : `（去年 ${money(prev)}，${pct(p)}）`);
 
 export function annualPrompt(f, { profile, names = {}, previous = null }) {
   const y = f.year;
@@ -176,7 +203,7 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   sb += '# 淨資產\n\n';
   const nw = f.net_worth;
   if (nw) {
-    sb += `- ${nw.from} → ${nw.to}：NT$ ${money(nw.start)} → NT$ ${money(nw.start + nw.change)}（${smoney(nw.change)}${nw.start > 0 ? `，${pct(nw.change / nw.start * 100)}` : ''}）${nw.partial ? '；年中才開始記錄' : ''}\n`;
+    sb += `- ${nw.from} → ${nw.to}：NT$ ${money(nw.start)} → NT$ ${money(nw.end)}（${smoney(nw.change)}${nw.start > 0 ? `，${pct(nw.change / nw.start * 100)}` : ''}）${nw.partial ? '；年中才開始記錄' : ''}\n`;
     sb += `- 變化來源：股價漲跌 ${smoney(nw.price)}、股利 ${smoney(nw.dividends)}${nw.other ? `、其他資產 ${smoney(nw.other)}` : ''}、存入與其他 ${smoney(nw.savings)}（存入與其他＝淨資產變化扣掉投資賺的，大多是存下來的錢）\n`;
     if (f.prev_net_worth) sb += `- 去年：淨資產變化 ${smoney(f.prev_net_worth.change)}（股價 ${smoney(f.prev_net_worth.price)}、股利 ${smoney(f.prev_net_worth.dividends)}、存入與其他 ${smoney(f.prev_net_worth.savings)}）\n`;
   } else {
@@ -184,10 +211,10 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   }
   sb += '\n# 收支\n\n';
   if (cf.months) {
-    sb += `- 有記帳的月份：${cf.months} 個月${cf.months < 12 && !f.current ? '（不完整，總額會偏低）' : ''}\n`;
-    sb += `- 收入 NT$ ${money(cf.income)}${change(cf.income, cf.prev?.income)}，其中工作收入（薪資、獎金）NT$ ${money(cf.work_income)}\n`;
-    sb += `- 支出 NT$ ${money(cf.expense)}${change(cf.expense, cf.prev?.expense)}，其中 #標籤 的一次性支出 NT$ ${money(cf.tagged)}\n`;
-    sb += `- 儲蓄率 ${rate1(cf.saving_rate)}${cf.prev ? `（去年 ${rate1(cf.prev.saving_rate)}）` : ''}\n\n`;
+    sb += `- 有記帳的月份：${cf.months} 個月${cf.months < 12 && !f.current ? '（不完整，總額會偏低）' : ''}${cf.up_to ? `；跟去年比的都是去年 1/1 到 ${cf.up_to.replace('-', '/')} 同一段` : ''}\n`;
+    sb += `- 收入 NT$ ${money(cf.income)}${change(cf.prev?.income, cf.income_change)}，其中工作收入（薪資、獎金）NT$ ${money(cf.work_income)}\n`;
+    sb += `- 支出 NT$ ${money(cf.expense)}${change(cf.prev?.expense, cf.expense_change)}，其中 #標籤 的一次性支出 NT$ ${money(cf.tagged)}\n`;
+    sb += `- 儲蓄率 ${rate1(cf.saving_rate)}${cf.prev ? `（去年${cf.up_to ? '同期' : ''} ${rate1(cf.prev.saving_rate)}）` : ''}\n\n`;
     sb += '| 支出分類 | 今年 | 去年 |\n|---|---|---|\n';
     for (const c of cf.categories) sb += `| ${c.category} | ${money(c.amount)} | ${c.prev ? money(c.prev) : '--'} |\n`;
     if (cf.largest.length) sb += `\n最大的 ${cf.largest.length} 筆支出（固定支出以外）：${cf.largest.map((e) => `${e.date} ${e.category}${e.note ? `「${e.note}」` : ''} ${money(e.amount)}`).join('；')}\n`;
@@ -205,7 +232,7 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   for (const [m, label] of [['TW', '台股'], ['US', '美股']]) {
     const x = inv[m];
     if (!x.trades && !x.dividends) continue;
-    sb += `- ${label}：買進 ${money(x.buys)}、賣出 ${money(x.sells)}（${x.trades} 筆），手續費＋交易稅 ${money(x.costs)}，已實現損益 ${smoney(x.realized)}，股利實收 ${money(x.dividends)}${x.withheld ? `（另被預扣 ${money(x.withheld)}）` : ''}，單筆最大股利 ${money(x.biggest_dividend)}\n`;
+    sb += `- ${label}：買進 ${money(x.buys)}、賣出 ${money(x.sells)}（${x.trades} 筆），手續費＋交易稅 ${money(x.costs)}，已實現損益 ${smoney(x.realized)}，股利實收 ${money(x.dividends)}${x.withheld ? `（另被預扣 ${money(x.withheld)}）` : ''}，單筆最大股利（含預扣）${money(x.biggest_dividend)}\n`;
   }
   if (inv.dividend_symbols.length) sb += `- 股利來源：${inv.dividend_symbols.slice(0, 8).map((d) => `${name(names, d.symbol)} ${money(d.amount)}`).join('、')}\n`;
   if (f.holdings?.length) sb += `- 目前持股（市值佔股票比例）：${f.holdings.map((h) => `${name(names, h.symbol)} ${h.pct.toFixed(1)}%`).join('、')}\n`;
@@ -258,18 +285,17 @@ route('GET', '/api/annual/years', () => {
       if (y >= 1990 && y <= thisYear) years.add(y);
     }
   }
-  return [...years].sort((a, b) => b - a);
+  const list = [...years].sort((a, b) => b - a);
+  // Early in the year the one to look back on is last year
+  const early = Number(db.today().slice(5, 7)) <= 2 && list.includes(thisYear - 1);
+  return { years: list, default: early ? thisYear - 1 : thisYear };
 });
 
+/** The year's numbers and its prompt, from one computation */
 route('GET', '/api/annual/{year}', async (req) => {
   const year = yearParam(req.params.year);
-  return { facts: await annualFacts(year), review: reviewOf(year) };
-});
-
-route('POST', '/api/annual/{year}/prompt', async (req) => {
-  const year = yearParam(req.params.year);
-  const facts = await annualFacts(year);
-  return { prompt: annualPrompt(facts, { profile: getProfile(), names: allNames(), previous: reviewOf(year - 1) }) };
+  lastFacts = await annualFacts(year);
+  return { facts: lastFacts, prompt: annualPrompt(lastFacts, { profile: getProfile(), names: allNames(), previous: reviewOf(year - 1) }) };
 });
 
 route('PUT', '/api/annual/{year}', async (req) => {
@@ -277,7 +303,7 @@ route('PUT', '/api/annual/{year}', async (req) => {
   const review = String(body(req).review ?? '').trim();
   if (!review) throw badRequest('請貼上 AI 的回覆');
   if (review.length > REVIEW_MAX) throw badRequest(`回覆太長（${review.length} 字），最多 ${REVIEW_MAX} 字`);
-  const facts = await annualFacts(year);
+  const facts = await factsFor(year);
   return db.upsert(TABLE, { year, review, facts_json: JSON.stringify(keepFacts(facts)), updated_at: db.nowSQL() });
 });
 
