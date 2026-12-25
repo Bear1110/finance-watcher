@@ -258,6 +258,23 @@ await flow('每頁有自己的網址，上一頁回上一頁', async (page) => {
   ];
 });
 
+await flow('年度總覽：產生提示詞、存回顧', async (page) => {
+  await page.evaluate(() => window.goToTab('annual'));
+  await page.waitForFunction(() => document.getElementById('annual-prompt').value.length > 0);
+  const prompt = await page.locator('#annual-prompt').inputValue();
+  await page.fill('#annual-review', '## 一句話總結\n- **存了不少**');
+  await page.locator('#tab-annual .form-actions .btn-primary').dblclick();
+  await page.waitForTimeout(1200);
+  const saved = await page.evaluate(async () => (await window.LocalAPI.handle('/api/annual/reviews', { method: 'GET' })));
+  const html = await page.locator('.annual-review-text').first().innerHTML();
+  return [
+    [/年度財務回顧/.test(prompt) && !/undefined|NaN/.test(prompt), `提示詞有內容（${prompt.length} 字）`],
+    [saved.length === 1, `存了一份回顧（${saved.length}）`],
+    [html.includes('<h4>') && html.includes('<strong>存了不少</strong>'), '回顧的標題、粗體照 Markdown 顯示'],
+    [await page.locator('#annual-review').inputValue() === '', '存好後貼上的框清空'],
+  ];
+});
+
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too

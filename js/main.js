@@ -26,6 +26,7 @@ import './server/expenses.js';
 import './server/spending.js';
 import './server/recurring.js';
 import './server/llm.js';
+import './server/annual.js';
 import './server/managed.js';
 import './server/settings.js';
 import './server/aiimport.js';

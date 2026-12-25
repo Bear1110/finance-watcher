@@ -633,6 +633,16 @@ select option {
 .ds-warn .ds-icon { color: var(--yellow); }
 .data-status .ds-warn { padding: 6px 10px; border-radius: 8px; background: var(--yellow-bg); color: var(--text-primary); }
 .ds-action { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+/* 年度總覽: saved reviews fold per year, their Markdown shown as headings and lists (reviewHTML) */
+.annual-prompt { margin: 8px 0 16px; }
+.annual-prompt textarea, #annual-review { width: 100%; margin-top: 8px; }
+.annual-saved { border-top: 1px solid var(--divider); padding: 10px 0; }
+.annual-saved:first-child { border-top: none; }
+.annual-saved > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.annual-review-text { overflow-wrap: anywhere; margin-top: 4px; color: var(--text-primary); font-size: 0.9rem; line-height: 1.7; }
+.annual-review-text h4 { margin: 14px 0 4px; font-size: 0.95rem; color: var(--text-heading); }
+.annual-review-text p { margin: 4px 0; }
+.annual-review-text ul { margin: 4px 0; padding-left: 1.3em; }
 /* 淨資產 card footer: quiet when fine, the ⚠ ones in yellow */
 .hero-fresh { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted); }
 .hero-fresh .ds-items { display: contents; }

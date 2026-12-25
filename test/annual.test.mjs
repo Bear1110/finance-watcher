@@ -1,0 +1,114 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import * as db from '../js/server/db.js';
+import { handle } from '../js/server/router.js';
+import { yearCashflow, yearInvesting, yearReturns, annualPrompt } from '../js/server/annual.js';
+import { noteTags } from '../js/server/expenses.js';
+
+beforeEach(() => db._reset());
+
+const rec = (o) => ({ type: 'expense', category: '餐飲', note: '', ...o, amount_twd: o.amount, tags: noteTags(o.note || '') });
+
+test('yearCashflow: totals, 儲蓄率, categories against last year, biggest ones, fixed costs', () => {
+  const records = [
+    ...Array.from({ length: 12 }, (_, i) => rec({ category: '居住', note: '房租', amount: 20000, date: `2026-${String(i + 1).padStart(2, '0')}-01` })),
+    ...Array.from({ length: 12 }, (_, i) => rec({ type: 'income', category: '薪資', amount: 60000, date: `2026-${String(i + 1).padStart(2, '0')}-05` })),
+    rec({ amount: 3000, date: '2026-03-10' }),
+    rec({ category: '旅遊', note: '日本 #旅行', amount: 50000, date: '2026-07-01' }),
+    rec({ amount: 2000, date: '2025-03-10' }),
+    rec({ type: 'income', category: '薪資', amount: 500000, date: '2025-06-05' }),
+  ];
+  const c = yearCashflow(records, 2026);
+  assert.equal(c.income, 720000);
+  assert.equal(c.work_income, 720000);
+  assert.equal(c.expense, 240000 + 3000 + 50000);
+  assert.equal(c.tagged, 50000);
+  assert.equal(c.months, 12);
+  assert.equal(Math.round(c.saving_rate), Math.round((720000 - 293000) / 720000 * 100));
+  assert.deepEqual(c.categories.map((x) => [x.category, x.amount, x.prev]), [['居住', 240000, 0], ['旅遊', 50000, 0], ['餐飲', 3000, 2000]]);
+  assert.equal(c.largest[0].amount, 50000);
+  assert.equal(c.prev.income, 500000);
+  // 房租 12 months is fixed; the #旅行 one-off and the single 餐飲 aren't
+  assert.deepEqual(c.fixed.map((f) => [f.category, f.months, f.total]), [['居住', 12, 240000]]);
+});
+
+test('yearInvesting: own account trades of the year per market, costs, realized, dividends in TWD', () => {
+  db.insert('stock_transactions', { symbol: '2330.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 100, price: 500, fee: 20, tax: 0, date: '2026-02-01' });
+  db.insert('stock_transactions', { symbol: '2330.TW', market: 'TW', currency: 'TWD', action: 'SELL', shares: 50, price: 600, fee: 20, tax: 90, realized_pl: 4890, date: '2026-05-01' });
+  db.insert('stock_transactions', { symbol: '2330.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 1, price: 1, date: '2025-02-01' }); // last year
+  db.insert('stock_transactions', { symbol: 'VOO', market: 'US', currency: 'USD', action: 'BUY', shares: 1, price: 500, fee: 1, date: '2026-03-01', account_id: 7 }); // managed: not counted
+  db.insert('dividends', { symbol: 'VOO', market: 'US', currency: 'USD', amount: 7, withheld: 3, date: '2026-04-01' });
+  db.insert('dividends', { symbol: '0050.TW', market: 'TW', currency: 'TWD', amount: 25000, date: '2026-07-20' });
+  const inv = yearInvesting(2026, 30);
+  assert.deepEqual([inv.TW.buys, inv.TW.sells, inv.TW.trades, inv.TW.costs, inv.TW.realized, inv.TW.dividends], [50000, 30000, 2, 130, 4890, 25000]);
+  assert.deepEqual([inv.US.trades, inv.US.dividends, inv.US.withheld, inv.US.biggest_dividend], [0, 210, 90, 300]);
+  assert.deepEqual(inv.dividend_symbols.map((d) => d.symbol), ['0050.TW', 'VOO']);
+});
+
+test('yearReturns: from the last close of last year to the last close of the year; a late start from its first value', () => {
+  const perf = { series: {
+    dates: ['2025-12-30', '2025-12-31', '2026-06-30', '2026-12-31', '2027-01-05'],
+    growth: { ALL: [1, 1.1, 1.2, 1.21, 2], TW: [null, null, 1, 1.5, 2], US: [null, null, null, null, null] },
+    bench: { '0050.TW': [100, 100, 110, 120, 130] },
+  } };
+  const r = yearReturns(perf, 2026);
+  assert.equal(r.to, '2026-12-31');
+  assert.equal(r.markets.ALL, 10);
+  assert.equal(r.markets.TW, 50);
+  assert.equal(r.markets.US, null);
+  assert.deepEqual(r.bench.map((b) => b.pct), [20]);
+  assert.equal(yearReturns(perf, 2024), null);
+});
+
+const facts = {
+  year: 2026, today: '2026-12-25', current: true, rate: 32,
+  net_worth: { from: '2025-12-31', to: '2026-12-25', start: 1_000_000, change: 300_000, price: 150_000, dividends: 30_000, other: 0, savings: 120_000 },
+  prev_net_worth: null,
+  cashflow: yearCashflow([], 2026),
+  investing: { TW: { buys: 0, sells: 0, trades: 0, costs: 0, realized: 0, dividends: 30_000, withheld: 0, biggest_dividend: 30_000 }, US: { trades: 0, dividends: 0 }, dividend_symbols: [{ symbol: '0050.TW', amount: 30_000 }] },
+  returns: { to: '2026-12-24', partial: false, markets: { ALL: 12.3, TW: 12.3, US: null }, bench: [{ label: '台灣50 (0050)', pct: 15 }] },
+  holdings: [{ symbol: '0050.TW', value: 1, pct: 100 }],
+};
+
+test('annualPrompt: the year so far, the answer format, last year\'s review to follow up', () => {
+  const p = annualPrompt(facts, { names: { '0050.TW': '元大台灣50' }, previous: { year: 2025, review: '## 明年的目標\n- 儲蓄率 40%' } });
+  assert.match(p, /2026 年的年度財務回顧/);
+  assert.match(p, /今年還沒結束/);
+  assert.match(p, /NT\$ 1,000,000 → NT\$ 1,300,000/);
+  assert.match(p, /這一年沒有記帳紀錄/);
+  assert.match(p, /台灣50 \(0050\) \+15\.00%/);
+  assert.match(p, /0050\.TW 元大台灣50/);
+  assert.match(p, /儲蓄率 40%/);
+  assert.match(p, /## 去年的計畫做到了沒有/);
+  assert.match(p, /以財政部、健保署當年度公告為準/);
+  assert.doesNotMatch(p, /undefined|NaN/);
+  assert.doesNotMatch(annualPrompt(facts, {}), /去年的計畫/);
+});
+
+const call = (method, url, b) => handle(url, { method, body: b === undefined ? undefined : JSON.stringify(b) });
+
+test('saved reviews: one per year, replaced when saved again, with the numbers kept; bad year refused', async () => {
+  await call('PUT', '/api/annual/2025', { review: '第一版' });
+  const saved = await call('PUT', '/api/annual/2025', { review: '第二版' });
+  assert.equal(saved.review, '第二版');
+  const all = await call('GET', '/api/annual/reviews');
+  assert.equal(all.length, 1);
+  assert.equal(typeof JSON.parse(all[0].facts_json), 'object');
+  await assert.rejects(call('PUT', '/api/annual/2025', { review: '  ' }), /請貼上/);
+  await assert.rejects(call('PUT', '/api/annual/3000', { review: 'x' }), /年份/);
+  await call('DELETE', '/api/annual/2025');
+  assert.equal((await call('GET', '/api/annual/reviews')).length, 0);
+});
+
+test('deleting a review returns it, 復原 puts it back unless that year has a new one', async () => {
+  await call('PUT', '/api/annual/2025', { review: '舊的' });
+  const { rows } = await call('DELETE', '/api/annual/2025');
+  assert.equal(rows.length, 1);
+  assert.equal((await call('POST', '/api/annual/restore', { rows })).restored, 1);
+  assert.equal((await call('GET', '/api/annual/reviews'))[0].review, '舊的');
+  const again = await call('DELETE', '/api/annual/2025');
+  await call('PUT', '/api/annual/2025', { review: '新的' });
+  assert.equal((await call('POST', '/api/annual/restore', { rows: again.rows })).restored, 0);
+  assert.equal((await call('GET', '/api/annual/reviews'))[0].review, '新的');
+  assert.ok((await call('GET', '/api/annual/years')).includes(Number(db.today().slice(0, 4))));
+});

@@ -58,6 +58,12 @@ export const SCHEMA = {
     columns: { id: 'int', account_id: 'int', type: 'text', currency: 'text', amount: 'real', date: 'text', note: 'text', created_at: 'text' },
     defaults: {},
   },
+  // 年度總覽: the AI's review the user pasted back, one per year, with the numbers it was based on (annual.js)
+  annual_reviews: {
+    synced: true, key: 'year',
+    columns: { id: 'int', year: 'int', review: 'text', facts_json: 'text', created_at: 'text', updated_at: 'text' },
+    defaults: { facts_json: '{}' },
+  },
   settings: {
     synced: true, key: 'key',
     columns: { id: 'int', key: 'text', value: 'text' },

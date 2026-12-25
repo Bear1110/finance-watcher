@@ -18,7 +18,7 @@ const { base } = server;
 const WIDTHS = [[360, 780, true], [390, 844, true], [768, 1024, true], [1440, 900, false]];
 const PAGES = [
   ['dashboard', 'dashboard'], ['stocks', 'stocks', 'holdings'], ['transactions', 'stocks', 'transactions'],
-  ['expenses', 'expenses'], ['settings', 'settings'],
+  ['expenses', 'expenses'], ['settings', 'settings'], ['annual', 'annual'],
 ];
 const browser = await launch();
 const report = [];

@@ -26,6 +26,7 @@ export const SHEET_IDS = {
   // 12: llm_conversations, retired (never reuse the id)
   // 13: liabilities, retired (負債 removed; never reuse the id)
   other_assets: 14,
+  annual_reviews: 15,
 };
 export const QUOTES_SHEET_ID = 99;
 // Ids of retired tables: their tabs may still be in the user's sheet as an archive, so a new

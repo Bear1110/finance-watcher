@@ -19,6 +19,7 @@ export const BACKUP_GROUPS = [
   { key: 'dividends', label: '股利', tables: ['dividends'] },
   { key: 'expenses', label: '收支', tables: ['expenses'] },
   { key: 'other_assets', label: '其他資產', tables: ['other_assets'] },
+  { key: 'annual', label: '年度總覽', tables: ['annual_reviews'] },
   { key: 'managed', label: '代管帳戶', tables: ['managed_accounts', 'managed_snapshots', 'managed_cash_movements'] },
   { key: 'settings', label: '設定', tables: ['settings'] },
 ];

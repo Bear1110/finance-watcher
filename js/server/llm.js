@@ -58,14 +58,14 @@ export async function generateAutoPrompt(sections) {
 
 const f = (v, d) => Number(v).toFixed(d);
 const sf = (v, d) => (v >= 0 ? '+' : '') + f(v, d);
-const money = (v) => Math.round(v).toLocaleString('en-US');
-const pct = (v) => (v == null ? '--' : sf(v, 2) + '%');
-const smoney = (v) => (v > 0 ? '+' : '') + money(v);
+export const money = (v) => Math.round(v).toLocaleString('en-US');
+export const pct = (v) => (v == null ? '--' : sf(v, 2) + '%');
+export const smoney = (v) => (v > 0 ? '+' : '') + money(v);
 const CN_NUMS = ['一', '二', '三', '四', '五', '六', '七', '八'];
 const MARKET_NAME = { ALL: '全部', TW: '台股', US: '美股' };
 
 /** 「關於你」: what only the user knows. Not a selectable section: included whenever anything is filled in. */
-function profileSection(data) {
+export function profileSection(data) {
   const p = data.profile;
   if (!p) return null;
   const miss = missing(p);

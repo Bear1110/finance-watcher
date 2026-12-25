@@ -232,6 +232,7 @@ const ICONS = {
   grid: '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
   wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   pie: '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
@@ -561,8 +562,9 @@ const ROUTES = {
   settings: { tab: 'settings' },
   managed: { tab: 'managed' },
   ai: { tab: 'llm' },
+  annual: { tab: 'annual' },
 };
-const SUB_PAGES = new Set(['managed', 'llm']);
+const SUB_PAGES = new Set(['managed', 'llm', 'annual']);
 const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
 /** The route of a page (股票: the sub-tab it was last on) */
 const routeOf = (tab, sub = tab === 'stocks' && document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab) =>
@@ -660,6 +662,7 @@ function onTabActivated(tab) {
     case 'expenses': return loadExpenses();
     case 'managed': loadManagedAccounts(); break;
     case 'llm': loadProfile(); initAIImport(); break;
+    case 'annual': return loadAnnual();
     case 'settings': loadSettings(); loadDataCheck(); break;
   }
 }
@@ -3140,6 +3143,126 @@ async function loadDataCheckBadge() {
 }
 
 
+// ============================================================
+// SECTION: 年度總覽 (js/server/annual.js: the numbers, the prompt and the saved reviews come from there)
+// ============================================================
+
+let _annualYear = 0; // the year on screen (0: not chosen yet)
+/** A stored UTC 'YYYY-MM-DD HH:MM:SS' as a local date */
+const savedAt = (s) => (s ? localDateStr(new Date(s.replace(' ', 'T') + 'Z')).replaceAll('-', '/') : '');
+
+/** Draws the year's numbers, its prompt and the saved reviews; `year` omitted: the one on screen, else the default. */
+async function loadAnnual(year = _annualYear) {
+  try {
+    const years = await api('/api/annual/years');
+    // Early in the year the one to look back on is last year
+    const now = new Date();
+    if (!years.includes(year)) year = now.getMonth() < 2 && years.includes(now.getFullYear() - 1) ? now.getFullYear() - 1 : years[0];
+    _annualYear = year;
+    const sel = document.getElementById('annual-year');
+    sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join('');
+    segmentSelect(sel);
+    sel.value = String(year);
+    document.getElementById('annual-y1').textContent = year;
+    document.getElementById('annual-y2').textContent = year;
+    document.getElementById('annual-stats').innerHTML = '<p class="form-hint"><span class="spinner" aria-hidden="true"></span>計算中…</p>';
+    const [{ facts, review }, { prompt }, reviews] = await Promise.all([
+      api(`/api/annual/${year}`), api(`/api/annual/${year}/prompt`, { method: 'POST' }), api('/api/annual/reviews'),
+    ]);
+    if (year !== _annualYear) return; // another year was picked meanwhile
+    renderAnnualStats(facts);
+    document.getElementById('annual-prompt').value = prompt;
+    document.getElementById('annual-review-note').textContent = review
+      ? `已存 ${year} 年的回顧（${savedAt(review.updated_at)}，在下面）；再貼一次儲存會換成新的。`
+      : (reviews.some(r => r.year === year - 1) ? `提示詞裡已帶上 ${year - 1} 年存下的回顧，AI 會對照去年的計畫。` : '');
+    renderAnnualSaved(reviews);
+  } catch (err) {
+    showToast('載入年度總覽失敗：' + err.message, 'error');
+  }
+}
+
+/** The year's key numbers as stat tiles (privacy mode masks amounts like everywhere else). */
+function renderAnnualStats(f) {
+  const nw = f.net_worth;
+  const cf = f.cashflow;
+  const inv = f.investing;
+  const r = f.returns;
+  const tile = (label, value, sub = '') => `<div class="stat-card"><div class="stat-label">${label}</div><div class="stat-value">${value}</div>${sub ? `<div class="stat-sub">${sub}</div>` : ''}</div>`;
+  const vsPrev = (cur, prev) => (prev > 0 ? `去年 ${fmtTWD(prev)}（${fmtPct((cur / prev - 1) * 100)}）` : '');
+  const groups = [];
+  groups.push(['淨資產', nw ? [
+    tile(`${f.current ? '今年到目前' : '全年'}變化`, plSpan(nw.change), `${fmtTWD(nw.start)} → ${fmtTWD(nw.start + nw.change)}${nw.partial ? '（年中才開始記錄）' : ''}`),
+    tile('來自投資', plSpan(nw.price + nw.dividends), `股價 ${fmtTWD(nw.price)} · 股利 ${fmtTWD(nw.dividends)}`),
+    tile('存入與其他', plSpan(nw.savings), '變化扣掉投資賺的：存下來的錢等'),
+  ] : [tile('變化', '--', '這一年的資產快照不夠，算不出來')]]);
+  groups.push(['收支', cf.months ? [
+    tile('收入', fmtTWD(cf.income), vsPrev(cf.income, cf.prev?.income)),
+    tile('支出', fmtTWD(cf.expense), vsPrev(cf.expense, cf.prev?.expense)),
+    tile('儲蓄率', cf.saving_rate == null ? '--' : `${fmtNum(cf.saving_rate, 1)}%`, `${cf.months} 個月有記帳${cf.prev?.saving_rate != null ? ` · 去年 ${fmtNum(cf.prev.saving_rate, 1)}%` : ''}`),
+  ] : [tile('收支', '--', '這一年沒有記帳')]]);
+  const sumBoth = k => inv.TW[k] + inv.US[k];
+  const bench = r && r.bench.length ? r.bench.map(b => `${b.label} ${fmtPct(b.pct)}`).join(' · ') : '';
+  groups.push(['投資', [
+    tile('報酬率', r && r.markets.ALL != null ? plSpan(r.markets.ALL, fmtPct) : '--', bench ? `同期 ${bench}` : ''),
+    tile('股利', fmtTWD(sumBoth('dividends')), sumBoth('withheld') ? `另被預扣 ${fmtTWD(sumBoth('withheld'))}` : ''),
+    tile('已實現損益', plSpan(sumBoth('realized')), `手續費＋稅 ${fmtTWD(sumBoth('costs'))}`),
+  ]]);
+  document.getElementById('annual-stats').innerHTML = groups.map(([label, tiles]) =>
+    `<div class="stats-group-label">${label}</div><div class="dash-stats">${tiles.join('')}</div>`).join('');
+}
+
+/**
+ * The AI's reply is Markdown: its headings, bullets and **bold** shown as such (escaped first, nothing else
+ * interpreted); a table or anything fancier stays as plain text lines.
+ */
+function reviewHTML(text) {
+  const inline = s => escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  let html = '';
+  let list = false;
+  for (const raw of text.split('\n')) {
+    const line = raw.trimEnd();
+    const item = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)/);
+    if (item && !list) { html += '<ul>'; list = true; }
+    if (!item && list) { html += '</ul>'; list = false; }
+    const h = line.match(/^#{1,6}\s+(.*)/);
+    if (h) html += `<h4>${inline(h[1])}</h4>`;
+    else if (item) html += `<li>${inline(item[1])}</li>`;
+    else if (line.trim()) html += `<p>${inline(line)}</p>`;
+  }
+  return html + (list ? '</ul>' : '');
+}
+
+/** Saved reviews, newest first, each folded (the year on screen open). */
+function renderAnnualSaved(reviews) {
+  document.getElementById('annual-saved-card').hidden = !reviews.length;
+  document.getElementById('annual-saved').innerHTML = reviews.map(r => `
+    <details class="annual-saved"${r.year === _annualYear ? ' open' : ''}>
+      <summary>${r.year} 年<span class="card-meta">存於 ${savedAt(r.updated_at)}</span></summary>
+      <div class="annual-review-text">${reviewHTML(r.review)}</div>
+      <div class="form-actions"><button type="button" class="btn btn-outline btn-sm" onclick="withBusy(this, () => deleteAnnualReview(${r.year}))">刪除</button></div>
+    </details>`).join('');
+}
+
+async function submitAnnualReview() {
+  const box = document.getElementById('annual-review');
+  const review = box.value.trim();
+  if (!review) return showToast('請先貼上 AI 的回覆', 'error');
+  try {
+    await api(`/api/annual/${_annualYear}`, { method: 'PUT', body: JSON.stringify({ review }) });
+    box.value = ''; // it's in 存下來的回顧 now
+    showToast(`已存 ${_annualYear} 年的回顧`, 'success');
+    await loadAnnual();
+  } catch (err) {
+    showToast('儲存失敗：' + err.message, 'error');
+  }
+}
+
+async function deleteAnnualReview(year) {
+  const { rows } = await api(`/api/annual/${year}`, { method: 'DELETE' });
+  if (rows.length) undoToast(`已刪除 ${year} 年的回顧`, { path: '/api/annual/restore', rows, noun: '回顧', reload: loadAnnual });
+  await loadAnnual();
+}
+
 const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
 const CHECK_ACTIONS = {
   start_date: ['設定起算日', () => document.getElementById('perf-start-date').focus()],
@@ -4790,6 +4913,7 @@ let _aiImportPrompt = '';
 const AI_PROMPTS = {
   analysis: () => document.getElementById('generated-prompt').value, // the user may have edited it
   import: () => _aiImportPrompt,
+  annual: () => document.getElementById('annual-prompt').value, // the user may have edited it
 };
 
 /** 複製提示詞 plus every AI site button, always all of them (drawn once; the prompt is read on click),

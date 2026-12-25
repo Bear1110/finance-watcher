@@ -1078,6 +1078,38 @@
       </div>
     </section>
 
+    <!-- ==================== ANNUAL TAB ==================== -->
+    <!-- 年度總覽: one year's numbers, a prompt for the user's AI, the review pasted back and kept (js/server/annual.js) -->
+    <section id="tab-annual" class="tab-content">
+      <button type="button" class="back-link" onclick="goBack()"></button>
+      <div class="card">
+        <div class="card-header">
+          <h3>年度總覽</h3>
+          <select id="annual-year" data-segmented="6" data-more="更早" aria-label="年度" onchange="loadAnnual(Number(this.value))"></select>
+        </div>
+        <p class="form-hint card-hint">一整年的淨資產、收支、投資放在一起看。下面可以產生提示詞給你常用的 AI 寫年度回顧，再把回覆貼回來存著；明年的提示詞會帶上今年的回顧，讓 AI 對照計畫做到了沒有。</p>
+        <div id="annual-stats"></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><h3>請 AI 寫 <span id="annual-y1">--</span> 年的回顧</h3></div>
+        <p class="import-step">1. 選一個 AI 開啟（會一起複製提示詞），或先複製再貼到 AI</p>
+        <div class="ai-actions" data-ai="annual"></div>
+        <details class="annual-prompt">
+          <summary>看提示詞</summary>
+          <textarea id="annual-prompt" rows="12" aria-label="年度回顧提示詞"></textarea>
+        </details>
+        <p class="import-step">2. 把 AI 的回覆整段貼在這裡，按儲存</p>
+        <form onsubmit="return guardSubmit(event, submitAnnualReview)">
+          <textarea id="annual-review" rows="8" aria-label="AI 的回覆" placeholder="貼上 AI 的回覆"></textarea>
+          <p class="form-hint" id="annual-review-note"></p>
+          <div class="form-actions"><button type="submit" class="btn btn-primary">儲存 <span id="annual-y2">--</span> 年的回顧</button></div>
+        </form>
+      </div>
+      <div class="card" id="annual-saved-card" hidden>
+        <div class="card-header"><h3>存下來的回顧</h3></div>
+        <div id="annual-saved"></div>
+      </div>
+    </section>
     <!-- ==================== SETTINGS TAB ==================== -->
     <section id="tab-settings" class="tab-content settings-page">
       <!-- Pages kept out of the main nav -->
@@ -1085,6 +1117,11 @@
       <button type="button" class="card settings-link" onclick="goToTab('managed')">
         <span class="settings-link-icon" data-icon="users"></span>
         <span class="settings-link-text"><strong>代管帳戶</strong><span>代他人保管的現金與持股，不計入總覽</span></span>
+        <span class="settings-link-chevron" aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="card settings-link" onclick="goToTab('annual')">
+        <span class="settings-link-icon" data-icon="calendar"></span>
+        <span class="settings-link-text"><strong>年度總覽</strong><span>一年的淨資產、收支、投資，請 AI 寫年度回顧並存起來</span></span>
         <span class="settings-link-chevron" aria-hidden="true">›</span>
       </button>
       <button type="button" class="card settings-link" onclick="goToTab('llm')">
