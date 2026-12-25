@@ -43,27 +43,19 @@ async function reloadApp(page) {
 }
 const count = (page, path) => page.evaluate(async (p) => (await window.LocalAPI.handle(p, { method: 'GET' })).length, path);
 const statusText = (page) => page.locator('#data-status').innerText();
+const freshText = (page) => page.locator('.hero-fresh').innerText();
 
-await flow('未登入', async (page) => {
-  const t = await statusText(page);
+await flow('資料狀態不佔最上面', async (page) => {
+  const t = await freshText(page);
   return [
-    [t.includes('未登入'), `資料狀態說明資料只在這台裝置（${t.replace(/\s+/g, ' ').slice(0, 60)}）`],
-    [await page.locator('#data-status button', { hasText: '登入' }).count() > 0, '旁邊有「登入」可以直接按'],
+    [await page.locator('#data-status').isHidden(), '沒出錯時最上面沒有狀態列'],
+    [/報價|沒抓到/.test(t) && t.includes('匯率'), `淨資產卡片底部寫報價、匯率狀態（${t.replace(/\s+/g, ' ').slice(0, 50)}）`],
+    [!t.includes('雲端') && !t.includes('登入'), '雲端狀態不重複（右上角有）'],
   ];
 });
 
-await flow('已登入但還沒同步', async (page) => {
-  await page.evaluate(() => {
-    window.fwCloud = () => ({ status: 'idle', error: null, lastSync: null, email: 'someone', configured: true, pending: 0 });
-    window.renderDataStatus();
-  });
-  const t = await statusText(page);
-  return [[!t.includes('已同步') && t.includes('還沒同步過'), `不顯示「已同步」（${t.replace(/\s+/g, ' ').slice(0, 30)}）`]];
-});
-
 await flow('全新使用者', async (page) => {
-  const t = await statusText(page);
-  return [[!/NaN|undefined/.test(await page.locator('main, body').first().innerText()), `沒有 NaN／undefined（狀態列：${t.replace(/\s+/g, ' ').slice(0, 40)}）`]];
+  return [[!/NaN|undefined/.test(await page.locator('main, body').first().innerText()), '沒有 NaN／undefined']];
 }, { data: {} });
 
 await flow('重新讀取失敗', async (page) => {

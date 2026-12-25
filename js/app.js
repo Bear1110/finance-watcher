@@ -715,9 +715,10 @@ const COMP_PARTS = [
   { key: 'other', label: '其他資產', color: THEME['lt-5'] },
 ];
 
-// ---- 資料狀態 (總覽最上面) ----
-// Each source on its own: 雲端同步 (the sheet), 台股 / 美股報價, USD/TWD 匯率. ✓ fine, ⚠ needs a look
-// (never color alone). A failed reload keeps the last good numbers and says so.
+// ---- 資料狀態 ----
+// 台股 / 美股報價, USD/TWD 匯率 each on its own, one quiet line at the bottom of the 淨資產 card: ✓ fine, ⚠ needs a
+// look (never color alone). Only a failed load goes to the top of the page (it keeps the last good numbers and says
+// so). 雲端同步 is the header's sync pill, not repeated here.
 
 const DS_MARKET = { TW: '台股', US: '美股' };
 let _dsLoadError = '';
@@ -734,37 +735,18 @@ function dsTime(t) {
 const dsItem = (kind, text, title = '', action = '') =>
   `<span class="ds-item ds-${kind}"${title ? ` title="${escapeAttr(title)}"` : ''}><span class="ds-icon" aria-hidden="true">${CHECK_ICONS[kind]}</span>${text}${action}</span>`;
 
-/** The sheet: signed in or not, last good sync, failures (the 0 records of a signed-out device aren't "no data"). */
-function cloudStatusItem() {
-  const c = window.fwCloud?.();
-  if (!c) return '';
-  const last = c.lastSync ? `上次成功 ${dsTime(c.lastSync)}` : '還沒同步過';
-  if (!c.configured || c.status === 'signed-out' || c.status === 'local' || (c.status === 'idle' && !c.email)) {
-    return dsItem('info', '未登入：資料只存在這台裝置', '登入 Google 後會存到你自己的試算表，換裝置也看得到',
-      c.configured ? ' <button type="button" class="ds-action" onclick="cloudSignIn()">登入</button>' : '');
-  }
-  if (c.status === 'expired') return dsItem('warn', `雲端：需要重新連線（${last}）`, '', ' <button type="button" class="ds-action" onclick="cloudSignIn()">重新連線</button>');
-  if (c.status === 'error') return dsItem('warn', `雲端：同步失敗（${last}）`, c.error || '', ' <button type="button" class="ds-action" onclick="cloudSyncNow()">重試</button>');
-  if (c.status === 'syncing') return dsItem('info', '雲端：同步中…');
-  if (c.pending) return dsItem('info', `雲端：${c.pending} 筆待同步（${last}）`);
-  // ✓ only for a sync that finished; signed in but not synced yet (just opened, new device) says so
-  if (c.status === 'synced' && c.lastSync) return dsItem('ok', `雲端已同步 ${dsTime(c.lastSync)}`, '這台裝置的紀錄跟你的 Google 試算表一致');
-  return dsItem('info', `雲端：等待同步（${last}）`);
-}
-
 function renderDataStatus() {
-  const el = document.getElementById('data-status-items');
-  // Sync status changes call this too: only the 總覽 shows it (switching to 總覽 renders it again)
-  if (document.body.dataset.tab && document.body.dataset.tab !== 'dashboard') return;
-  const items = [cloudStatusItem()];
   const ov = _overview;
-  if (!ov) {
-    items.push(_dsLoadError
-      ? dsItem('warn', `讀取失敗：${escapeHtml(_dsLoadError)}`, '', ' <button type="button" class="ds-action" onclick="loadDashboard()">重新讀取</button>')
-      : '<span class="ds-item"><span class="spinner" aria-hidden="true"></span>讀取中…</span>');
-  } else {
-    if (_dsLoadError) items.push(dsItem('warn', `重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, ' <button type="button" class="ds-action" onclick="loadDashboard()">重試</button>'));
-    // Markets fully priced share one ✓ chip; any missing quote is one ⚠ chip naming the symbols
+  const top = document.getElementById('data-status');
+  const err = !_dsLoadError ? ''
+    : ov ? dsItem('warn', `重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, ' <button type="button" class="ds-action" onclick="loadDashboard()">重試</button>')
+    : dsItem('warn', `讀取失敗：${escapeHtml(_dsLoadError)}`, '', ' <button type="button" class="ds-action" onclick="loadDashboard()">重新讀取</button>');
+  if (top.innerHTML !== err) top.innerHTML = err;
+  top.hidden = !err;
+
+  const items = [];
+  if (ov) {
+    // Markets fully priced share one ✓; any missing quote is one ⚠ naming the symbols
     const fresh = (ov.quote_status || []).filter(q => q.complete);
     if (fresh.length) items.push(dsItem('ok', `報價 ${fresh.map(q => `${DS_MARKET[q.market]} ${dsTime(q.oldest)}`).join(' · ')}`,
       fresh.map(q => `${DS_MARKET[q.market]}：${q.held} 檔都有報價（${q.source}）`).join('\n')));
@@ -775,13 +757,14 @@ function renderDataStatus() {
         `美金換台幣${stale ? '：超過 3 天沒更新，美股、美金的台幣金額可能不準' : ''}`));
     }
   }
-  const html = items.filter(Boolean).join('');
-  if (el.innerHTML !== html) el.innerHTML = html; // unchanged: keep the DOM (focus, a running spinner)
-  document.getElementById('ds-refresh').hidden = !_overview?.quote_status?.length;
+  const el = document.getElementById('data-status-items');
+  const html = items.join('');
+  if (el.innerHTML !== html) el.innerHTML = html; // unchanged: keep the DOM
+  document.getElementById('ds-refresh').hidden = !ov?.quote_status?.length;
 }
 
 /**
- * 更新報價 (總覽 strip, 持倉): quotes and the USD rate fetched again, then `reload` re-reads the page.
+ * 更新報價 (淨資產卡片, 持倉): quotes and the USD rate fetched again, then `reload` re-reads the page.
  * `reload` returns what it read (with missing_quotes), or nothing when it failed (it toasts that itself).
  * On failure the last good numbers stay (the ones without a quote are marked as estimates).
  */
@@ -812,12 +795,12 @@ async function loadDashboard() {
       api('/api/transactions?limit=5').catch(() => []),
     ]);
   } catch (err) {
-    _dsLoadError = err.message; // the numbers already on screen (if any) stay: the strip says they didn't reload
+    _dsLoadError = err.message; // the numbers already on screen (if any) stay: the top line says they didn't reload
     renderDataStatus();
     showToast('載入總覽資料失敗: ' + err.message, 'error');
     return undefined;
   }
-  _overview = { ...ov, loadedAt: new Date() }; // loadedAt: the strip says how old the numbers are if a reload fails
+  _overview = { ...ov, loadedAt: new Date() }; // loadedAt: the top line says how old the numbers are if a reload fails
   _dsLoadError = '';
   renderDataStatus();
   try {

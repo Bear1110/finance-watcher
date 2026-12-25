@@ -625,16 +625,18 @@ select option {
   align-items: center;
 }
 
-/* 資料狀態 (總覽最上面): one chip per source; the icon (✓ ⚠ ℹ) carries the state, not just the color */
-.data-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 16px; font-size: 0.85rem; }
-.ds-item { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: var(--bg-card); color: var(--text-secondary); }
+/* 資料狀態 (renderDataStatus): the icon (✓ ⚠) carries the state, not just the color. Top of the page: a failed load only */
+.data-status { display: flex; margin-bottom: 16px; font-size: 0.85rem; }
+.ds-item { display: inline-flex; align-items: center; gap: 6px; }
 .ds-icon { font-weight: 700; }
 .ds-ok .ds-icon { color: var(--green); }
-.ds-warn { background: var(--yellow-bg); color: var(--text-primary); }
 .ds-warn .ds-icon { color: var(--yellow); }
-.ds-action { background: none; border: 0; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
-.ds-items { display: contents; }
-.ds-refresh { margin-left: auto; }
+.data-status .ds-warn { padding: 6px 10px; border-radius: 8px; background: var(--yellow-bg); color: var(--text-primary); }
+.ds-action { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+/* 淨資產 card footer: quiet when fine, the ⚠ ones in yellow */
+.hero-fresh { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; margin-top: 6px; font-size: 0.78rem; color: var(--text-muted); }
+.hero-fresh .ds-items { display: contents; }
+.hero-fresh .ds-warn { color: var(--yellow); }
 /* A busy button shows its spinner instead of its icon (setBusy) */
 [aria-busy="true"] > .i { display: none; }
 

@@ -103,11 +103,8 @@
 
     <!-- ==================== DASHBOARD TAB ==================== -->
     <section id="tab-dashboard" class="tab-content active">
-      <!-- 資料狀態: each source's own last good update (renderDataStatus), so a fresh one can't hide a stale one -->
-      <div class="data-status" id="data-status" aria-live="polite">
-        <span class="ds-items" id="data-status-items"><span class="ds-item"><span class="spinner" aria-hidden="true"></span>讀取中…</span></span>
-        <button type="button" class="btn btn-outline btn-sm ds-refresh" id="ds-refresh" onclick="refreshQuotes(this, loadDashboard)" hidden><span class="i" data-icon="refresh"></span>更新報價</button>
-      </div>
+      <!-- A failed load is the one data-status line worth the top of the page (renderDataStatus); freshness sits in the hero -->
+      <div class="data-status" id="data-status" role="alert" hidden></div>
 
       <!-- Things worth acting on (only when there are any) -->
       <div id="dash-alerts" class="dash-alerts" hidden></div>
@@ -131,6 +128,11 @@
         <div class="source-bar hero-comp" id="dash-comp-bar" aria-hidden="true"></div>
         <div class="chart-legend hero-comp-legend" id="dash-comp-legend"></div>
         <div class="hero-sub" id="dash-net-date">--</div>
+        <!-- 報價／匯率 each with its own last good update; a missing quote or an old rate turns ⚠ (renderDataStatus) -->
+        <div class="hero-fresh" aria-live="polite">
+          <span class="ds-items" id="data-status-items"></span>
+          <button type="button" class="ds-action" id="ds-refresh" onclick="refreshQuotes(this, loadDashboard)" hidden><span class="i" data-icon="refresh"></span>更新</button>
+        </div>
       </div>
 
       <!-- Net worth over time + yearly growth + snapshots -->

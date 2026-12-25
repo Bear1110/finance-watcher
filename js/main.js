@@ -150,7 +150,6 @@ window.fwCloud = () => ({
 });
 
 function renderCloudStatus() {
-  window.renderDataStatus?.();
   const st = sync.state;
   const pill = document.getElementById('sync-pill');
   if (pill) {
