@@ -234,11 +234,10 @@
     <section id="tab-stocks" class="tab-content">
       <!-- Sub-tabs -->
       <div class="sub-tabs" data-tour="stock-subtabs">
-        <button class="sub-tab-btn active" data-subtab="holdings"><span class="i" data-icon="briefcase"></span>持倉總覽</button>
+        <button class="sub-tab-btn active" data-subtab="holdings"><span class="i" data-icon="briefcase"></span>持倉</button>
         <button class="sub-tab-btn" data-subtab="performance"><span class="i" data-icon="trending"></span>績效</button>
-        <button class="sub-tab-btn" data-subtab="portfolio"><span class="i" data-icon="pie"></span>組合分析</button>
-        <button class="sub-tab-btn" data-subtab="realized"><span class="i" data-icon="dollar"></span>已實現損益</button>
-        <button class="sub-tab-btn" data-subtab="transactions"><span class="i" data-icon="list"></span>交易紀錄</button>
+        <button class="sub-tab-btn" data-subtab="portfolio"><span class="i" data-icon="pie"></span>分析</button>
+        <button class="sub-tab-btn" data-subtab="transactions"><span class="i" data-icon="list"></span>交易</button>
         <button class="sub-tab-btn" data-subtab="dividends"><span class="i" data-icon="coins"></span>股利</button>
       </div>
 
@@ -331,57 +330,14 @@
           </div>
           <div class="trend-summary" id="holdings-trend-summary"></div>
           <div class="chart-container-md"><canvas id="chart-holdings-trend" aria-label="市值、持有成本與損益的每日走勢"></canvas></div>
-          <p class="form-hint chart-note" id="holdings-trend-hint">每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。持有成本與已實現損益依先進先出，與已實現損益頁一致；美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。</p>
+          <p class="form-hint chart-note" id="holdings-trend-hint">每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。持有成本與已實現損益依先進先出，與下方已實現損益一致；美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。</p>
         </div>
 
         <!-- Time-weighted return by period (built by perfCardHtml) -->
         <div id="perf-main"></div>
 
-        <!-- Monthly return heatmap -->
-        <div class="card">
-          <div class="card-header">
-            <h3 title="每個月的時間加權報酬（月初前一日收盤 → 月底收盤）。第一個月與本月為部分月份。">月報酬 ⓘ</h3>
-            <div class="chart-type-toggle" id="heatmap-seg"></div>
-          </div>
-          <div class="table-wrap">
-            <table class="heatmap-table scroll-grid">
-              <thead><tr><th>年</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>6月</th><th>7月</th><th>8月</th><th>9月</th><th>10月</th><th>11月</th><th>12月</th><th>全年</th></tr></thead>
-              <tbody id="heatmap-body"><tr><td colspan="14" class="text-muted">載入中…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card" id="rolling-card">
-          <div class="card-header">
-            <h3 title="每一天往回看整整一年（365 天）的時間加權報酬，連成一條線。&#10;不只看今年或近一年，而是看「任何一天開始抱一年」的結果分布。&#10;大盤用含息還原價，美股換算成台幣。">滾動一年報酬 ⓘ</h3>
-          </div>
-          <p class="form-hint card-hint">每個點是「到那天為止的一整年」賺了幾 %。只看近一年容易被最近的行情騙到；這裡看的是任何時候抱一年，最好、最差、通常是多少。</p>
-          <div class="chart-container-md"><canvas id="chart-rolling" aria-label="滾動一年報酬走勢"></canvas></div>
-          <div class="table-wrap">
-            <table class="perf-risk-table scroll-grid">
-              <thead><tr id="rolling-head"></tr></thead>
-              <tbody id="rolling-body"><tr><td class="text-muted">載入中…</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card" id="costs-card">
-          <div class="card-header">
-            <h3 title="手續費＋證交稅 ÷ 那一年有持股的日子的平均市值。&#10;週轉率 = 買進與賣出金額取小者 ÷ 平均市值：只是存錢買進不算，賣掉又買回的部分才算。&#10;不含 ETF 本身的內扣費用（已反映在股價裡）。美股以成交當天的匯率換算；持股不到 20 天的年份不算 %。">交易成本 ⓘ</h3>
-          </div>
-          <p class="form-hint card-hint">每年付出去的手續費和證交稅，佔投資市值的幾 %。這筆錢跟 ETF 的內扣費用一樣，是每年一定會被吃掉的報酬；週轉率高（常常賣掉又買回）通常就是成本高的原因。</p>
-          <div class="table-wrap">
-            <table class="perf-risk-table scroll-grid">
-              <thead><tr><th>年</th><th>手續費＋稅</th><th>佔平均市值</th><th>週轉率</th></tr></thead>
-              <tbody id="costs-body"><tr><td colspan="4" class="text-muted">載入中…</td></tr></tbody>
-            </table>
-          </div>
-          <p class="form-hint chart-note" id="costs-foot" hidden></p>
-        </div>
-      </div>
-
-      <!-- Realized P&L Sub-tab -->
-      <div id="subtab-realized" class="subtab-content">
+        <!-- 已實現損益 (#realized lands here) -->
+        <h2 class="section-title" id="realized-section">已實現損益</h2>
         <!-- Market and year filters -->
         <div class="chart-controls rpl-controls">
           <select id="rpl-market" data-segmented aria-label="市場" onchange="filterRealizedPL(this.value)">
@@ -470,6 +426,48 @@
             </table>
           </div>
         </div>
+
+        <!-- Monthly return heatmap -->
+        <div class="card">
+          <div class="card-header">
+            <h3 title="每個月的時間加權報酬（月初前一日收盤 → 月底收盤）。第一個月與本月為部分月份。">月報酬 ⓘ</h3>
+            <div class="chart-type-toggle" id="heatmap-seg"></div>
+          </div>
+          <div class="table-wrap">
+            <table class="heatmap-table scroll-grid">
+              <thead><tr><th>年</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>6月</th><th>7月</th><th>8月</th><th>9月</th><th>10月</th><th>11月</th><th>12月</th><th>全年</th></tr></thead>
+              <tbody id="heatmap-body"><tr><td colspan="14" class="text-muted">載入中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="rolling-card">
+          <div class="card-header">
+            <h3 title="每一天往回看整整一年（365 天）的時間加權報酬，連成一條線。&#10;不只看今年或近一年，而是看「任何一天開始抱一年」的結果分布。&#10;大盤用含息還原價，美股換算成台幣。">滾動一年報酬 ⓘ</h3>
+          </div>
+          <p class="form-hint card-hint">每個點是「到那天為止的一整年」賺了幾 %。只看近一年容易被最近的行情騙到；這裡看的是任何時候抱一年，最好、最差、通常是多少。</p>
+          <div class="chart-container-md"><canvas id="chart-rolling" aria-label="滾動一年報酬走勢"></canvas></div>
+          <div class="table-wrap">
+            <table class="perf-risk-table scroll-grid">
+              <thead><tr id="rolling-head"></tr></thead>
+              <tbody id="rolling-body"><tr><td class="text-muted">載入中…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card" id="costs-card">
+          <div class="card-header">
+            <h3 title="手續費＋證交稅 ÷ 那一年有持股的日子的平均市值。&#10;週轉率 = 買進與賣出金額取小者 ÷ 平均市值：只是存錢買進不算，賣掉又買回的部分才算。&#10;不含 ETF 本身的內扣費用（已反映在股價裡）。美股以成交當天的匯率換算；持股不到 20 天的年份不算 %。">交易成本 ⓘ</h3>
+          </div>
+          <p class="form-hint card-hint">每年付出去的手續費和證交稅，佔投資市值的幾 %。這筆錢跟 ETF 的內扣費用一樣，是每年一定會被吃掉的報酬；週轉率高（常常賣掉又買回）通常就是成本高的原因。</p>
+          <div class="table-wrap">
+            <table class="perf-risk-table scroll-grid">
+              <thead><tr><th>年</th><th>手續費＋稅</th><th>佔平均市值</th><th>週轉率</th></tr></thead>
+              <tbody id="costs-body"><tr><td colspan="4" class="text-muted">載入中…</td></tr></tbody>
+            </table>
+          </div>
+          <p class="form-hint chart-note" id="costs-foot" hidden></p>
+        </div>
       </div>
 
       <!-- Transactions Sub-tab -->
@@ -485,7 +483,7 @@
               <button class="btn btn-primary btn-sm" onclick="openTxModal()">+ 補登交易</button>
             </div>
           </div>
-          <p class="form-hint card-hint">平常買賣在「持倉總覽」按買入／賣出就好；這裡補登過去的交易，點一筆可以修改或刪除；要一次刪很多筆，先選年份或搜尋，再按「選取刪除」勾選。持倉和已實現損益會依日期自動重算。</p>
+          <p class="form-hint card-hint">平常買賣在「持倉」按買入／賣出就好；這裡補登過去的交易，點一筆可以修改或刪除；要一次刪很多筆，先選年份或搜尋，再按「選取刪除」勾選。持倉和已實現損益會依日期自動重算。</p>
           <div class="list-search">
             <div class="search-field"><input type="search" id="tx-search" placeholder="搜尋代號、名稱、備註、日期" aria-label="搜尋交易紀錄" oninput="onTxSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
             <div class="list-search-summary" id="tx-search-summary" hidden></div>
@@ -528,7 +526,7 @@
             <p class="form-hint card-hint">依你的買賣紀錄與 Yahoo 的除權息資料估算。日期為<strong>除權息日</strong>（實際入帳通常晚數週，匯入後可編輯）；台股配股會記成交易紀錄裡成本 0 的買入，不足一股的部分券商發現金，不列入；美股預扣 30%、台股單筆 ≥ NT$20,000 扣 2.11% 補充保費皆為估計，請對照券商入帳金額。</p>
             <p class="form-hint card-hint">
               <label>起算日（早於此日的除息不列出）：<input type="date" id="div-suggest-since" class="input-sm" onchange="renderDividendSuggestions()"></label>
-              若某檔的持股數明顯偏高，通常是「匯入持倉」的買入日期不是實際買進日，可到交易紀錄修正日期，或在這裡設起算日。
+              若某檔的持股數明顯偏高，通常是「匯入持倉」的買入日期不是實際買進日，可到「交易」修正日期，或在這裡設起算日。
             </p>
             <div class="table-wrap">
               <table class="m-list">
@@ -639,7 +637,7 @@
         </div>
       </div>
 
-      <!-- 組合分析 Sub-tab -->
+      <!-- 分析 Sub-tab -->
       <div id="subtab-portfolio" class="subtab-content">
         <div class="dash-stats">
           <div class="stat-card">
@@ -1404,7 +1402,7 @@
     </div>
   </dialog>
 
-  <!-- 個股: one holding's latest trades (tap a stock in 持倉總覽 or 總覽的近期交易; openStockModal) -->
+  <!-- 個股: one holding's latest trades (tap a stock in 持倉 or 總覽的近期交易; openStockModal) -->
   <dialog id="modal-stock" class="modal-overlay">
     <div class="modal">
       <div class="modal-header">

@@ -16,7 +16,7 @@
 | `assets.js` / `expenses.js` / `dividends.js` / `managed.js` / `settings.js` / `reports.js` / `llm.js` / `export.js` | 各功能頁 |
 | `twr.js` / `twr_calc.js` / `performance.js` / `datacheck.js` | 投資績效（TWR / XIRR）與資料檢查 |
 | `market.js` | 報價、匯率、歷史股價、股利歷史、ETF 前十大成分股 |
-| `portfolio.js` / `lookthrough.js` | 組合分析：集中度、美元佔比；穿透持股（ETF 拆成分股，跟直接持有合併並記下來源） |
+| `portfolio.js` / `lookthrough.js` | 分析頁：集中度、美元佔比；穿透持股（ETF 拆成分股，跟直接持有合併並記下來源） |
 | `spending.js` | 收支「跟過去的自己比」：每個支出分類的「平常」（前 12 個月的中位數與中間一半的範圍；至少 2/3 的月份有花才算經常性）、高於平常（去年同月也一樣高的算每年固定費用）、連續偏高的月數、本月到目前 vs 平常一個月，年度跟去年同一段日期比（工作收入＝薪資＋獎金；兩年筆數差兩倍以上就不比次數與每筆金額）、照今年速度的全年預估、其他支出＋未分類佔比，歷年分類支出；有 #標籤 的紀錄算一次性，不算進平常也不拿來比。收支頁、總覽提醒、AI 提示詞共用（`/api/expenses/insights`） |
 | `recurring.js` | 收支頁「每月固定」：從紀錄找出每月固定的同一筆（同類型、分類、幣別、金額；最近 4 個完整月份有 3 個月、上個月也有、每月最多 2 筆、日期前後 5 天內，#標籤 不算），列出這個月還沒記的；「記上」打開預先填好的記帳視窗，✕ 只略過這個月（同步的設定 `recurring_dismissed`）（`/api/expenses/recurring`） |
 | `annual.js` | 年度總覽（`#annual`）：一年的淨資產變化與來源、收支與儲蓄率、固定支出、投資報酬與大盤、交易成本、股利、已實現損益；產生給使用者自己 AI 的年度回顧提示詞（帶上去年存下的回顧，讓 AI 對照計畫）；貼回來的回顧一年一份存在同步的 `annual_reviews` 表（連同當時的數字）。稅務、健保門檻每年可能修法，提示詞只列相關數字、請 AI 提醒以官方公告為準，不寫死門檻 |
@@ -177,7 +177,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 
 ### 版面
 
-- **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。
+- **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。頁面拆併時舊網址不要壞：加進 `ROUTE_MOVED`（例：`#realized` → 績效頁的已實現損益段落）。
 - **手機（`pointer: coarse`）可以點的東西至少 44×44px**：規則在 `style.css` 檔尾（放最後，元件自己的 min-width 才蓋不掉）；句子或表格裡的按鈕用負的上下 margin，點擊範圍夠大但不撐高那一行；要一起分寬度的一排（底部分頁、快照月份）在那裡設 `min-width: 0`。`tools/shots.mjs` 會列出還不到 44px 的。
 - 鍵盤：全站一致的焦點框 `--focus-outline`（不要 `outline: none`；在會裁切的框裡用負的 `outline-offset`）。
 - 資料新不新要看得到：淨資產卡片底部的資料狀態（`renderDataStatus`）分開寫各市場報價、匯率各自上次成功的時間，缺報價或匯率太舊變 ⚠；雲端同步看右上角，不重複。只有讀取失敗會放到總覽最上面：保留上次的數字並說明是幾點的資料，不要清成 0。「沒有資料」和「真的是 0」要分開（收支圖沒紀錄的月份不畫，server 給 `no_data`）。

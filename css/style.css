@@ -1217,6 +1217,8 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 /* --- Dashboard performance (TWR) --- */
 .perf-controls { margin-bottom: 8px; }
 .rpl-controls { margin-bottom: 16px; }
+/* A section of a page (績效's 已實現損益): a heading above its own controls and cards */
+.section-title { font-size: 1.1rem; font-weight: 600; margin: 28px 0 12px; scroll-margin-top: calc(var(--nav-height) + env(safe-area-inset-top) + 12px); }
 
 .perf-table thead th.perf-period-th {
   cursor: pointer;
@@ -1475,6 +1477,8 @@ body { overflow-x: clip; }
   .type-btn,
   .toggle-sm,
   .chart-controls > select { flex-shrink: 0; white-space: nowrap; }
+  /* Five short 股票 sections: share the width evenly instead of bunching left */
+  #tab-stocks .sub-tab-btn { flex: 1 1 0; padding-inline: 0.25rem; }
 
   /* --- Tables: scroll inside the card, first column stays put --- */
   .table-wrap {
@@ -2525,8 +2529,8 @@ body[data-tab="expenses"] .fab { display: flex; }
   :is(.btn, button, .chart-type-btn) { min-width: 44px; }
   /* buttons inside a sentence or a table cell: the 44px target reaches over the line instead of making it taller */
   :is(.inline-edit, .sym-link, .ds-action) { margin-block: -12px; }
-  /* rows that share their width: the bottom tabs (the folded bar is one 48px dot), the 12 snapshot months */
-  :is(.nav-tabs .tab-btn, .snap-month) { min-width: 0; }
+  /* rows that share their width: the bottom tabs (the folded bar is one 48px dot), the 12 snapshot months, 股票's sections */
+  :is(.nav-tabs .tab-btn, .snap-month, #tab-stocks .sub-tab-btn) { min-width: 0; }
   /* the search box's ✕ grew to 44px: keep the typed text clear of it */
   .search-field input { padding-right: 48px; }
   /* a checkbox is tapped through its label: the label is the target */

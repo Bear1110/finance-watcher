@@ -236,7 +236,6 @@ const ICONS = {
   users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   briefcase: '<rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>',
   pie: '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
-  dollar: '<circle cx="12" cy="12" r="10"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 18V6"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   coins: '<circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18M7 6h1v4M16.71 13.88l.7.71-2.82 2.82"/>',
   cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>',
@@ -556,7 +555,6 @@ const ROUTES = {
   holdings: { tab: 'stocks', sub: 'holdings' },
   performance: { tab: 'stocks', sub: 'performance' },
   portfolio: { tab: 'stocks', sub: 'portfolio' },
-  realized: { tab: 'stocks', sub: 'realized' },
   transactions: { tab: 'stocks', sub: 'transactions' },
   dividends: { tab: 'stocks', sub: 'dividends' },
   expenses: { tab: 'expenses' },
@@ -565,6 +563,8 @@ const ROUTES = {
   ai: { tab: 'llm', parent: 'settings' },
   annual: { tab: 'annual', parent: 'settings' },
 };
+/** Old addresses that became a section of another page: the route, and the element to scroll to. */
+const ROUTE_MOVED = { realized: ['performance', 'realized-section'] };
 const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
 /** The route of a page (股票: the sub-tab it was last on) */
 const routeOf = (tab, sub = tab === 'stocks' && document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab) =>
@@ -581,6 +581,8 @@ history.scrollRestoration = 'manual'; // navigate() puts each page where it was;
 
 /** Draws the page the address names (on hashchange: back / forward, go(), a typed address). */
 function navigate() {
+  const moved = ROUTE_MOVED[location.hash.slice(1)];
+  if (moved) history.replaceState(null, '', `#${moved[0]}`); // a bookmark of a page that is now a section
   const name = routeName();
   const { tab, sub, parent } = ROUTES[name];
   const top = _routeTop;
@@ -605,11 +607,14 @@ function navigate() {
   document.querySelectorAll('.tab-content').forEach(tc => tc.classList.toggle('active', tc.id === 'tab-' + tab));
   // the page's last render is still there, so its height is right before it reloads; the same page again → top
   // instant: a smooth scroll would read as the user scrolling down (tabbar.js folds the bar)
-  const y = top || same ? 0 : _tabScroll.get(name) || 0;
+  const y = top || same || moved ? 0 : _tabScroll.get(name) || 0;
   window.scrollTo({ top: y, behavior: 'instant' });
   const at = window.scrollY; // less than y while the page is still short (a list that loads again)
   const loaded = new Promise(resolve => resolve(onTabActivated(tab))).then(() => { // a throw still settles go()
-    if (at !== y && window.scrollY === at) window.scrollTo({ top: y, behavior: 'instant' }); // not scrolled meanwhile
+    // still on this page and not scrolled meanwhile
+    if (_shown !== name || window.scrollY !== at) return;
+    if (moved) document.getElementById(moved[1])?.scrollIntoView({ behavior: 'instant' }); // down to the section, once the page above it is there
+    else if (at !== y) window.scrollTo({ top: y, behavior: 'instant' });
   });
   loaded.finally(() => done?.());
   return loaded;
@@ -647,22 +652,20 @@ function onPrivacyChange() {
 const STOCKS_SUBTAB_LOADERS = {
   holdings: [loadHoldings],
   // loadPerformance first: it refreshes the shared performance data that loadHoldingsTrend reuses
-  performance: [loadXirr, loadPerformance, loadDataCheckBadge, loadHoldingsTrend],
+  performance: [loadXirr, loadPerformance, loadDataCheckBadge, loadHoldingsTrend, loadRealizedSummary],
   portfolio: [loadPortfolioAnalysis],
-  realized: [loadRealizedSummary],
   transactions: [loadTransactions],
   dividends: [loadDividends],
 };
 
-/** Loads the page's data; resolves once it is drawn (總覽, 收支; the others don't say). */
+/** Loads the page's data; resolves once it is drawn (總覽, 收支, 股票; the others don't say). */
 function onTabActivated(tab) {
   document.body.dataset.tab = tab; // CSS shows tab-specific controls (e.g. the 收支 + button)
   switch (tab) {
     case 'dashboard': return loadDashboard();
     case 'stocks': {
       const sub = document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab || 'holdings';
-      STOCKS_SUBTAB_LOADERS[sub]?.forEach(load => load());
-      break;
+      return Promise.allSettled((STOCKS_SUBTAB_LOADERS[sub] || []).map(load => load()));
     }
     case 'expenses': return loadExpenses();
     case 'managed': loadManagedAccounts(); break;
@@ -1587,11 +1590,11 @@ function agoText(days) {
   return `${fmtNum(days / 365, 1).replace(/\.0$/, '')} 年前`;
 }
 
-// ---- 個股: one stock's latest trades (tap the stock in 持倉總覽 or 總覽's 近期交易; numbers from /api/stocks/{symbol}/activity) ----
+// ---- 個股: one stock's latest trades (tap the stock in 持倉 or 總覽's 近期交易; numbers from /api/stocks/{symbol}/activity) ----
 let _stockModalSym = '';
 let _holdingsLoaded = false; // _holdings came from /api/stocks at least once (總覽 opens the window before 股票 is visited)
 
-/** A stock that opens 個股 when tapped (持倉總覽, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股比重). */
+/** A stock that opens 個股 when tapped (持倉, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股比重). */
 function symLinkHTML(sym, bold = false) {
   const inner = bold ? `<strong>${stockHTML(sym)}</strong>` : stockHTML(sym);
   return `<button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(sym)}')" title="看這檔的交易紀錄">${inner}</button>`;
@@ -1826,8 +1829,10 @@ let _rplYears = [];
 
 async function loadRealizedSummary() {
   try {
-    const q = _rplYear === 'ALL' ? '' : '?year=' + _rplYear;
-    _rplData = await api('/api/transactions/summary' + q);
+    const year = _rplYear;
+    const data = await api('/api/transactions/summary' + (year === 'ALL' ? '' : '?year=' + year));
+    if (year !== _rplYear) return; // another year was picked meanwhile: its own load draws it
+    _rplData = data;
     // Year list comes from the server unfiltered, so keep it when a year is selected
     if (_rplYear === 'ALL' || _rplYears.length === 0) _rplYears = _rplData.years || [];
     renderRplYearButtons();
@@ -2210,7 +2215,7 @@ function renderTransactions() {
   txSelect.list(list);
   const tbody = document.getElementById('tx-body');
   if (list.length === 0) {
-    const msg = words.length ? '找不到符合的交易' : _txAll.length ? '這一年沒有交易' : '尚無交易紀錄。平常買賣在「持倉總覽」記；過去的交易按「+ 補登交易」或用 AI 匯入對帳單';
+    const msg = words.length ? '找不到符合的交易' : _txAll.length ? '這一年沒有交易' : '尚無交易紀錄。平常買賣在「持倉」記；過去的交易按「+ 補登交易」或用 AI 匯入對帳單';
     tbody.innerHTML = `<tr><td colspan="9" class="empty-state">${msg}</td></tr>`;
     return;
   }
@@ -2265,7 +2270,7 @@ const txSelect = new ListSelect('tx-card', {
     const bySymbol = {};
     picked.forEach(t => { bySymbol[t.symbol] = (bySymbol[t.symbol] || 0) + 1; });
     const lines = Object.entries(bySymbol).map(([sym, n]) => `・${stockText(sym)} ${n} 筆`);
-    if (!confirm(`確定要刪除這 ${picked.length} 筆交易嗎？\n\n${lines.join('\n')}\n\n持倉與已實現損益會重新計算；某檔的買入全部刪掉，持倉總覽就不會再有這檔。`)) return false;
+    if (!confirm(`確定要刪除這 ${picked.length} 筆交易嗎？\n\n${lines.join('\n')}\n\n持倉與已實現損益會重新計算；某檔的買入全部刪掉，持倉就不會再有這檔。`)) return false;
     const result = await api('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(t => t.id) }) });
     undoToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`,
       { path: '/api/transactions/restore', rows: result.rows, noun: '交易', reload: () => { loadTransactions(); reloadLedgerViews(); } });
@@ -2282,7 +2287,7 @@ const txSelect = new ListSelect('tx-card', {
 const MKT = { TW: { cls: 'tw', short: '台' }, US: { cls: 'us', short: '美' } };
 const CONCENTRATION = { warn: ['偏高', 'risk-warn'], danger: ['高度集中', 'risk-danger'] };
 
-/** 組合分析: numbers come from /api/stocks/portfolio (js/server/portfolio.js); this only renders. */
+/** 分析: numbers come from /api/stocks/portfolio (js/server/portfolio.js); this only renders. */
 async function loadPortfolioAnalysis() {
   loadLookThrough(); // separate: it needs the Yahoo proxy and can fail on its own
   loadStressTest();
@@ -2295,7 +2300,7 @@ async function loadPortfolioAnalysis() {
     renderPortfolioStats(p);
     renderPortfolioWeights(p.rows);
   } catch (err) {
-    showToast('載入投資組合分析失敗: ' + err.message, 'error');
+    showToast('載入分析失敗: ' + err.message, 'error');
   }
 }
 
@@ -3322,10 +3327,10 @@ async function deleteAnnualReview(year) {
 const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
 const CHECK_ACTIONS = {
   start_date: ['設定起算日', () => document.getElementById('perf-start-date').focus()],
-  transactions: ['到交易紀錄', () => goToTab('stocks', 'transactions')],
+  transactions: ['到交易', () => goToTab('stocks', 'transactions')],
   dividends: ['到股利', () => goToTab('stocks', 'dividends')],
   assets: ['新增快照', () => openSnapshotModal()],
-  portfolio: ['看組合分析', () => goToTab('stocks', 'portfolio')],
+  portfolio: ['看分析', () => goToTab('stocks', 'portfolio')],
   expenses: ['去記帳', () => goToTab('expenses')],
   recurring: ['去記', async () => {
     // the list only shows on this month's page: go there, not to the month last looked at
