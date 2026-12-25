@@ -694,8 +694,10 @@
       <!-- Period + summary -->
       <div class="exp-period period-stepper">
         <button type="button" class="btn btn-outline btn-sm btn-icon" id="exp-prev" onclick="stepExpPeriod(-1)" aria-label="上一期" title="上一期"><span class="i" data-icon="chevron-left"></span></button>
-        <select id="exp-year-filter" onchange="onExpYearChange()" class="input-sm" aria-label="年度"></select>
-        <select id="exp-month-filter" onchange="renderExpensePage()" class="input-sm" aria-label="月份"></select>
+        <span class="period-label">
+          <select id="exp-year-filter" onchange="onExpYearChange()" class="input-sm" aria-label="年度"></select>
+          <select id="exp-month-filter" onchange="renderExpensePage()" class="input-sm" aria-label="月份"></select>
+        </span>
         <button type="button" class="btn btn-outline btn-sm btn-icon" id="exp-next" onclick="stepExpPeriod(1)" aria-label="下一期" title="下一期"><span class="i" data-icon="chevron-right"></span></button>
       </div>
 

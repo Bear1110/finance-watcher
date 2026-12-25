@@ -1559,9 +1559,18 @@ body { overflow-x: clip; }
 /* --- 收支 page --- */
 .exp-period { margin-bottom: 16px; }
 /* ‹ [年] [月] ›: the selects still allow jumping far; the buttons are thumb targets on phones */
-.period-stepper { display: flex; align-items: center; gap: 6px; }
-.period-stepper .input-sm { width: auto; }
-.period-stepper .btn-icon { padding: 0.45rem; }
+/* ‹ 2026年 12月 › as one bar: arrows at the ends, the period in the middle (phones: the full width) */
+.period-stepper {
+  display: flex; align-items: center; gap: 2px; width: fit-content; padding: 4px;
+  background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius);
+}
+.period-stepper .btn-icon { padding: 0.45rem; border: 0; background: none; color: var(--text-primary); }
+.period-stepper .btn-icon svg { width: 18px; height: 18px; }
+@media (hover: hover) { .period-stepper .btn-icon:hover:not(:disabled) { background: var(--bg-input); } }
+.period-label { flex: 1; display: flex; justify-content: center; gap: 2px; }
+.period-stepper .input-sm { width: auto; border-color: transparent; background-color: transparent; font-size: 0.95rem; font-weight: 600; }
+@media (hover: hover) { .period-stepper .input-sm:hover { background-color: var(--bg-input); } }
+@media (max-width: 599px) { .period-stepper { width: 100%; } }
 
 /* Category ranking: name, bar, amount, share */
 .cat-rank {
