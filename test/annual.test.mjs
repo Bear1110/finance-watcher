@@ -55,10 +55,13 @@ test('yearInvesting: own account trades of the year per market, realized, divide
   db.insert('stock_transactions', { symbol: 'VOO', market: 'US', currency: 'USD', action: 'BUY', shares: 1, price: 500, fee: 1, date: '2026-03-01', account_id: 7 }); // managed: not counted
   db.insert('dividends', { symbol: 'VOO', market: 'US', currency: 'USD', amount: 7, withheld: 3, date: '2026-04-01' });
   db.insert('dividends', { symbol: '0050.TW', market: 'TW', currency: 'TWD', amount: 25000, date: '2026-07-20' });
+  db.insert('dividends', { symbol: '2330.TW', market: 'TW', currency: 'TWD', amount: 24520, withheld: 480, date: '2026-10-10' });
+  db.insert('dividends', { symbol: '2330.TW', market: 'TW', currency: 'TWD', amount: 29367, withheld: 633, date: '2026-07-10' });
   const inv = yearInvesting(2026, (date) => (date < '2026-04-01' ? 31 : 30)); // each day's rate
-  assert.deepEqual([inv.TW.buys, inv.TW.sells, inv.TW.trades, inv.TW.realized, inv.TW.dividends], [50000, 30000, 2, 4890, 25000]);
+  assert.deepEqual([inv.TW.buys, inv.TW.sells, inv.TW.trades, inv.TW.realized, inv.TW.dividends], [50000, 30000, 2, 4890, 78887]);
+  assert.deepEqual(inv.TW.withheld_items.map((d) => [d.date, d.gross, d.withheld]), [['2026-07-10', 30000, 633], ['2026-10-10', 25000, 480]]); // only the withheld ones, oldest first
   assert.deepEqual([inv.US.trades, inv.US.dividends, inv.US.withheld, inv.US.biggest_dividend], [0, 210, 90, 300]);
-  assert.deepEqual(inv.dividend_symbols.map((d) => d.symbol), ['0050.TW', 'VOO']);
+  assert.deepEqual(inv.dividend_symbols.map((d) => d.symbol), ['2330.TW', '0050.TW', 'VOO']);
   assert.deepEqual(inv.US.gross_symbols, [{ symbol: 'VOO', amount: 300 }]); // before withholding, for the 1042-S
 });
 
@@ -143,16 +146,18 @@ test('deleting a review returns it, 復原 puts it back unless that year has a n
 
 test('taxSummary: 台股 dividends before the premium; 海外所得 = 美股 dividends before withholding + gains (a loss counts as 0)', () => {
   const inv = {
-    TW: { dividends: 29_367, withheld: 633, gross_symbols: [{ symbol: '0056.TW', amount: 30_000 }] },
+    TW: { dividends: 29_367, withheld: 633, gross_symbols: [{ symbol: '0056.TW', amount: 30_000 }], withheld_items: [{ symbol: '0056.TW', date: '2026-07-10', gross: 30_000, withheld: 633 }] },
     US: { dividends: 2_100, withheld: 900, gross_symbols: [] },
   };
   const t = taxSummary(inv, 10_000);
   assert.deepEqual([t.tw.dividends, t.tw.nhi], [30_000, 633]);
+  const byRate = (gross, withheld) => taxSummary({ ...inv, TW: { ...inv.TW, withheld_items: [{ gross, withheld }] } }, 0).tw.nhi_items[0].by_rate;
+  assert.deepEqual([byRate(30_000, 633), byRate(24_000, 506), byRate(30_000, 480), byRate(19_000, 401)], [true, true, false, false]); // the last: under the threshold
   assert.deepEqual([t.us.dividends, t.us.withheld, t.us.realized_counted, t.us.overseas], [3_000, 900, 10_000, 13_000]);
   assert.deepEqual([t.any, t.tw.any, t.us.any], [true, true, true]);
   const loss = taxSummary(inv, -4_000);
   assert.deepEqual([loss.us.realized, loss.us.realized_counted, loss.us.overseas], [-4_000, 0, 3_000]);
-  const none = taxSummary({ TW: { dividends: 0, withheld: 0, gross_symbols: [] }, US: { dividends: 0, withheld: 0, gross_symbols: [] } }, 0);
+  const none = taxSummary({ TW: { dividends: 0, withheld: 0, gross_symbols: [], withheld_items: [] }, US: { dividends: 0, withheld: 0, gross_symbols: [] } }, 0);
   assert.equal(none.any, false);
 });
 

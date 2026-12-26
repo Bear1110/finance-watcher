@@ -3250,7 +3250,13 @@ function renderAnnualTax(f) {
   if (t.tw.any) {
     rows.push('<div class="stats-group-label">綜合所得稅</div>');
     rows.push(row('台股現金配息', fmtTWD(t.tw.dividends), `含被扣的補充保費：${list(t.tw.symbols)}。ETF 配息可能含收益平準金等不算股利所得的部分，以扣繳憑單為準`));
-    if (t.tw.nhi) rows.push(row('已扣二代健保補充保費', fmtTWD(t.tw.nhi), '單筆股利達門檻時券商先扣的，不是所得稅'));
+    if (t.tw.nhi) {
+      const pct = `${fmtNum(t.tw.nhi_rate_pct, 2)}%`;
+      const how = t.tw.nhi_items.map(d => `${escapeHtml(stockText(d.symbol))}（${d.date.slice(5)}）` +
+        (d.by_rate ? `${fmtTWD(d.gross)} × ${pct} ＝ ${fmtTWD(d.withheld)}` : `股利紀錄填的 ${fmtTWD(d.withheld)}`));
+      rows.push(row('已扣二代健保補充保費', fmtTWD(t.tw.nhi),
+        `單筆股利滿 NT$ ${fmtNum(t.tw.nhi_threshold)} 時，發放單位整筆先扣 ${pct}，不是所得稅。把股利紀錄的「已扣稅費」加起來（從 Yahoo 匯入的是估算）：<br>${how.join('<br>')}`));
+    }
   }
   if (t.us.any) {
     rows.push('<div class="stats-group-label">海外所得（最低稅負制）</div>');

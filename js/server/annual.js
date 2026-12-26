@@ -10,7 +10,7 @@ import { badRequest, body, storedUSDTWDRate, round2, isBonusShares, isCounted, i
 import { lotFromBuy } from './lots.js';
 import { walkFIFO, sellPL } from './ledger.js';
 import { USDTWD_SYMBOL } from './market.js';
-import { queryDividends } from './dividends.js';
+import { queryDividends, NHI_RATE, NHI_THRESHOLD } from './dividends.js';
 import { buildOverview } from './overview.js';
 import { performance, perfBenchmarks, loadPriceHistory } from './twr.js';
 import { rateOn } from './twr_calc.js';
@@ -114,6 +114,7 @@ export function yearInvesting(year, fxAt) {
       biggest_dividend: ds.reduce((mx, d) => Math.max(mx, gross(d)), 0),
       // per stock before withholding: what a 扣繳憑單 / 1042-S lists
       gross_symbols: perSymbol(ds, gross),
+      withheld_items: ds.filter((d) => d.withheld).map((d) => ({ symbol: d.symbol, date: d.date, gross: gross(d), withheld: tw(d.withheld, d) })).reverse(), // oldest first
     };
   };
   const TW = byMarket('TW');
@@ -150,7 +151,9 @@ export function usdGainsTWD(txns, year, fxAt) {
 
 /**
  * 報稅資料 of a year (TWD at each day's rate), from yearInvesting and usdGainsTWD:
- * - 國內 (綜合所得稅): 台股 cash payouts before the 二代健保 premium, the premium paid
+ * - 國內 (綜合所得稅): 台股 cash payouts before the 二代健保 premium, the premium paid (the 已扣稅費 of
+ *   the records) and each payout behind it; `by_rate`: the amount is what the premium's rate gives
+ *   (within NT$1 of rounding), else it is only what the record says
  * - 海外所得 (最低稅負制): 美股股利 before the US withholding, plus the USD sales' gains in TWD (a net
  *   loss counts as 0: losses only offset gains of the same year), and the US tax withheld (creditable
  *   with a 1042-S)
@@ -158,7 +161,11 @@ export function usdGainsTWD(txns, year, fxAt) {
  */
 export function taxSummary(inv, usGains) {
   const gross = (m) => inv[m].dividends + inv[m].withheld;
-  const tw = { any: gross('TW') > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols };
+  const tw = {
+    any: gross('TW') > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols,
+    nhi_rate_pct: NHI_RATE * 100, nhi_threshold: NHI_THRESHOLD,
+    nhi_items: inv.TW.withheld_items.map((d) => ({ ...d, by_rate: d.gross >= NHI_THRESHOLD && Math.abs(d.withheld - d.gross * NHI_RATE) <= 1 })),
+  };
   const counted = Math.max(0, usGains);
   const us = {
     any: gross('US') > 0 || usGains !== 0, dividends: gross('US'), withheld: inv.US.withheld,

@@ -178,9 +178,13 @@ route('GET', '/api/dividends/sources', () => dividendSources(db.all('dividends')
 
 route('GET', '/api/dividends/by-symbol', () => ({ items: dividendsBySymbol() }));
 
+/** 二代健保補充保費: the whole of a single payout that reaches the threshold (NT$). */
+export const NHI_RATE = 0.0211;
+export const NHI_THRESHOLD = 20000;
+
 /**
  * Estimated withholding on one payout: US uses the configured withholding rate,
- * TW deducts the 2.11% NHI supplementary premium on a single payout ≥ NT$20,000.
+ * TW deducts the NHI supplementary premium (NHI_RATE) on a single payout ≥ NHI_THRESHOLD.
  * Returns rounded { gross, amount, withheld } (TWD to whole dollars, else cents).
  */
 export function estimateDividend(market, currency, gross, usWithholding) {
@@ -189,8 +193,8 @@ export function estimateDividend(market, currency, gross, usWithholding) {
   if (market === 'US') {
     withheld = gross * usWithholding;
     net = gross - withheld;
-  } else if (gross >= 20000) {
-    withheld = gross * 0.0211;
+  } else if (gross >= NHI_THRESHOLD) {
+    withheld = gross * NHI_RATE;
     net = gross - withheld;
   }
   const p = currency === 'TWD' ? 1 : 100;
