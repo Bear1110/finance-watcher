@@ -24,7 +24,7 @@ const TOUR_STEPS = [
     tab: 'stocks', subtab: 'holdings',
     target: 'holdings-actions',
     title: '股票：先匯入持倉',
-    body: '用「匯入持倉」把現在手上的股票（代號、股數、均價）建好就能開始，不用補登過去的交易。<br>之後的買賣用每一列的 ＋／－ 記錄。',
+    body: '用「匯入持倉」把現在手上的股票（代號、股數、均價）建好就能開始，不用補登過去的交易。<br>之後的買賣，點那一檔股票再按「買」或「賣」記錄。',
   },
   {
     tab: 'stocks', subtab: 'holdings',

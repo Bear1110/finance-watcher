@@ -244,23 +244,43 @@
 
       <!-- Holdings Sub-tab -->
       <div id="subtab-holdings" class="subtab-content active">
-        <!-- Totals first: one card per market held, plus 合計 when both (renderHoldingsSummary) -->
-        <div class="dash-stats holdings-summary" id="holdings-summary" hidden></div>
+        <div class="dash-stats" id="holdings-summary" hidden>
+          <div class="stat-card">
+            <div class="stat-label">市值</div>
+            <div class="stat-value" id="hold-value">--</div>
+            <div class="stat-sub" id="hold-value-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="較前一交易日收盤">今日 ⓘ</div>
+            <div class="stat-value" id="hold-day">--</div>
+            <div class="stat-sub" id="hold-day-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="台股已扣掉現在賣出要付的手續費（依設定的折扣）和證交稅（股票 0.3%、ETF 0.1%），和券商 App 的預估損益算法一樣">未實現損益 ⓘ</div>
+            <div class="stat-value" id="hold-pl">--</div>
+            <div class="stat-sub" id="hold-pl-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="(未實現損益 + 這些持股累計已領股利) ÷ 投入金額">含股利報酬 ⓘ</div>
+            <div class="stat-value" id="hold-ret">--</div>
+            <div class="stat-sub" id="hold-ret-sub"></div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-header">
-            <h3>股票持倉 <small class="card-meta" id="quote-fetched-at"></small></h3>
+            <h3 title="持股與均價依你記的交易算出來，不是券商帳戶的即時資料；和券商對不上時，到「交易」補登或修改。">股票持倉 ⓘ <small class="card-meta" id="quote-fetched-at"></small></h3>
             <div class="header-actions" data-tour="holdings-actions">
-              <div class="chart-type-toggle" id="holdings-view" role="group" aria-label="檢視方式">
-                <button type="button" class="chart-type-btn" data-view="table" onclick="setHoldingsView('table')">表格</button>
-                <button type="button" class="chart-type-btn" data-view="cards" onclick="setHoldingsView('cards')">卡片</button>
-              </div>
+              <select id="holdings-sort" data-segmented aria-label="排序" onchange="onHoldingsSort(this)">
+                <option value="value">市值</option>
+                <option value="day">今日</option>
+                <option value="pl">報酬</option>
+              </select>
               <button class="btn btn-outline btn-sm" onclick="refreshQuotes(this, loadHoldings)">
                 <span class="i" data-icon="refresh"></span>更新報價
               </button>
-              <button class="btn btn-primary btn-sm" onclick="openHoldingModal()"><span class="i" data-icon="plus"></span>匯入持倉</button>
+              <button class="btn btn-outline btn-sm" onclick="openHoldingModal()"><span class="i" data-icon="plus"></span>匯入持倉</button>
             </div>
           </div>
-          <p class="form-hint card-hint">持股與均價依你記的交易算出來，不是券商帳戶的即時資料；和券商對不上時，到「交易紀錄」補登或修改。</p>
           <div class="list-search" id="holdings-search-wrap" hidden>
             <div class="search-field"><input type="search" id="holdings-search" placeholder="搜尋代號或名稱" aria-label="搜尋持股" oninput="onHoldingsSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
             <div class="list-search-summary" id="holdings-search-summary" hidden></div>
@@ -271,18 +291,16 @@
                 <tr>
                   <th>股票</th>
                   <th>持股 / 均價</th>
-                  <th>投入金額</th>
-                  <th>現價</th>
+                  <th>現價 / 今日</th>
                   <th>市值</th>
-                  <th title="台股已扣掉現在賣出要付的手續費（依設定的折扣）和證交稅（股票 0.3%、ETF 0.1%），和券商 App 的預估損益算法一樣">未實現損益 / % ⓘ</th>
-                  <th title="累計已領股利 / (未實現損益 + 累計股利) ÷ 投入金額">股利 / 含股利報酬</th>
-                  <th title="近 12 個月已領股利 ÷ 市值">現價殖利率</th>
-                  <th title="近 12 個月已領股利 ÷ 投入金額">成本殖利率</th>
+                  <th>未實現損益</th>
+                  <th title="(未實現損益 + 累計已領股利) ÷ 投入金額">含股利報酬 ⓘ</th>
+                  <th title="近 12 個月已領股利 ÷ 市值；下面的「成本」是 ÷ 投入金額">殖利率 ⓘ</th>
                   <th>操作</th>
                 </tr>
               </thead>
               <tbody id="holdings-body">
-                <tr><td colspan="10" class="empty-state">載入中...</td></tr>
+                <tr><td colspan="8" class="empty-state">載入中...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1375,8 +1393,8 @@
           <input type="text" name="note" placeholder="選填，例如：轉倉自其他券商">
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary">儲存</button>
           <button type="button" class="btn btn-outline" onclick="closeModal('modal-holding')">取消</button>
+          <button type="submit" class="btn btn-primary">儲存</button>
         </div>
       </form>
     </div>
@@ -1390,6 +1408,7 @@
         <button class="modal-close" onclick="closeModal('modal-stock')" aria-label="關閉">&times;</button>
       </div>
       <p class="form-hint" id="stock-modal-pos"></p>
+      <div class="trend-summary stock-facts" id="stock-modal-hold"></div>
       <div class="trend-summary stock-facts" id="stock-modal-facts"></div>
       <h4 class="stock-modal-sub">最近交易 <small class="card-meta" id="stock-modal-count"></small></h4>
       <div class="table-wrap">

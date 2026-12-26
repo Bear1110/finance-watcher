@@ -239,6 +239,25 @@ test('holdings without a quote are priced at the last cached close, else the ave
   assert.deepEqual(r.missing_quotes.map((m) => m.symbol).sort(), ['A.TW', 'B.TW']);
 });
 
+test('holdings carry their own dividends: return with dividends, yield on value and on cost', async () => {
+  db.insert('stock_holdings', { symbol: 'A.TW', market: 'TW', currency: 'TWD', shares: 10, avg_cost: 50 });
+  db.insert('stock_holdings', { symbol: 'B.TW', market: 'TW', currency: 'TWD', shares: 2, avg_cost: 30 });
+  db.insert('price_history', { symbol: 'A.TW', date: '2026-12-20', close: 80, adj_close: 80 });
+  db.insert('dividends', { symbol: 'A.TW', market: 'TW', currency: 'TWD', amount: 40, date: db.today() });
+  db.insert('dividends', { symbol: 'A.TW', market: 'TW', currency: 'TWD', amount: 60, date: '2020-01-02' }); // received, but not in the last 12 months
+  db.insert('dividends', { symbol: 'A.TW', market: 'TW', currency: 'USD', amount: 999, date: db.today() }); // another currency: not added in
+  const { holdings, total, markets } = await handle('/api/stocks', { method: 'GET' });
+  assert.deepEqual(total, markets[0]); // one market held: its own totals
+  assert.deepEqual([total.count, total.cost, total.div], [2, 560, 100]);
+  const [a, b] = ['A.TW', 'B.TW'].map((s) => holdings.find((h) => h.symbol === s));
+  assert.equal(a.cost, 500);
+  assert.equal(a.div_total, 100);
+  assert.ok(Math.abs(a.div_return_percent - (a.unrealized_pl + 100) / 500 * 100) < 1e-9);
+  assert.equal(a.yield_price, 5);
+  assert.equal(a.yield_cost, 8);
+  assert.deepEqual([b.div_total, b.yield_price, b.yield_cost], [0, 0, 0]);
+});
+
 test('quote status per market: a fresh market does not hide a stale or missing one', async () => {
   const { quoteStatus } = await import('../js/server/stocks.js');
   const holdings = [{ symbol: 'A.TW', market: 'TW' }, { symbol: 'B.TW', market: 'TW' }, { symbol: 'C', market: 'US' }];

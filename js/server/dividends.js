@@ -124,7 +124,7 @@ export function dividendsBySymbol() {
     if (d.date >= cutoff) it.ttm += d.amount;
     groups.set(k, it);
   }
-  return [...groups.values()].sort((a, b) => cmp(a.symbol, b.symbol) || cmp(a.currency, b.currency));
+  return [...groups.values()];
 }
 
 /** Symbols shown on their own in 股利來源; the rest are lumped into 其他. */
@@ -191,7 +191,6 @@ export function dividendSources(rows, rate, today) {
 
 route('GET', '/api/dividends/sources', () => dividendSources(db.all('dividends'), storedUSDTWDRate(), db.today()));
 
-route('GET', '/api/dividends/by-symbol', () => ({ items: dividendsBySymbol() }));
 
 /** 二代健保補充保費: rate, and the single payment (NT$) from which it is charged. */
 export const NHI_RATE = 0.0211;

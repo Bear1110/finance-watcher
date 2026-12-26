@@ -437,6 +437,39 @@ await flow('股票子分類', async (page) => {
   ];
 });
 
+await flow('持倉：排序、點一檔看細節', async (page) => {
+  await page.evaluate(() => goToTab('stocks', 'holdings'));
+  const row = page.locator('#holdings-body tr[data-symbol]');
+  await row.first().waitFor();
+  const names = () => row.evaluateAll((rs) => rs.map((r) => r.dataset.symbol));
+  const expected = (field) => page.evaluate(async (f) => {
+    const d = await window.LocalAPI.handle('/api/stocks', { method: 'GET' });
+    return d.markets.flatMap((m) => d.holdings.filter((h) => h.market === m.market).sort((a, b) => b[f] - a[f]).map((h) => h.symbol));
+  }, field);
+  const same = async (field) => String(await names()) === String(await expected(field));
+  const byValue = await same('market_value');
+  await page.locator('#subtab-holdings').getByRole('button', { name: '更新報價' }).click();
+  const refreshed = await page.locator('.toast', { hasText: '已更新' }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  await page.locator('#subtab-holdings').getByRole('radio', { name: '報酬' }).click();
+  const byReturn = await same('pl_percent');
+  await reloadApp(page);
+  await row.first().waitFor();
+  const kept = await same('pl_percent');
+  const symbol = await row.first().getAttribute('data-symbol');
+  await row.first().locator('.c-mv').click();
+  await page.waitForSelector('#modal-stock[open]');
+  const facts = await page.locator('#stock-modal-hold').innerText();
+  await page.locator('#modal-stock').getByRole('button', { name: '買', exact: true }).click();
+  await page.waitForSelector('#modal-trade[open]');
+  return [
+    [byValue, '預設照市值排'],
+    [refreshed, '按更新報價後有結果提示'],
+    [byReturn && kept, '改照報酬排，重新整理後記得'],
+    [['市值', '未實現損益', '今日', '含股利報酬'].every((t) => facts.includes(t)) && !/NaN|undefined/.test(facts), '點一列打開個股，看得到市值、損益、報酬'],
+    [await page.locator('#trade-form [name=symbol]').inputValue() === symbol, `從個股按買，帶入 ${symbol}`],
+  ];
+}, { width: 390, touch: true });
+
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too

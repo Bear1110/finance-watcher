@@ -1463,16 +1463,15 @@ body { overflow-x: clip; }
   table { font-size: 0.82rem; }
   thead th { padding: 0.5rem; font-size: 0.72rem; }
   tbody td, tfoot td { padding: 0.5rem; }
-  /* not in card view (.as-cards, see the end of this file) */
-  .table-wrap table:not(.as-cards, .m-list) th:first-child,
-  .table-wrap table:not(.as-cards, .m-list) td:first-child:not([colspan]) {
+  .table-wrap table:not(.m-list, .holdings-table) th:first-child,
+  .table-wrap table:not(.m-list, .holdings-table) td:first-child:not([colspan]) {
     position: sticky;
     left: 0;
     z-index: 1;
     background: var(--bg-card);
     box-shadow: 1px 0 0 var(--border-color);
   }
-  @media (hover: hover) { .table-wrap table:not(.as-cards, .m-list) tbody tr:hover td:first-child:not([colspan]) { background: var(--bg-card-hover); } }
+  @media (hover: hover) { .table-wrap table:not(.m-list, .holdings-table) tbody tr:hover td:first-child:not([colspan]) { background: var(--bg-card-hover); } }
 
   /* --- Dashboard --- */
   .hero-card { padding: 16px; border-radius: 12px; }
@@ -1824,7 +1823,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 }
 
 .trend-summary > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.trend-summary span { font-size: 0.78rem; color: var(--text-secondary); }
+.trend-summary > div > span { font-size: 0.78rem; color: var(--text-secondary); }
 .trend-summary strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 
 @media (max-width: 599px) {
@@ -1895,62 +1894,15 @@ body[data-tab="expenses"] .fab { display: flex; }
 @media (hover: hover) { .tour-skip:hover { color: var(--text-primary); } }
 @media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
 
-/* --- 持倉總覽的卡片檢視（.as-cards，由 setHoldingsView 切換）：每檔一張卡片，
-   格子的位置由 app.js 的 c-* class 決定 --- */
-.holdings-table.as-cards { display: flex; flex-direction: column; gap: 10px; }
-/* cards flow into as many columns as fit (one column on phones) */
-.holdings-table.as-cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 10px; }
-.holdings-table.as-cards tr:is(.market-group-header, :has(> .empty-state)) { grid-column: 1 / -1; }
-.holdings-table.as-cards thead { display: none; }
-.holdings-table.as-cards tr {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); /* halves stay halves, whatever the content (long names) */
-  grid-template-areas: "sym act" "mv pl" "sh cost" "px div" "yp yc";
-  gap: 8px 12px;
-  padding: 12px 14px;
-  border: 1px solid var(--border-color);
-  border-radius: var(--radius);
-  background: var(--bg-secondary);
-}
-.holdings-table.as-cards td { padding: 0; border: none; background: none; font-style: normal; }
-.holdings-table.as-cards td:empty { display: none; }
-.holdings-table.as-cards td.empty-state { grid-column: 1 / -1; }
-.holdings-table.as-cards td::before { display: block; font-size: 0.72rem; font-weight: 400; color: var(--text-secondary); }
 /* The symbol opens its 個股 window (openStockModal): looks like the plain symbol, underline on hover */
 .sym-link { color: inherit; background: none; border: none; padding: 0; font: inherit; text-align: left; cursor: pointer; max-width: 100%; }
 @media (hover: hover) { .sym-link:hover { color: var(--accent); text-decoration: underline; } }
 
 /* 個股 window */
 .stock-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0.75rem 0 1rem; }
-.stock-facts span + span { font-size: 0.75rem; color: var(--text-muted); }
+.stock-facts strong + span { font-size: 0.75rem; color: var(--text-muted); }
 .stock-modal-sub { font-size: 0.95rem; color: var(--text-heading); margin-bottom: 0.5rem; }
 #modal-stock .btn-buy { margin-left: auto; } /* 買／賣 on the right, Google 財經 on the left */
-.holdings-table.as-cards .c-sym { grid-area: sym; font-size: 1.05rem; }
-/* The name on its own line under the code, cut with … when it doesn't fit (fonts differ: Windows' are wider) */
-.holdings-table.as-cards .c-sym .sym-name { display: block; max-width: 100%; margin-top: 2px; }
-.holdings-table.as-cards .c-act { grid-area: act; display: flex; justify-content: flex-end; align-items: flex-start; }
-.holdings-table.as-cards .c-mv { grid-area: mv; }
-.holdings-table.as-cards .c-pl { grid-area: pl; }
-.holdings-table.as-cards :is(.c-mv, .c-pl) { font-size: 1.1rem; font-weight: 600; }
-.holdings-table.as-cards .c-sh { grid-area: sh; }
-.holdings-table.as-cards .c-cost { grid-area: cost; }
-.holdings-table.as-cards .c-px { grid-area: px; }
-.holdings-table.as-cards .c-div { grid-area: div; }
-.holdings-table.as-cards .c-yp { grid-area: yp; }
-.holdings-table.as-cards .c-yc { grid-area: yc; }
-.holdings-table.as-cards :is(.c-pl, .c-cost, .c-div, .c-yc) { text-align: right; }
-.holdings-table.as-cards .c-mv::before { content: '市值'; }
-.holdings-table.as-cards .c-pl::before { content: '未實現損益'; }
-.holdings-table.as-cards .c-sh::before { content: '持股 / 均價'; }
-.holdings-table.as-cards .c-cost::before { content: '投入金額'; }
-.holdings-table.as-cards .c-px::before { content: '現價 / 今日'; }
-.holdings-table.as-cards .c-div::before { content: '股利 / 含股利報酬'; }
-.holdings-table.as-cards .c-yp::before { content: '現價殖利率'; }
-.holdings-table.as-cards .c-yc::before { content: '成本殖利率'; }
-.holdings-table.as-cards .cell-sub { font-size: 0.78rem; font-weight: 400; }
-/* 美股／台股 group headers become section titles between the cards */
-.holdings-table.as-cards tr.market-group-header { display: block; padding: 6px 2px; margin: 8px 0 -2px; border: none; background: none; }
-.holdings-table.as-cards tr.market-group-header:first-child { margin-top: 0; }
 
 /* --- 收支 dialog: currency picker beside the amount, rate row for foreign currencies --- */
 .amount-row { display: flex; gap: 6px; }
@@ -2432,19 +2384,35 @@ div > .inline-edit:only-child { padding-left: 0; }
   color: var(--text-secondary);
 }
 
-/* 持倉 totals above the table: 合計 + 台股 + 美股, or one card when only one market */
-.holdings-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.holdings-summary.holdings-summary-1 { grid-template-columns: minmax(0, 1fr); }
-.holdings-summary-parts { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 10px; }
-.holdings-summary-parts > div { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.holdings-summary-parts span { font-size: 0.75rem; color: var(--text-secondary); }
-.holdings-summary-parts strong { font-size: 0.95rem; font-variant-numeric: tabular-nums; }
-.holdings-summary-parts small { font-size: 0.75rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-@media (max-width: 900px) {
-  /* One card per row, its three numbers side by side */
-  .holdings-summary { grid-template-columns: minmax(0, 1fr); }
-  .holdings-summary-parts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-  .holdings-summary-parts strong { font-size: 0.85rem; overflow-wrap: anywhere; }
+/* 持倉: a row opens the 個股 window. Phones: three short lines a stock, name | value,
+   price and today | P&L, shares and 均價 | P&L %; the .h-wide details are in the window. */
+.holdings-table tr[data-symbol] { cursor: pointer; }
+.mg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; font-variant-numeric: tabular-nums; }
+.mg-row strong ~ span { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
+@media (max-width: 599px) {
+  .holdings-table thead { display: none; }
+  .holdings-table, .holdings-table :is(tbody, tr, td) { display: block; }
+  .holdings-table tr[data-symbol] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "sym mv" "px pl" "sh pl";
+    gap: 3px 12px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .holdings-table tr[data-symbol]:last-child { border-bottom: none; }
+  .holdings-table tr[data-symbol] td { padding: 0; border: none; background: none; }
+  .holdings-table tr[data-symbol] .h-wide { display: none; }
+  .holdings-table .c-sym { grid-area: sym; font-size: 0.95rem; }
+  .holdings-table .c-px { grid-area: px; }
+  .holdings-table .c-sh { grid-area: sh; color: var(--text-secondary); }
+  .holdings-table .c-mv { grid-area: mv; text-align: right; font-size: 0.95rem; font-weight: 600; }
+  .holdings-table .c-pl { grid-area: pl; text-align: right; }
+  .holdings-table :is(.c-px, .c-sh) .cell-sub { display: inline; margin-left: 8px; font-size: inherit; }
+  .holdings-table .c-pl .cell-sub { margin-top: 3px; font-size: inherit; }
+  .holdings-table .market-group-header td { padding: 8px 10px; }
+  .mg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .mg-row > :nth-child(even) { text-align: right; }
 }
 
 /* 每月快照 on the 淨資產走勢 card: a stamp card, one stamp a month, joined by a line */
@@ -2499,7 +2467,7 @@ div > .inline-edit:only-child { padding-left: 0; }
   .m-list td:is([data-label]:not([data-m]), [data-m="wide"])::before {
     content: attr(data-label);
     display: block;
-    font-size: 0.72rem; /* as .holdings-table.as-cards labels */
+    font-size: 0.72rem;
     color: var(--text-secondary);
   }
   .m-list td[data-m="top"] { order: 0; font-size: 0.9rem; }

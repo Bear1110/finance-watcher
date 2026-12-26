@@ -1499,51 +1499,7 @@ async function deleteSnapshot(id) {
 // SECTION: Stock Holdings
 // ============================================================
 
-// Dividends received per symbol (native currency), loaded alongside holdings
-let _divBySymbol = {};
-
-// Table or card view of the holdings ('table' | 'cards'), remembered on this device
-function setHoldingsView(view, save = true) {
-  if (save) try { localStorage.setItem('holdingsView', view); } catch (e) { /* ignore */ }
-  document.querySelector('.holdings-table').classList.toggle('as-cards', view === 'cards');
-  document.querySelectorAll('#holdings-view .chart-type-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
-}
-
-function initHoldingsView() {
-  let saved = null;
-  try { saved = localStorage.getItem('holdingsView'); } catch (e) { /* ignore */ }
-  // Until chosen: cards on phones (same breakpoint as the CSS phone layout)
-  setHoldingsView(saved || (matchMedia('(max-width: 599px)').matches ? 'cards' : 'table'), false);
-}
-
-// Total return incl. dividends, and yield on price / on cost (trailing 12 months of recorded dividends)
-function divMetrics(pl, cost, mv, div) {
-  const total = div ? div.total : 0;
-  const ttm = div ? div.ttm : 0;
-  return {
-    total,
-    ret: cost > 0 ? ((pl + total) / cost) * 100 : null,
-    yieldPrice: mv > 0 && ttm > 0 ? (ttm / mv) * 100 : null,
-    yieldCost: cost > 0 && ttm > 0 ? (ttm / cost) * 100 : null,
-  };
-}
-
-const fmtYield = (v) => (v == null ? '--' : `${fmtNum(v, 2)}%`);
-
-// Three cells: dividends (+ total return incl. dividends underneath), yield on price, yield on cost
-function divCells(m, cur) {
-  const divTxt = m.total ? fmtCur(m.total, cur) : '--';
-  const retTxt = m.ret == null ? '--' : fmtPct(m.ret);
-  return `
-      <td class="c-div">${divTxt}<span class="cell-sub ${plClass(m.ret)}">${retTxt}</span></td>
-      <td class="c-yp">${fmtYield(m.yieldPrice)}</td>
-      <td class="c-yc">${fmtYield(m.yieldCost)}</td>`;
-}
-
-// Unrealized P&L amount with its % underneath
-function plCell(pl, pct, cur) {
-  return `<td class="c-pl ${plClass(pl)}">${fmtPLCur(pl, cur)}<span class="cell-sub">${fmtPct(pct)}</span></td>`;
-}
+const fmtYield = (v) => (v > 0 ? `${fmtNum(v, 2)}%` : '--'); // 0: no dividends in the last 12 months
 
 /**
  * The stock's page on Google Finance. Listed Taiwan stocks are CODE:TPE; Google has no
@@ -1560,27 +1516,47 @@ function quoteURL(s) {
 // 美股報價的時段（正規盤不標）
 const SESSION_LABEL = { pre: '盤前', post: '盤後', overnight: '夜盤' };
 
+/** 「+1.2% · 盤前」 under a price, or that the price is an estimate. */
+function dayChangeHTML(s) {
+  if (s.price_estimate) return `<span class="text-warn">${estimateLabel(s.price_estimate)}</span>`;
+  if (!s.current_price) return '';
+  const session = SESSION_LABEL[s.price_session];
+  return `<span class="${plClass(s.day_change_pct)}">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>`;
+}
+
+/** One holding. Phones show the name, price, value and P&L on three short lines (.holdings-table in style.css); the rest is in the 個股 window. */
 function renderHoldingRow(s) {
   const cur = s.currency;
-  const costNative = (s.avg_cost || 0) * (s.shares || 0);
-  const dm = divMetrics(s.unrealized_pl || 0, costNative, s.market_value || 0, _divBySymbol[s.symbol]);
-  const session = SESSION_LABEL[s.price_session];
+  const sub = (html, cls = '') => `<span class="cell-sub ${cls}">${html}</span>`;
   return `
-    <tr>
+    <tr data-symbol="${escapeAttr(s.symbol)}">
       <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>
-      <td class="c-sh">${fmt(s.shares)}<span class="cell-sub">均價 ${fmtPrice(s.avg_cost, cur)}</span>${s.last_buy_date ? `<span class="cell-sub" title="${s.last_buy_date}">上次買 ${recentDate(s.last_buy_date)}</span>` : ''}</td>
-      <td class="c-cost">${fmtCur(costNative, cur)}</td>
-      <td class="c-px">${fmtPrice(s.current_price, cur)}${s.price_estimate ? `<span class="cell-sub text-warn" title="沒抓到即時報價，暫時用這個價格算市值">${estimateLabel(s.price_estimate)}</span>` : s.current_price ? `<span class="cell-sub ${plClass(s.day_change_pct)}" title="${session ? `${session}價，` : ''}較前一交易日收盤">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>` : ''}</td>
-      <td class="c-mv">${fmtCur(s.market_value, cur)}</td>
-      ${plCell(s.unrealized_pl, s.pl_percent, cur)}${divCells(dm, cur)}
-      <td class="c-act action-buttons">
-        ${['BUY', 'SELL'].map(side => `<button type="button" class="btn ${side === 'BUY' ? 'btn-buy' : 'btn-sell'} btn-sm" onclick="openTradeModal('${side}', '${s.symbol}', '${s.market}', '${s.currency}', ${s.shares}, ${s.current_price || 0})">${side === 'BUY' ? '買' : '賣'}</button>`).join('')}
+      <td class="c-sh">${fmt(s.shares)} 股${sub(`均價 ${fmtPrice(s.avg_cost, cur)}`)}${s.last_buy_date ? sub(`上次買 ${recentDate(s.last_buy_date)}`, 'h-wide') : ''}</td>
+      <td class="c-px">${fmtPrice(s.current_price, cur)}${sub(dayChangeHTML(s))}</td>
+      <td class="c-mv">${fmtCur(s.market_value, cur)}${sub(`投入 ${fmtCur(s.cost, cur)}`, 'h-wide')}</td>
+      <td class="c-pl ${plClass(s.unrealized_pl)}">${fmtPLCur(s.unrealized_pl, cur)}${sub(fmtPct(s.pl_percent))}</td>
+      <td class="h-wide"><span class="${plClass(s.div_return_percent)}">${fmtPct(s.div_return_percent)}</span>${sub(s.div_total ? `股利 ${fmtCur(s.div_total, cur)}` : '還沒領過股利')}</td>
+      <td class="h-wide">${fmtYield(s.yield_price)}${s.yield_cost ? sub(`成本 ${fmtYield(s.yield_cost)}`) : ''}</td>
+      <td class="h-wide action-buttons">
+        <button type="button" class="btn btn-outline btn-sm" onclick="tradeHolding('BUY', '${escapeAttr(s.symbol)}')">買</button>
+        <button type="button" class="btn btn-outline btn-sm" onclick="tradeHolding('SELL', '${escapeAttr(s.symbol)}')">賣</button>
       </td>
     </tr>
   `;
 }
 
-let _holdings = []; // last /api/stocks holdings, for the search box
+let _stocks = { holdings: [], markets: [] }; // last /api/stocks
+let _stocksAsked = 0;
+
+/** Holdings at live prices, kept in _stocks (a slower, older answer never replaces a newer one). */
+async function fetchStocks() {
+  const asked = ++_stocksAsked;
+  const data = await api('/api/stocks');
+  if (asked === _stocksAsked) _stocks = data;
+  return data;
+}
+
+const heldStock = (symbol) => _stocks.holdings.find(h => h.symbol === symbol);
 
 /** "今天" / "3 天前" / "2 個月前" / "1.5 年前": how long ago a day was, roughly. */
 function agoText(days) {
@@ -1593,7 +1569,6 @@ function agoText(days) {
 
 // ---- 個股: one stock's latest trades (tap the stock in 持倉 or 總覽's 近期交易; numbers from /api/stocks/{symbol}/activity) ----
 let _stockModalSym = '';
-let _holdingsLoaded = false; // _holdings came from /api/stocks at least once (總覽 opens the window before 股票 is visited)
 
 /** A stock that opens 個股 when tapped (持倉, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股比重). */
 function symLinkHTML(sym, bold = false) {
@@ -1601,12 +1576,23 @@ function symLinkHTML(sym, bold = false) {
   return `<button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(sym)}')" title="看這檔的交易紀錄">${inner}</button>`;
 }
 
-/** 個股's position line, buy/sell buttons and quote link, from _holdings. */
+/** One number of the 個股 window: label, value, and a line under it. */
+const fact = (label, value, sub, tip = '') =>
+  `<div><span${tip ? ` title="${tip}"` : ''}>${label}${tip ? ' ⓘ' : ''}</span><strong>${value}</strong><span>${sub}</span></div>`;
+
+/** 個股's position (numbers of the holding), buy/sell buttons and quote link, from _stocks. */
 function fillStockModalPosition(symbol) {
-  const h = _holdings.find(x => x.symbol === symbol);
+  const h = heldStock(symbol);
+  const cur = h?.currency;
   document.getElementById('stock-modal-pos').innerHTML = h
-    ? `持有 ${fmt(h.shares)} 股 · 均價 ${fmtPrice(h.avg_cost, h.currency)}${h.current_price ? ` · 現價 ${fmtPrice(h.current_price, h.currency)}` : ''}`
+    ? `持有 ${fmt(h.shares)} 股 · 均價 ${fmtPrice(h.avg_cost, cur)}${h.current_price ? ` · 現價 ${fmtPrice(h.current_price, cur)}` : ''}`
     : '';
+  document.getElementById('stock-modal-hold').innerHTML = h ? [
+    fact('市值', fmtCur(h.market_value, cur), `投入 ${fmtCur(h.cost, cur)}`),
+    fact('未實現損益', plSpan(h.unrealized_pl, v => fmtPLCur(v, cur)), fmtPct(h.pl_percent), UNREALIZED_TIP),
+    fact('今日', h.price_estimate ? '--' : plSpan(h.day_change, v => fmtPLCur(v, cur)), dayChangeHTML(h)),
+    fact('含股利報酬', plSpan(h.div_return_percent, fmtPct), h.yield_price ? `殖利率 ${fmtYield(h.yield_price)}（成本 ${fmtYield(h.yield_cost)}）` : '近 12 個月沒有股利', DIV_RETURN_TIP),
+  ].join('') : '';
   document.querySelectorAll('#modal-stock .btn-buy, #modal-stock .btn-sell').forEach(b => { b.hidden = !h; });
   document.getElementById('stock-modal-quote').href = quoteURL(h || { symbol });
 }
@@ -1615,12 +1601,9 @@ async function openStockModal(symbol) {
   _stockModalSym = symbol;
   document.getElementById('stock-modal-title').innerHTML = stockHTML(symbol);
   fillStockModalPosition(symbol);
-  if (!_holdingsLoaded) {
-    api('/api/stocks').then(d => {
-      if (!_holdingsLoaded) { _holdings = (d && d.holdings) || []; _holdingsLoaded = true; }
-      if (_stockModalSym === symbol) fillStockModalPosition(symbol);
-    }).catch(() => {}); // the trades below still show without the position line
-  }
+  // The last numbers first, then fresh ones: a dividend may have been recorded since
+  fetchStocks().then(() => { if (_stockModalSym === symbol) fillStockModalPosition(symbol); })
+    .catch(() => {}); // the trades below still show without the position
   document.getElementById('stock-modal-facts').innerHTML = '';
   document.getElementById('stock-modal-count').textContent = '';
   document.getElementById('stock-modal-all').hidden = true;
@@ -1637,16 +1620,16 @@ async function openStockModal(symbol) {
 
 function renderStockModal(a) {
   const cur = a.currency;
-  const last = (x, what) => x
-    ? `<strong>${recentDate(x.date)}</strong><span>${agoText(x.days_ago)} · ${fmt(x.shares)} 股 @ ${fmtPrice(x.price, cur)}</span>`
-    : `<strong>--</strong><span>還沒有${what}紀錄</span>`;
-  const facts = [
-    `<div><span>上次買入</span>${last(a.last_buy, '買入')}</div>`,
-    `<div><span>上次賣出</span>${last(a.last_sell, '賣出')}</div>`,
-    `<div><span>已實現損益</span><strong>${a.sells ? plSpan(a.realized_pl, v => fmtPLCur(v, cur)) : '--'}</strong><span>${a.sells ? `賣出 ${a.sells} 次` : '還沒賣過'}</span></div>`,
-    `<div><span>已領股利</span><strong>${a.dividends.count ? fmtCur(a.dividends.total, cur) : '--'}</strong><span>${a.dividends.count ? `${a.dividends.count} 次 · 最近 ${recentDate(a.dividends.last_date)}` : '還沒有股利紀錄'}</span></div>`,
-  ];
-  document.getElementById('stock-modal-facts').innerHTML = facts.join('');
+  const last = (label, x) => (x
+    ? fact(label, recentDate(x.date), `${agoText(x.days_ago)} · ${fmt(x.shares)} 股 @ ${fmtPrice(x.price, cur)}`)
+    : fact(label, '--', '沒有紀錄'));
+  const d = a.dividends;
+  document.getElementById('stock-modal-facts').innerHTML = [
+    last('上次買入', a.last_buy),
+    last('上次賣出', a.last_sell),
+    fact('已實現損益', a.sells ? plSpan(a.realized_pl, v => fmtPLCur(v, cur)) : '--', a.sells ? `賣出 ${a.sells} 次` : '還沒賣過'),
+    fact('已領股利', d.count ? fmtCur(d.total, cur) : '--', d.count ? `${d.count} 次 · 最近 ${recentDate(d.last_date)}` : '還沒有股利紀錄'),
+  ].join('');
   document.getElementById('stock-modal-count').textContent = a.count
     ? `共 ${a.count} 筆${a.first_date ? `，從 ${a.first_date} 起` : ''}` : '';
   const more = document.getElementById('stock-modal-all');
@@ -1672,27 +1655,22 @@ function showStockTransactions() {
 }
 
 function tradeFromStockModal(side) {
-  const h = _holdings.find(x => x.symbol === _stockModalSym);
-  if (!h) return;
   closeModal('modal-stock');
-  openTradeModal(side, h.symbol, h.market, h.currency, h.shares, h.current_price || 0);
+  tradeHolding(side, _stockModalSym);
+}
+
+function tradeHolding(side, symbol) {
+  const h = heldStock(symbol);
+  if (h) openTradeModal(side, h.symbol, h.market, h.currency, h.shares, h.current_price || 0);
 }
 
 async function loadHoldings() {
   try {
-    const [stockData, divData] = await Promise.all([
-      api('/api/stocks'),
-      api('/api/dividends/by-symbol').catch(() => ({ items: [] })),
-    ]);
-    _divBySymbol = {};
-    (divData.items || []).forEach(d => { _divBySymbol[d.symbol] = d; });
-    _holdings = (stockData && stockData.holdings) || [];
-    _holdingsLoaded = true;
-    renderHoldingsSummary(stockData);
+    const data = await fetchStocks();
+    renderHoldingsSummary(data);
     renderHoldingsTable();
-    const fetchedEl = document.getElementById('quote-fetched-at');
-    if (fetchedEl && stockData.quote_fetched_at) fetchedEl.textContent = `報價 ${stockData.quote_fetched_at}`;
-    return stockData;
+    if (data.quote_fetched_at) document.getElementById('quote-fetched-at').textContent = `報價 ${data.quote_fetched_at}`;
+    return data; // refreshQuotes says what it found
   } catch (err) {
     showToast('載入持倉失敗: ' + err.message, 'error');
   }
@@ -1702,61 +1680,73 @@ const MARKET_LABEL = { TW: '台股', US: '美股' };
 const MARKET_FLAG = { TW: '\u{1F1F9}\u{1F1FC}', US: '\u{1F1FA}\u{1F1F8}' };
 const UNREALIZED_TIP = '台股已扣掉現在賣出要付的手續費（依設定的折扣）和證交稅（股票 0.3%、ETF 0.1%），和券商 App 的預估損益算法一樣';
 
-/** Totals above the table (js/server/stocks.js `markets`): a card per market held in its own currency, plus 合計 in NT$ when both. */
+const DIV_RETURN_TIP = '(未實現損益 + 累計已領股利) ÷ 投入金額。殖利率是近 12 個月已領股利 ÷ 市值，「成本」是 ÷ 投入金額';
+
+/** Totals above the table (js/server/stocks.js): in NT$, or the market's own currency when only one is held. */
 function renderHoldingsSummary(data) {
-  const box = document.getElementById('holdings-summary');
-  const markets = data.markets || [];
-  box.hidden = !markets.length;
-  const card = ({ label, count, cur, value, cost, pl, plPct, day, dayPct, ret }) => `<div class="stat-card">
-      <div class="stat-label">${label} · ${count} 檔</div>
-      <div class="stat-value">${fmtCur(value, cur)}</div>
-      <div class="holdings-summary-parts">
-        <div><span title="${UNREALIZED_TIP}">未實現損益</span><strong class="${plClass(pl)}">${fmtPLCur(pl, cur)}</strong><small class="${plClass(plPct)}">${fmtPct(plPct)}</small></div>
-        <div><span title="較前一交易日收盤">今日</span><strong class="${plClass(day)}">${fmtPLCur(day, cur)}</strong><small class="${plClass(dayPct)}">${fmtPct(dayPct)}</small></div>
-        <div><span title="(未實現損益 + 這些持股累計已領股利) ÷ 投入金額">含股利報酬</span><strong class="${plClass(ret)}">${fmtPct(ret)}</strong><small>投入 ${fmtCur(cost, cur)}</small></div>
-      </div>
-    </div>`;
-  const cards = markets.map(m => card({
-    label: MARKET_LABEL[m.market], count: m.count, cur: m.currency, value: m.value, cost: m.cost,
-    pl: m.pl, plPct: m.pl_percent, day: m.day, dayPct: m.day_percent, ret: m.div_return_percent,
-  }));
-  if (markets.length > 1) {
-    cards.unshift(card({
-      label: '合計（台幣）', count: data.holdings.length, cur: 'TWD', value: data.total_value_twd, cost: data.total_cost_twd,
-      pl: data.total_pl_twd, plPct: data.total_pl_percent, day: data.total_day_twd, dayPct: data.total_day_percent,
-      ret: data.total_div_return_percent,
-    }));
-  }
-  box.classList.toggle('holdings-summary-1', cards.length === 1);
-  box.innerHTML = cards.join('');
+  const t = data.total;
+  document.getElementById('holdings-summary').hidden = !t;
+  if (!t) return;
+  const money = (v) => fmtCur(v, t.currency);
+  const gain = (v) => plSpan(v, x => fmtPLCur(x, t.currency));
+  setStat('hold-value', money(t.value), `${t.count} 檔 · 投入 ${money(t.cost)}`);
+  setStat('hold-day', gain(t.day), plSpan(t.day_percent, fmtPct));
+  setStat('hold-pl', gain(t.pl), plSpan(t.pl_percent, fmtPct));
+  setStat('hold-ret', plSpan(t.div_return_percent, fmtPct), t.div ? `已領股利 ${money(t.div)}` : '還沒領過股利');
+}
+
+/** 台股／美股 above its rows, with that market's totals in its own currency. */
+function marketHeaderHTML(m) {
+  const part = (label, v, pct) => `<span>${label} ${plSpan(v, x => fmtPLCur(x, m.currency))} ${plSpan(pct, fmtPct)}</span>`;
+  return `<tr class="market-group-header"><td colspan="8"><div class="mg-row">
+      <span>${MARKET_FLAG[m.market]} ${MARKET_LABEL[m.market]} · ${m.count} 檔</span><strong>${fmtCur(m.value, m.currency)}</strong>
+      ${part('今日', m.day, m.day_percent)}${part('未實現', m.pl, m.pl_percent)}
+    </div></td></tr>`;
 }
 
 const onHoldingsSearch = debounce(() => renderHoldingsTable());
 
-/** The holdings table (or cards), grouped by market when both, narrowed by the search box. */
+// The order of the holdings within each market, remembered on this device
+const HOLDING_SORTS = { value: s => s.market_value, day: s => s.day_change_pct, pl: s => s.pl_percent };
+
+function onHoldingsSort(sel) {
+  try { localStorage.setItem('holdingsSort', sel.value); } catch (e) { /* ignore */ }
+  renderHoldingsTable();
+}
+
+function initHoldings() {
+  let saved = null;
+  try { saved = localStorage.getItem('holdingsSort'); } catch (e) { /* ignore */ }
+  if (saved in HOLDING_SORTS) document.getElementById('holdings-sort').value = saved;
+  onRowOpen(document.getElementById('holdings-body'), openStockModal, 'symbol');
+}
+
+/** The holdings, grouped by market when both, sorted, narrowed by the search box. */
 function renderHoldingsTable() {
+  const { holdings, markets } = _stocks;
   const tbody = document.getElementById('holdings-body');
   // The search box only shows once the list is long enough to need it
-  const searchable = _holdings.length >= 6;
+  const searchable = holdings.length >= 6;
   document.getElementById('holdings-search-wrap').hidden = !searchable;
   const words = searchable ? searchWords('holdings-search') : [];
   const list = words.length
-    ? _holdings.filter(s => words.every(w => [s.symbol, stockName(s.symbol), MARKET_LABEL[s.market]].join(' ').toLowerCase().includes(w)))
-    : _holdings;
+    ? holdings.filter(s => words.every(w => [s.symbol, stockName(s.symbol), MARKET_LABEL[s.market]].join(' ').toLowerCase().includes(w)))
+    : holdings;
   const summary = document.getElementById('holdings-search-summary');
   summary.hidden = !words.length;
   summary.textContent = `找到 ${list.length} 檔`;
 
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-state">${_holdings.length ? '找不到符合的股票' : '尚無持倉資料'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${holdings.length ? '找不到符合的股票'
+      : '還沒有持股。用上面的「匯入持倉」把手上的股票建好就能開始，不用補登過去的交易。'}</td></tr>`;
     return;
   }
-  const both = new Set(_holdings.map(s => s.market)).size > 1;
-  tbody.innerHTML = ['US', 'TW'].map(market => {
-    const rows = list.filter(s => s.market === market);
-    if (!rows.length) return '';
-    return (both ? `<tr class="market-group-header"><td colspan="10">${MARKET_FLAG[market]} ${MARKET_LABEL[market]}</td></tr>` : '') +
-      rows.map(renderHoldingRow).join('');
+  const key = HOLDING_SORTS[document.getElementById('holdings-sort').value];
+  const sorted = [...list].sort((a, b) => key(b) - key(a));
+  tbody.innerHTML = markets.map(m => {
+    const rows = sorted.filter(s => s.market === m.market);
+    // A search shows some of the market: its totals would not be those rows'
+    return (rows.length && markets.length > 1 && !words.length ? marketHeaderHTML(m) : '') + rows.map(renderHoldingRow).join('');
   }).join('');
 }
 
@@ -2005,16 +1995,17 @@ function onTxSaved() {
 }
 
 /**
- * Tapping a row (data-sel="<id>") inside `box` opens that record, after inner links (#標籤) had their
- * turn; Enter on a focused table row too. ListSelect lists and the 收支「最近 7 天」card.
+ * Tapping a row inside `box` opens what it stands for: open(its data-<key>). Links and buttons in the row keep
+ * their own tap; Enter on a focused table row works too. ListSelect lists, 收支「最近 7 天」, 持倉.
  */
-function onRowOpen(box, open) {
+function onRowOpen(box, open, key = 'sel') {
   box.addEventListener('click', (e) => {
-    const row = e.target.closest('[data-sel]');
-    if (row) open(Number(row.dataset.sel));
+    const row = e.target.closest(`[data-${key}]`);
+    const inner = e.target.closest('a, button');
+    if (row && !(inner && inner !== row && row.contains(inner))) open(row.dataset[key]);
   });
   box.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && e.target.matches('tr[data-sel]')) e.target.click();
+    if (e.key === 'Enter' && e.target.matches(`tr[data-${key}]`)) e.target.click();
   });
 }
 
@@ -2059,7 +2050,7 @@ class ListSelect {
       this.mark(row, !row.classList.contains('selected'));
       this.update();
     }, { capture: true });
-    onRowOpen(this.card, open);
+    onRowOpen(this.card, id => open(Number(id)));
   }
 
   get on() { return this.card.classList.contains('selecting'); }
@@ -4971,7 +4962,7 @@ function pickRecentDay(date) {
   document.getElementById('exp-recent-add-label').textContent = isToday ? '記今天' : `記 ${shortDate(sel)}`;
 }
 
-onRowOpen(document.getElementById('exp-recent-detail'), editExpense);
+onRowOpen(document.getElementById('exp-recent-detail'), id => editExpense(Number(id)));
 
 // Phone left open overnight: when the page comes back, 今天 moves to the new day
 document.addEventListener('visibilitychange', () => {
@@ -5760,7 +5751,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Draw the page the address names (once the cached stock names are in, so it draws with them)
   loadStockNames().finally(navigate);
 
-  initHoldingsView();
+  initHoldings();
   initListTables();
 
   // Refresh USD/TWD in the background (best-effort, won't block the first paint). Redraw the

@@ -160,18 +160,14 @@ export async function listHoldings() {
     total_value_twd: 0,
     total_pl_twd: 0,
     total_pl_percent: 0,
-    total_day_twd: 0,
-    total_day_percent: 0,
-    total_div_twd: 0,
-    total_div_return_percent: 0,
     realized_pl_twd: realizedPLTWD,
     missing_quotes: [], // holdings priced by fallbackPrice
   };
-  // Per market in its own currency (持倉 page's 台股 / 美股 cards), only markets held
-  const markets = new Map();
-  // Dividends received from what is held (same currency as the holding), for 含股利報酬
-  const divs = new Map(dividendsBySymbol().map((x) => [`${x.symbol}\u0000${x.currency}`, x.total]));
+  const markets = new Map(); // per market held, in its own currency
+  // Dividends received from what is held (same currency as the holding), for 含股利報酬 and 殖利率
+  const divs = new Map(dividendsBySymbol().map((x) => [`${x.symbol}\u0000${x.currency}`, x]));
   const lastBuys = lastBuyDates();
+  const pct = (part, base) => (base > 0 ? part / base * 100 : 0);
 
   for (const h of holdings) {
     const d = holdingDetail(h);
@@ -185,17 +181,23 @@ export async function listHoldings() {
     }
     const day = q.change * h.shares; // native currency
     const cost = h.avg_cost * h.shares;
-    const div = divs.get(`${h.symbol}\u0000${h.currency}`) || 0;
+    const { total: div, ttm } = divs.get(`${h.symbol}\u0000${h.currency}`) || { total: 0, ttm: 0 };
     d.current_price = q.price;
     if (q.exchange) d.exchange = q.exchange;
     if (q.type) d.type = q.type;
+    d.day_change = day;
     d.day_change_twd = toTWD(day, h.currency, rate);
     d.day_change_pct = q.change_percent;
     d.price_session = q.session || ''; // US only, from the live feed: pre / regular / post / overnight
     d.market_value = q.price * h.shares;
     // Net of what selling now would cost (台股 fee + tax), like a broker app's 預估損益
     d.unrealized_pl = (q.price - h.avg_cost) * h.shares - estSellCost(h.market, h.symbol, h.shares, q.price, discount);
-    if (h.avg_cost > 0) d.pl_percent = d.unrealized_pl / cost * 100;
+    d.pl_percent = pct(d.unrealized_pl, cost);
+    d.cost = cost;
+    d.div_total = div;
+    d.div_return_percent = pct(d.unrealized_pl + div, cost); // 含股利報酬
+    d.yield_price = pct(ttm, d.market_value); // the last 12 months' dividends, on today's value and on cost
+    d.yield_cost = pct(ttm, cost);
     d.cost_twd = toTWD(cost, h.currency, rate);
     d.market_value_twd = toTWD(d.market_value, h.currency, rate);
     d.unrealized_pl_twd = toTWD(d.unrealized_pl, h.currency, rate);
@@ -203,12 +205,10 @@ export async function listHoldings() {
     summary.total_cost_twd += d.cost_twd;
     summary.total_value_twd += d.market_value_twd;
     summary.total_pl_twd += d.unrealized_pl_twd;
-    summary.total_day_twd += d.day_change_twd;
-    summary.total_div_twd += toTWD(div, h.currency, rate);
     summary.holdings.push(d);
 
-    if (!markets.has(h.market)) markets.set(h.market, { market: h.market, currency: h.currency, count: 0, cost: 0, value: 0, pl: 0, day: 0, div: 0 });
-    const m = markets.get(h.market);
+    const m = markets.get(h.market) || { market: h.market, currency: h.currency, count: 0, cost: 0, value: 0, pl: 0, day: 0, div: 0 };
+    markets.set(h.market, m);
     m.count++;
     m.cost += cost;
     m.value += d.market_value;
@@ -217,14 +217,18 @@ export async function listHoldings() {
     m.div += div;
   }
 
-  const pct = (part, base) => (base > 0 ? part / base * 100 : 0);
   summary.total_pl_percent = pct(summary.total_pl_twd, summary.total_cost_twd);
-  summary.total_day_percent = pct(summary.total_day_twd, summary.total_value_twd - summary.total_day_twd); // vs previous close
-  summary.total_div_return_percent = pct(summary.total_pl_twd + summary.total_div_twd, summary.total_cost_twd);
-  summary.markets = ['TW', 'US'].filter((k) => markets.has(k)).map((k) => {
-    const m = markets.get(k);
-    return { ...m, pl_percent: pct(m.pl, m.cost), day_percent: pct(m.day, m.value - m.day), div_return_percent: pct(m.pl + m.div, m.cost) };
+  const withPercents = (m) => ({
+    ...m, pl_percent: pct(m.pl, m.cost), day_percent: pct(m.day, m.value - m.day) /* vs previous close */, div_return_percent: pct(m.pl + m.div, m.cost),
   });
+  const held = ['TW', 'US'].filter((k) => markets.has(k)).map((k) => markets.get(k));
+  summary.markets = held.map(withPercents);
+  // 持倉's totals: the one market held as it is, both in NT$; null when nothing is held
+  summary.total = held.length < 2 ? summary.markets[0] || null : withPercents(held.reduce((sum, m) => {
+    for (const k of ['cost', 'value', 'pl', 'day', 'div']) sum[k] += toTWD(m[k], m.currency, rate);
+    sum.count += m.count;
+    return sum;
+  }, { currency: 'TWD', count: 0, cost: 0, value: 0, pl: 0, day: 0, div: 0 }));
 
   const fetchedAt = lastFetchTime();
   return { ...summary, quote_fetched_at: fetchedAt ? fmtLocal(fetchedAt) : '', quote_status: quoteStatus(holdings, quotes) };
