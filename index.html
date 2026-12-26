@@ -270,7 +270,7 @@
           <div class="card-header">
             <h3 title="持股與均價依你記的交易算出來，不是券商帳戶的即時資料；和券商對不上時，到「交易」補登或修改。">股票持倉 ⓘ <small class="card-meta" id="quote-fetched-at"></small></h3>
             <div class="header-actions" data-tour="holdings-actions">
-              <select id="holdings-sort" data-segmented aria-label="排序" onchange="onHoldingsSort(this)">
+              <select id="holdings-sort" data-segmented aria-label="排序" onchange="renderHoldingsTable()">
                 <option value="value">市值</option>
                 <option value="day">今日</option>
                 <option value="pl">報酬</option>
@@ -642,58 +642,53 @@
       <div id="subtab-portfolio" class="subtab-content">
         <div class="dash-stats">
           <div class="stat-card">
-            <div class="stat-label" title="市值最大的一檔佔全部股票市值的比例。&#10;超過 25% 偏高、超過 40% 高度集中。">最大持股 ⓘ</div>
+            <div class="stat-label" title="錢最多押在哪一家公司，佔全部股票市值的比例。&#10;ETF 會拆成成分股，跟直接買的同一家公司合在一起算。&#10;超過 25% 偏高、超過 40% 高度集中。">最大的一家 ⓘ</div>
             <div class="stat-value" id="pf-top">--</div>
             <div class="stat-sub" id="pf-top-sub"></div>
           </div>
           <div class="stat-card">
-            <div class="stat-label" title="1 ÷ Σ(各檔權重²)。每檔一樣重時就等於檔數；&#10;少數幾檔很重時會遠小於檔數，代表實際分散程度。">等效持股 ⓘ</div>
+            <div class="stat-label" title="等效持股：1 ÷ Σ(各檔權重²)。每檔一樣重時就等於檔數，少數幾檔很重時會遠小於檔數。&#10;ETF 拆成成分股算；Yahoo 只有前十大，其餘的不計入。">分散程度 ⓘ</div>
             <div class="stat-value" id="pf-effective">--</div>
             <div class="stat-sub" id="pf-effective-sub"></div>
           </div>
           <div class="stat-card" id="pf-usd-card">
-            <div class="stat-label" title="淨資產中美金計價的部分：(美股市值 + 美金現金) ÷ 淨資產。&#10;美金現金是最新快照加計之後的買賣與股利。&#10;這部分換回台幣的價值會跟著匯率變：台幣升值就變少。">美元資產佔比 ⓘ</div>
+            <div class="stat-label" title="淨資產中美金計價的部分：(美股市值 + 美金現金) ÷ 淨資產。&#10;美金現金是最新快照加計之後的買賣與股利。&#10;這部分換回台幣的價值會跟著匯率變：台幣升值就變少。">美元資產 ⓘ</div>
             <div class="stat-value" id="pf-usd">--</div>
             <div class="stat-sub" id="pf-usd-sub"></div>
           </div>
           <div class="stat-card">
-            <div class="stat-label" title="近 12 個月實際入帳的股利（扣掉預扣稅），美金依現行匯率換算。&#10;殖利率 = 近 12 個月股利 ÷ 目前持有成本。">近 12 月股利 ⓘ</div>
-            <div class="stat-value" id="pf-div">--</div>
-            <div class="stat-sub" id="pf-div-sub"></div>
+            <div class="stat-label" id="pf-drop-label">股市大跌時</div>
+            <div class="stat-value" id="pf-drop">--</div>
+            <div class="stat-sub" id="pf-drop-sub"></div>
           </div>
         </div>
 
-        <div class="card">
-          <div class="card-header">
-            <h3>持股權重</h3>
-          </div>
-          <p class="form-hint card-hint">依市值排序。長條是現在的權重，細線是用成本算的權重：長條超過細線代表漲得比其他檔多、變重了。</p>
-          <div id="pf-weights"><div class="empty-state">載入中...</div></div>
-        </div>
-
-        <div class="card" id="lt-card">
-          <div class="card-header">
-            <h3 title="把 ETF 拆成它的成分股（Yahoo 提供的前十大持股），&#10;再跟直接買的股票合併，看實際押在哪些公司上。">穿透持股 ⓘ</h3>
-            <div class="chart-type-toggle">
-              <button type="button" class="chart-type-btn active" data-lt-mode="all" onclick="setLookThroughMode('all')">全部股票</button>
-              <button type="button" class="chart-type-btn" data-lt-mode="etf" onclick="setLookThroughMode('etf')">只看 ETF</button>
+        <div class="grid-2 cards-2" id="pf-cards">
+          <div class="card">
+            <div class="card-header">
+              <h3>持股分布</h3>
+              <div class="header-actions">
+                <select id="dist-mode" data-segmented aria-label="怎麼看持股分布" onchange="onDistMode()">
+                  <option value="held">每一檔</option>
+                  <option value="all">拆開 ETF</option>
+                  <option value="etf">只看 ETF</option>
+                </select>
+              </div>
             </div>
+            <p class="form-hint card-hint" id="dist-hint"></p>
+            <div id="dist-legend" class="chart-legend lt-legend"></div>
+            <div id="dist-rows"><div class="empty-state">載入中...</div></div>
+            <button type="button" class="btn btn-outline btn-sm lt-more" id="dist-more" hidden onclick="toggleDistAll()"></button>
           </div>
-          <div id="lt-compare" class="lt-compare"></div>
-          <p class="form-hint card-hint" id="lt-hint"></p>
-          <div id="lt-legend" class="chart-legend lt-legend"></div>
-          <div id="lt-rows"><div class="empty-state">載入中...</div></div>
-          <button type="button" class="btn btn-outline btn-sm lt-more" id="lt-more" hidden onclick="toggleLookThroughAll()"></button>
-        </div>
 
-        <div class="card" id="stress-card" hidden>
-          <div class="card-header">
-            <h3 title="假設所有股票一起跌這麼多，現金和其他資產不變。&#10;只是粗估：沒算匯率，各檔實際跌幅也會不同。">股市大跌時 ⓘ</h3>
+          <div class="card" id="stress-card" hidden>
+            <div class="card-header">
+              <h3 title="假設所有股票一起跌這麼多，現金和其他資產不變。&#10;只是粗估：沒算匯率，各檔實際跌幅也會不同。">股市大跌時 ⓘ</h3>
+            </div>
+            <div id="stress-rows"></div>
+            <p class="form-hint chart-note" id="stress-hint"></p>
           </div>
-          <div id="stress-rows" class="stress-rows"></div>
-          <p class="form-hint card-hint" id="stress-hint"></p>
         </div>
-
       </div>
     </section>
 

@@ -111,8 +111,8 @@ export function updateProfile(changes) {
 }
 
 export const STRESS_DROPS = [20, 30, 40];
-/** The drop the forced-sale example in 股市大跌時 assumes. */
-const SALE_DROP = 30;
+/** The drop 分析's card shows and the forced-sale example assumes: one of STRESS_DROPS. */
+const SALE_DROP = STRESS_DROPS[1];
 
 /**
  * 股市大跌時: stocks fall by each drop, cash and other assets stay. Compared with the drop the user

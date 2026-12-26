@@ -195,6 +195,7 @@ export async function listHoldings() {
     d.pl_percent = pct(d.unrealized_pl, cost);
     d.cost = cost;
     d.div_total = div;
+    d.div_ttm = ttm;
     d.div_return_percent = pct(d.unrealized_pl + div, cost); // 含股利報酬
     d.yield_price = pct(ttm, d.market_value); // the last 12 months' dividends, on today's value and on cost
     d.yield_cost = pct(ttm, cost);

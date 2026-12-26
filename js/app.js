@@ -169,6 +169,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initHoldings();
   initRealized();
+  initPortfolio();
   initListTables();
 
   // Refresh USD/TWD in the background (best-effort, won't block the first paint). Redraw the

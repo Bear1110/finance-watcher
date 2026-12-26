@@ -56,13 +56,13 @@ const requestStockNames = debounce(() => {
 /** "2330 台積電" as plain text (toasts, titles, summaries); escape it where it goes into HTML. */
 const stockText = (sym) => [symCode(sym), stockName(sym)].filter(Boolean).join(' ');
 
-/** The code, then the name small and gray (tables and lists). */
-function stockHTML(sym) {
-  return `<span data-sym="${escapeAttr(sym || '')}">${stockInner(sym)}</span>`; // setStockNames fills the name in later
+/** The code, then the name small and gray (tables and lists); `fallback`: a name to show until ours is known. */
+function stockHTML(sym, fallback = '') {
+  return `<span data-sym="${escapeAttr(sym || '')}">${stockInner(sym, fallback)}</span>`; // setStockNames fills the name in later
 }
 
-function stockInner(sym) {
-  const n = stockName(sym);
+function stockInner(sym, fallback = '') {
+  const n = stockName(sym, fallback);
   return `${escapeHtml(symCode(sym) || '--')}${n ? ` <span class="sym-name" title="${escapeAttr(n)}">${escapeHtml(n)}</span>` : ''}`;
 }
 
@@ -96,7 +96,7 @@ function txTagHTML(t) {
 
 const fmtYield = (v) => (v > 0 ? `${fmtNum(v, 2)}%` : '--'); // 0: no dividends in the last 12 months
 
-/** A stock that opens 個股 when tapped (持倉, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股比重). */
+/** A stock that opens 個股 when tapped (持倉, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股分布). */
 function symLinkHTML(sym, bold = false) {
   const inner = bold ? `<strong>${stockHTML(sym)}</strong>` : stockHTML(sym);
   return `<button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(sym)}')" title="看這檔的交易紀錄">${inner}</button>`;

@@ -6,7 +6,7 @@ import { storedUSDTWDRate, toTWD, daysBetween } from './util.js';
 import { listSnapshots, afterSnapshot, tradeCash, carriedCash, netWorthOf } from './assets.js';
 import { listHoldings } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
-import { portfolioStats, ttmDividendsTWD } from './portfolio.js';
+import { portfolioStats } from './portfolio.js';
 import { spendingInsights, allRecords, catName } from './spending.js';
 import { recurringToRecord } from './recurring.js';
 
@@ -205,7 +205,7 @@ function fxStatus(rate) {
 }
 
 /**
- * Everything 總覽 shows, for the current data (live quotes), plus the holdings and 組合分析 it was
+ * Everything 總覽 shows, for the current data (live quotes), plus the holdings and 分析 (portfolioStats) it was
  * built from (the AI prompt reuses them): { overview, stocks, portfolio }.
  */
 export async function buildOverview() {
@@ -217,8 +217,7 @@ export async function buildOverview() {
   const stocks = await listHoldings();
   const other = countedOtherAssets();
   const netWorth = cash ? netWorthOf({ cashTWD: cash.twd, cashUSD: cash.usd, rate, stocks: stocks.total_value_twd, other }) : null;
-  const ttmTWD = ttmDividendsTWD(rate);
-  const pf = portfolioStats({ holdings: stocks.holdings, ttmTWD, cash, rate, other });
+  const pf = portfolioStats({ holdings: stocks.holdings, cash, rate, other });
 
   const expenses = allRecords();
   const selfTrades = db.where('stock_transactions', (t) => t.account_id == null);
@@ -257,7 +256,7 @@ export async function buildOverview() {
       snapshot: snaps.length > 0,
     },
     snapshot_streak: snapshotStreak(snaps, today),
-    alerts: buildAlerts({ today, topHolding: pf && pf.rows[0], spending, month, otherAssets: includeOther ? countedRows() : [], streaks, recurring: recurringToRecord(expenses, today) }),
+    alerts: buildAlerts({ today, topHolding: pf && pf.rows.find((r) => r.level), spending, month, otherAssets: includeOther ? countedRows() : [], streaks, recurring: recurringToRecord(expenses, today) }),
   };
   return { overview, stocks, portfolio: pf };
 }

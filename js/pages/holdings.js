@@ -190,15 +190,8 @@ const onHoldingsSearch = debounce(() => renderHoldingsTable());
 // The order of the holdings within each market, remembered on this device
 const HOLDING_SORTS = { value: s => s.market_value, day: s => s.day_change_pct, pl: s => s.pl_percent };
 
-function onHoldingsSort(sel) {
-  try { localStorage.setItem('holdingsSort', sel.value); } catch (e) { /* ignore */ }
-  renderHoldingsTable();
-}
-
 function initHoldings() {
-  let saved = null;
-  try { saved = localStorage.getItem('holdingsSort'); } catch (e) { /* ignore */ }
-  if (saved in HOLDING_SORTS) document.getElementById('holdings-sort').value = saved;
+  rememberSelect('holdings-sort', 'holdingsSort');
   onRowOpen(document.getElementById('holdings-body'), openStockModal, 'symbol');
 }
 

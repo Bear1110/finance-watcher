@@ -141,10 +141,10 @@ function portfolioSection(data) {
   if (pf) {
     const top = pf.rows[0];
     sb += '### 集中度與配置\n';
-    sb += `- 最大持股 ${stock(data, top.symbol)} 佔 ${f(top.weight, 1)}%；前 3 大合計 ${f(pf.top3, 1)}%（App 以 25% 為偏高、40% 為高度集中）\n`;
+    sb += `- 最大持股 ${stock(data, top.symbol)} 佔 ${f(top.weight, 1)}%；前 3 大合計 ${f(pf.top3, 1)}%（App 以 25% 為偏高、40% 為高度集中；ETF 本身不算，看穿透後的公司）\n`;
     sb += `- 等效持股數 ${f(pf.effective, 1)} 檔（實際持有 ${pf.rows.length} 檔；1 ÷ Σ權重²，越小越集中）\n`;
     if (pf.usd.pct != null && pf.usd.stock + (pf.usd.cash || 0) > 0) sb += `- 美元資產佔淨資產 ${f(pf.usd.pct, 1)}%\n`;
-    sb += `- 近 12 個月股利 NT$ ${money(pf.dividends.ttm)}${pf.dividends.yield_cost != null ? `，以持有成本計殖利率 ${f(pf.dividends.yield_cost, 2)}%` : ''}\n\n`;
+    sb += `- 目前還持有的股票，近 12 個月領到的股利 NT$ ${money(pf.dividends.ttm)}${pf.dividends.yield_cost != null ? `，以持有成本計殖利率 ${f(pf.dividends.yield_cost, 2)}%` : ''}\n\n`;
   }
   const perf = data.perf;
   if (perf && perf.periods && perf.periods.length) {

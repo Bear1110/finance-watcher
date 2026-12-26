@@ -5,8 +5,7 @@
 import { route } from './router.js';
 import { listHoldings } from './stocks.js';
 import { fetchFundHoldings } from './market.js';
-import { concentrationLevel, effectiveCount } from './portfolio.js';
-import { marketForSymbol } from './util.js';
+import { concentrationLevel, effectiveCount, isFund } from './portfolio.js';
 
 /** Listings of the same company merged into one row (ADR → Taiwan share, share classes). */
 export const SAME_COMPANY = { TSM: '2330.TW', UMC: '2303.TW', ASX: '3711.TW', CHT: '2412.TW', GOOG: 'GOOGL' };
@@ -20,15 +19,15 @@ export const BOND = '__bond__';
  * funds: { symbol: fetchFundHoldings() result, or null when it could not be fetched };
  * a symbol missing from funds (or is_fund false) is a plain stock.
  *
- * Each row: { key, name, market, kind: 'stock' | 'unresolved' | 'rest' | 'bond', lumped,
- *   value, direct, from_etf, via: { etf: value }, held_as: [direct symbols], weight, etf_weight, level }.
+ * Each row: { key, name, kind: 'stock' | 'unresolved' | 'rest' | 'bond', lumped,
+ *   value, direct, from_etf, via: { etf: value }, held_as: [direct symbols], fund (an ETF that couldn't be split: no level), weight, etf_weight, level }.
  * weight is the share of all stocks, etf_weight the share of ETF money only. Lumped rows
  * (rest / bond: many small positions) sort last and are left out of the concentration figures.
  */
 export function lookThrough({ holdings, funds }) {
   const rows = new Map();
   const row = (key, init) => {
-    if (!rows.has(key)) rows.set(key, { key, name: '', market: marketForSymbol(key), kind: 'stock', direct: 0, from_etf: 0, via: {}, held_as: [], ...init });
+    if (!rows.has(key)) rows.set(key, { key, name: '', kind: 'stock', direct: 0, from_etf: 0, via: {}, held_as: [], ...init });
     return rows.get(key);
   };
   const addVia = (r, etf, v) => {
@@ -52,7 +51,7 @@ export function lookThrough({ holdings, funds }) {
 
     if (!f || !f.is_fund) {
       if (f === null) unresolved.push(h.symbol);
-      const r = row(SAME_COMPANY[h.symbol] || h.symbol, f === null ? { kind: 'unresolved', market: h.market } : {});
+      const r = row(SAME_COMPANY[h.symbol] || h.symbol, f === null ? { kind: 'unresolved', fund: isFund(h) } : {});
       r.direct += mv;
       if (!r.held_as.includes(h.symbol)) r.held_as.push(h.symbol);
       continue;
@@ -68,8 +67,8 @@ export function lookThrough({ holdings, funds }) {
     }
     if (mv > listed) {
       addVia(f.bond >= 0.5
-        ? row(BOND, { kind: 'bond', name: '債券', market: '' })
-        : row(REST, { kind: 'rest', name: '其他成分股', market: '' }), h.symbol, mv - listed);
+        ? row(BOND, { kind: 'bond', name: '債券' })
+        : row(REST, { kind: 'rest', name: '其他成分股' }), h.symbol, mv - listed);
     }
     etfs.push({ symbol: h.symbol, value: mv, listed: listed / mv });
   }
@@ -82,7 +81,7 @@ export function lookThrough({ holdings, funds }) {
     return {
       ...r, lumped, value, weight,
       etf_weight: etfTotal > 0 ? r.from_etf / etfTotal * 100 : 0,
-      level: lumped ? '' : concentrationLevel(weight),
+      level: lumped || r.fund ? '' : concentrationLevel(weight),
     };
   });
   out.sort((a, b) => (a.lumped - b.lumped) || (b.value - a.value));
@@ -93,11 +92,10 @@ export function lookThrough({ holdings, funds }) {
     rows: out,
     total,
     etf_total: etfTotal,
-    direct_total: total - etfTotal,
     etfs: etfs.sort((a, b) => b.value - a.value),
     unresolved,
     // Concentration before (an ETF counted as one holding) and after looking through
-    before: { top: { symbol: top.symbol, weight: beforeTop, level: concentrationLevel(beforeTop) }, effective: effectiveCount(values.map((v) => v / total * 100)) },
+    before: { top: { symbol: top.symbol, weight: beforeTop }, effective: effectiveCount(values.map((v) => v / total * 100)) },
     after: named.length
       ? { top: { symbol: named[0].key, weight: named[0].weight, level: named[0].level }, effective: effectiveCount(named.map((r) => r.weight)) }
       : null,

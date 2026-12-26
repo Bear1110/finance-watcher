@@ -36,14 +36,12 @@ test('lookThrough: direct + ETF parts add up per stock and keep their sources', 
 
   close(r.total, 2000);
   close(r.etf_total, 1500);
-  close(r.direct_total, 500);
   // Values are conserved
   close(r.rows.reduce((s, x) => s + x.value, 0), 2000);
   close(r.rows.reduce((s, x) => s + x.etf_weight, 0), 100);
 
   assert.equal(r.before.top.symbol, '0050.TW');
   close(r.before.top.weight, 50);
-  assert.equal(r.before.top.level, 'danger');
   close(r.before.effective, 1 / (0.25 + 0.0625 + 0.0625));
   assert.equal(r.after.top.symbol, '2330.TW');
   close(r.after.top.weight, 65);
@@ -67,7 +65,6 @@ test('lookThrough: ADR merges into the Taiwan listing; bond ETFs and failed look
   close(tsmc.direct, 300);
   close(tsmc.from_etf, 10);
   assert.deepEqual(tsmc.held_as, ['TSM']);
-  assert.equal(tsmc.market, 'TW');
 
   const bond = r.rows.find((x) => x.key === BOND);
   assert.deepEqual(bond.via, { BND: 200 });
@@ -88,4 +85,9 @@ test('lookThrough: no ETFs → same as holdings; nothing priced → null', () =>
   assert.equal(r.etfs.length, 0);
   close(r.before.effective, r.after.effective);
   assert.equal(lookThrough({ holdings: [h('AAPL', 0)], funds: {} }), null);
+});
+
+test('lookThrough: an ETF that could not be split is not marked as concentrated, a stock is', () => {
+  const r = lookThrough({ holdings: [h('0050.TW', 600), h('2330.TW', 400)], funds: { '0050.TW': null, '2330.TW': null } });
+  assert.deepEqual(r.rows.map((x) => [x.key, x.level]), [['0050.TW', ''], ['2330.TW', 'danger']]);
 });

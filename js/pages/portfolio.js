@@ -1,57 +1,80 @@
-// 股票 › 分析。
+// 股票 › 分析。數字來自 js/server 的 portfolio.js（每一檔）、lookthrough.js（拆開 ETF）、profile.js（股市大跌時）。
 
-const MKT = { TW: { cls: 'tw', short: '台' }, US: { cls: 'us', short: '美' } };
 const CONCENTRATION = { warn: ['偏高', 'risk-warn'], danger: ['高度集中', 'risk-danger'] };
 
-/** 分析: numbers come from /api/stocks/portfolio (js/server/portfolio.js); this only renders. */
+let _pf; // /api/stocks/portfolio; null: nothing held, undefined: not loaded (or failed: _pfError)
+let _lt; // /api/stocks/lookthrough, undefined until the ETFs' holdings are in
+let _pfError = '';
+let _pfAsked = 0;
+
 async function loadPortfolioAnalysis() {
-  loadLookThrough(); // separate: it needs the Yahoo proxy and can fail on its own
   loadStressTest();
+  const asked = ++_pfAsked;
+  const lookThrough = api('/api/stocks/lookthrough').catch(() => undefined); // asks Yahoo about every ETF: slower
+  let pf;
+  let error = '';
   try {
-    const p = await api('/api/stocks/portfolio');
-    if (!p) {
-      document.getElementById('pf-weights').innerHTML = '<div class="empty-state">尚無持股（或還沒抓到報價）</div>';
-      return;
-    }
-    renderPortfolioStats(p);
-    renderPortfolioWeights(p.rows);
+    pf = await api('/api/stocks/portfolio');
   } catch (err) {
-    showToast('載入分析失敗: ' + err.message, 'error');
+    error = err.message;
   }
+  if (asked !== _pfAsked) return; // loaded again meanwhile
+  [_pf, _lt, _pfError] = [pf, undefined, error]; // the last look-through may be of other holdings
+  renderPortfolio();
+  const lt = await lookThrough;
+  if (asked !== _pfAsked || !lt) return;
+  _lt = lt;
+  renderPortfolio();
 }
 
-function renderPortfolioStats(p) {
-  const top = p.rows[0];
-  setStat('pf-top', `<span class="${top.level ? CONCENTRATION[top.level][1] : ''}">${top.weight.toFixed(1)}%</span>`,
-    `${escapeHtml(stockText(top.symbol))}${p.rows.length > 3 ? ` · 前 3 大 ${p.top3.toFixed(1)}%` : ''}`);
-  setStat('pf-effective', `${p.effective.toFixed(1)} 檔`, `實際持有 ${p.rows.length} 檔；越小越集中`);
-  const usdTotal = p.usd.stock + (p.usd.cash || 0);
-  document.getElementById('pf-usd-card').hidden = !(usdTotal > 0); // no US stock or USD cash
-  setStat('pf-usd', p.usd.pct == null ? '--' : `${p.usd.pct.toFixed(1)}%`,
-    `淨資產中美金計價的比例<br>美股 ${fmtTWD(p.usd.stock)}${p.usd.cash == null ? '（尚無快照，只算股票）' : ` ＋ 美金現金 ${fmtTWD(p.usd.cash)}`}<br>台幣升值 1% ≈ ${fmtPL(-usdTotal / 100)}`);
-  const d = p.dividends;
-  setStat('pf-div', fmtTWD(d.ttm), d.ttm > 0 ? `月均 ${fmtTWD(d.ttm / 12)} · 殖利率 ${fmtYield(d.yield_cost)}` : '近 12 個月沒有股利紀錄');
+function renderPortfolio() {
+  renderPortfolioStats();
+  renderDistribution();
 }
 
-/** 股市大跌時 (/api/profile/stress): each drop's hit to net worth, against the drop the user can take (AI 分析 › 關於你). */
+function renderPortfolioStats() {
+  if (!_pf) return ['pf-top', 'pf-effective', 'pf-usd'].forEach(id => setStat(id, '--'));
+  const { top, effective } = _lt?.after || { top: _pf.rows[0], effective: _pf.effective }; // by company, or each holding until then
+  const etf = !_lt ? 'ETF 成分股查詢中' : _lt.unresolved.length ? '有的查不到成分股' : _lt.etfs.length ? '已拆開 ETF' : '';
+  const note = etf && `<br>${etf}`;
+  const flag = CONCENTRATION[top.level];
+  setStat('pf-top', `<span class="${flag ? flag[1] : ''}">${weightText(top.weight)}</span>`, `${stockHTML(top.symbol)}${flag ? `・${flag[0]}` : ''}${note}`);
+  setStat('pf-effective', `${effective.toFixed(1)} ${_lt?.etfs.length ? '家' : '檔'}`, `買了 ${_pf.rows.length} 檔，越小越集中${note}`);
+
+  const { stock, cash, pct } = _pf.usd;
+  const usd = stock + (cash || 0);
+  document.getElementById('pf-usd-card').hidden = !(usd > 0); // no US stock or USD cash
+  setStat('pf-usd', pct == null ? '--' : `${pct.toFixed(1)}%`,
+    `美股 ${fmtWan(stock)}${cash == null ? '（還沒有快照，沒算現金）' : `${cash < 0 ? '−' : '＋'}美金現金 ${fmtWan(Math.abs(cash))}`}<br>台幣升值 1%，少 ${fmtWan(usd / 100)}`);
+}
+
+// ---- 股市大跌時 ----
+
+/** Each drop's hit to net worth, against the drop the user can take (AI 分析 › 關於你). */
 async function loadStressTest() {
   let st = null;
   try {
     st = await api('/api/profile/stress');
   } catch (err) { /* the card just stays hidden */ }
-  const card = document.getElementById('stress-card');
-  card.hidden = !st;
-  if (!st) return;
+  document.getElementById('stress-card').hidden = !st;
+  if (!st) return setStat('pf-drop', '--');
   const max = st.max_drawdown;
-  // Scale so the biggest drop and the user's limit both fit
-  const scale = Math.max(st.drops.at(-1).nw_pct, max || 0) * 1.15;
-  const mark = max ? `<span class="stress-mark" style="left:${max / scale * 100}%" title="你能接受的跌幅 ${max}%"></span>` : '';
-  document.getElementById('stress-rows').innerHTML = st.drops.map((d) => `
-    <div class="stress-row${d.over ? ' over' : ''}">
-      <div class="stress-label">股市跌 ${d.drop}%</div>
-      <div class="stress-track"><span class="stress-fill" style="width:${d.nw_pct / scale * 100}%"></span>${mark}</div>
-      <div class="stress-value">淨資產 <strong class="negative">−${d.nw_pct.toFixed(1)}%</strong><span class="stress-sub">少 ${fmtWan(d.loss)}，剩 ${fmtWan(d.remaining)}${d.over ? ` · 超過你能接受的 ${max}%` : ''}</span></div>
-    </div>`).join('');
+  const over = (d) => (d.over ? `<br><span class="risk-danger">⚠ 超過你能接受的 ${max}%</span>` : '');
+  const nw = (d) => `<span class="negative">−${d.nw_pct.toFixed(1)}%</span>`;
+
+  const typical = st.drops.find(d => d.drop === st.sale_drop);
+  document.getElementById('pf-drop-label').textContent = `股市跌 ${typical.drop}% 時`;
+  setStat('pf-drop', nw(typical), `淨資產少 ${fmtWan(typical.loss)}${over(typical)}`);
+
+  const scale = Math.max(st.drops.at(-1).nw_pct, max || 0) * 1.15; // the biggest drop and the user's limit both fit
+  document.getElementById('stress-rows').innerHTML = st.drops.map(d => distRow({
+    name: `股市跌 ${d.drop}%`,
+    value: `淨資產 ${nw(d)}`,
+    width: d.nw_pct / scale * 100,
+    parts: [{ share: 100, color: 'var(--red)' }],
+    mark: max && max / scale * 100,
+    sub: `少 ${fmtWan(d.loss)}，剩 ${fmtWan(d.remaining)}${over(d)}`,
+  })).join('');
 
   const hints = [max
     ? `細線是你能接受的跌幅（淨資產 −${max}%）。`
@@ -66,154 +89,122 @@ async function loadStressTest() {
   document.getElementById('stress-hint').innerHTML = hints.join('<br>');
 }
 
-/** Bar = weight now, tick = weight at cost; bars scale to the heaviest so small ones stay visible. */
-function renderPortfolioWeights(rows) {
+// ---- 持股分布: one list, three ways to look at it (dist-mode) ----
+
+const DIST_ROWS = 10; // rows shown before 顯示全部
+let _distAll = false;
+
+function initPortfolio() {
+  rememberSelect('dist-mode', 'distMode');
+}
+
+function onDistMode() {
+  _distAll = false;
+  renderDistribution();
+}
+
+function toggleDistAll() {
+  _distAll = !_distAll;
+  renderDistribution();
+}
+
+/** A row with a bar: name (HTML), value on the right, the bar `width`% wide split into `parts`, an optional mark at %, a line under it. */
+function distRow({ name, value, width, parts, mark, sub }) {
+  return `<div class="pf-row">
+    <div class="pf-row-head">${name}<span class="pf-weight">${value}</span></div>
+    <div class="pf-bar" aria-hidden="true">
+      <div class="source-bar cat-track lt-stack"><span class="pf-fill" style="width:${width}%">${parts.map(p => `<span style="width:${p.share}%;background:${p.color}"></span>`).join('')}</span></div>
+      ${mark ? `<span class="pf-mark" style="left:${mark}%"></span>` : ''}
+    </div>
+    <div class="pf-row-sub">${sub}</div>
+  </div>`;
+}
+
+const weightText = (w) => `${w.toFixed(1)}%`;
+const levelTag = (level) => (CONCENTRATION[level] ? `<span class="pf-flag ${CONCENTRATION[level][1]}">${CONCENTRATION[level][0]}</span>` : '');
+
+function renderDistribution() {
+  const mode = document.getElementById('dist-mode').value;
+  const view = _pfError ? { empty: `載入失敗：${escapeHtml(_pfError)}` }
+    : _pf === undefined ? { empty: '載入中...' }
+    : !_pf ? { empty: '還沒有持股' } : mode === 'held' ? heldView() : companyView(mode === 'etf');
+  document.getElementById('dist-hint').innerHTML = view.hint || '';
+  document.getElementById('dist-legend').innerHTML = (view.legend || []).map(([color, label]) =>
+    `<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${escapeHtml(label)}</span>`).join('');
+  const rows = view.rows || [];
+  // `last` rows (其他成分股) always show, under the named ones
+  const named = rows.filter(r => !r.last);
+  const shown = (_distAll ? named : named.slice(0, DIST_ROWS)).concat(rows.filter(r => r.last));
+  document.getElementById('dist-rows').innerHTML = view.empty ? `<div class="empty-state">${view.empty}</div>` : shown.map(distRow).join('');
+  const more = document.getElementById('dist-more');
+  more.hidden = named.length <= DIST_ROWS;
+  more.textContent = _distAll ? `只顯示前 ${DIST_ROWS} 個` : `顯示全部 ${named.length} 個`;
+}
+
+/** 每一檔: weight now, with a mark at what it was by cost. Bars scale to the heaviest so small ones stay visible. */
+function heldView() {
+  const { rows, split } = _pf;
   const scale = Math.max(...rows.map(r => Math.max(r.weight, r.cost_weight)));
-  document.getElementById('pf-weights').innerHTML = rows.map(r => {
-    const mkt = MKT[r.market] || MKT.US;
-    const flag = CONCENTRATION[r.level];
-    const drift = r.weight - r.cost_weight;
-    const sub = [
-      `成本時 ${r.cost_weight.toFixed(1)}%${Math.abs(drift) >= 0.1 ? ` <span class="${plClass(drift)}">${drift > 0 ? '↑' : '↓'}${Math.abs(drift).toFixed(1)}</span>` : ''}`,
-      `損益 <span class="${plClass(r.pl)}">${fmtPL(r.pl)}${r.pl_percent ? ` (${fmtPct(r.pl_percent)})` : ''}</span>`,
-      r.yield_cost != null ? `殖利率 ${fmtYield(r.yield_cost)}` : '',
-    ].filter(Boolean).join(' · ');
-    return `<div class="pf-row pf-mkt-${mkt.cls}">
-      <div class="pf-row-head">
-        <span class="pf-sym">${symLinkHTML(r.symbol)}</span>
-        <span class="pf-mkt">${mkt.short}</span>
-        ${flag ? `<span class="pf-flag ${flag[1]}">${flag[0]}</span>` : ''}
-        <span class="pf-weight">${r.weight.toFixed(1)}%</span>
-      </div>
-      <div class="pf-bar" aria-hidden="true">
-        <span class="source-bar cat-track"><span style="width:${r.weight / scale * 100}%"></span></span>
-        <span class="pf-bar-cost" style="left:${r.cost_weight / scale * 100}%"></span>
-      </div>
-      <div class="pf-row-sub">${sub}</div>
-    </div>`;
-  }).join('');
+  const total = split.tw + split.us;
+  return {
+    hint: `${split.tw && split.us ? `台股 ${weightText(split.tw / total * 100)}、美股 ${weightText(split.us / total * 100)}。` : ''}細線是照買進成本算的比重：長條超過細線，代表漲得比別檔多、變重了。`,
+    rows: rows.map(r => {
+      const drift = r.weight - r.cost_weight;
+      return {
+        name: `<span class="pf-sym">${symLinkHTML(r.symbol)}</span>${levelTag(r.level)}`,
+        value: weightText(r.weight),
+        width: r.weight / scale * 100,
+        parts: [{ share: 100, color: 'var(--lt-direct)' }],
+        mark: r.cost_weight / scale * 100,
+        sub: `${fmtTWD(r.value)}・照成本 ${weightText(r.cost_weight)}${Math.abs(drift) >= 0.1 ? `（變${drift > 0 ? '重' : '輕'} ${Math.abs(drift).toFixed(1)}）` : ''}`,
+      };
+    }),
+  };
 }
 
-// ---- 穿透持股: numbers from /api/stocks/lookthrough (js/server/lookthrough.js); this only renders.
-
-const LT_ROWS = 15; // rows shown before 顯示全部
-let _lt = null;
-let _ltMode = 'all'; // 'all' | 'etf'
-let _ltAll = false;
-try { if (localStorage.getItem('lookThroughMode') === 'etf') _ltMode = 'etf'; } catch (e) { /* ignore */ }
-
-async function loadLookThrough() {
-  try {
-    _lt = await api('/api/stocks/lookthrough');
-  } catch (err) {
-    _lt = null;
-    ['lt-compare', 'lt-legend', 'lt-hint'].forEach(id => { document.getElementById(id).innerHTML = ''; });
-    document.getElementById('lt-rows').innerHTML = `<div class="empty-state">查不到 ETF 成分股：${escapeHtml(err.message)}</div>`;
-    document.getElementById('lt-more').hidden = true;
-    return;
-  }
-  renderLookThrough();
-}
-
-function setLookThroughMode(mode) {
-  _ltMode = mode;
-  try { localStorage.setItem('lookThroughMode', mode); } catch (e) { /* ignore */ }
-  renderLookThrough();
-}
-
-function toggleLookThroughAll() {
-  _ltAll = !_ltAll;
-  renderLookThrough();
-}
-
-function renderLookThrough() {
-  document.querySelectorAll('#lt-card [data-lt-mode]').forEach(b => b.classList.toggle('active', b.dataset.ltMode === _ltMode));
-  const box = document.getElementById('lt-rows');
-  const more = document.getElementById('lt-more');
+/** 拆開 ETF: each company, held directly plus through ETFs. etfOnly: only the ETF money, ranked by it. */
+function companyView(etfOnly) {
+  if (!_lt) return { empty: '查 ETF 成分股中...' };
   const p = _lt;
-  if (!p) {
-    box.innerHTML = '<div class="empty-state">尚無持股（或還沒抓到報價）</div>';
-    more.hidden = true;
-    return;
-  }
-  const etfMode = _ltMode === 'etf';
-  const pct = (w) => `${w.toFixed(1)}%`;
+  const missing = p.unresolved.length ? `查不到 ${p.unresolved.map(s => escapeHtml(symCode(s))).join('、')} 的成分股，先當成一檔算。` : '';
+  if (!p.etfs.length && etfOnly) return { empty: missing || '沒有持有 ETF' };
+
   // Source colors: direct, then each ETF in size order (cycling)
   const colors = new Map([['direct', 'var(--lt-direct)'], ...p.etfs.map((e, i) => [e.symbol, `var(--lt-${i % 6})`])]);
-  const ltColor = (src) => colors.get(src) || 'var(--lt-5)';
-
-  // Before → after
-  const a = p.after;
-  const item = (label, before, after, cls = '') => `<div class="lt-compare-item">
-    <div class="lt-compare-label">${label}</div>
-    <div class="lt-compare-value"><span>${before}</span><span class="lt-arrow">→</span><span class="${cls}">${after}</span></div>
-  </div>`;
-  const topFlag = a && CONCENTRATION[a.top.level];
-  document.getElementById('lt-compare').innerHTML = p.etfs.length && a ? [
-    item('最大單一持股（穿透前 → 後）', `${escapeHtml(stockText(p.before.top.symbol))} ${pct(p.before.top.weight)}`,
-      `${escapeHtml(stockText(a.top.symbol))} ${pct(a.top.weight)}`, topFlag ? topFlag[1] : ''),
-    item('等效持股（穿透前 → 後）', `${p.before.effective.toFixed(1)} 檔`, `${a.effective.toFixed(1)} 檔`),
-  ].join('') : '';
-
-  const hints = [];
-  if (!p.etfs.length) hints.push('目前沒有持有 ETF，穿透結果跟上面的持股權重一樣。');
-  else {
-    hints.push(etfMode
-      ? `只拆 ETF 的 ${fmtTWD(p.etf_total)}：這些 ETF 合起來等於押在哪些公司。「另有直接持有」表示你也自己買了這檔。`
-      : `ETF ${fmtTWD(p.etf_total)} 拆成成分股，再加上直接持有的 ${fmtTWD(p.direct_total)}。長條顏色是這筆錢的來源。`);
-    hints.push('Yahoo 只提供各 ETF 的前十大持股，其餘歸在「其他成分股」，等效持股不計這一列。');
-  }
-  if (p.unresolved.length) hints.push(`查不到 ${p.unresolved.map(s => escapeHtml(symCode(s))).join('、')} 的成分股，暫以本身計算。`);
-  document.getElementById('lt-hint').innerHTML = hints.join('<br>');
-
-  const legend = (etfMode ? [] : [['direct', '直接持有']])
-    .concat(p.etfs.map(e => [e.symbol, `${stockText(e.symbol)}（前十大佔 ${pct(e.listed * 100)}）`]));
-  document.getElementById('lt-legend').innerHTML = p.etfs.length ? legend.map(([src, label]) =>
-    `<span class="legend-item"><span class="legend-dot" style="background:${ltColor(src)}"></span>${escapeHtml(label)}</span>`).join('') : '';
-
   const rows = p.rows
-    .map(r => ({ r, value: etfMode ? r.from_etf : r.value, weight: etfMode ? r.etf_weight : r.weight }))
+    .map(r => ({ r, value: etfOnly ? r.from_etf : r.value, weight: etfOnly ? r.etf_weight : r.weight }))
     .filter(x => x.value > 0)
     .sort((x, y) => (x.r.lumped - y.r.lumped) || (y.value - x.value)); // the ETF view ranks by ETF money
-  if (!rows.length) {
-    box.innerHTML = '<div class="empty-state">沒有持有 ETF</div>';
-    more.hidden = true;
-    return;
-  }
-  const named = rows.filter(x => !x.r.lumped);
-  const shown = (_ltAll ? named : named.slice(0, LT_ROWS)).concat(rows.filter(x => x.r.lumped));
   const scale = Math.max(...rows.map(x => x.value));
+  return {
+    hint: [p.etfs.length ? `${etfOnly ? `只看 ETF 裡的 ${fmtTWD(p.etf_total)}` : 'ETF 裡的和直接買的合在一起'}。Yahoo 只有各 ETF 的前十大，其餘算「其他成分股」。`
+      : missing ? '' : '沒有持有 ETF。同一家公司的不同代號（例如 TSM 和 2330）會合在一起。', missing].filter(Boolean).join('<br>'),
+    legend: p.etfs.length ? [...(etfOnly ? [] : [[colors.get('direct'), '直接持有']]),
+      ...p.etfs.map(e => [colors.get(e.symbol), `${stockText(e.symbol)}（前十大佔 ${weightText(e.listed * 100)}）`])] : [],
+    rows: rows.map(({ r, value, weight }) => companyRow(r, { value, weight, width: value / scale * 100, etfOnly, colors })),
+  };
+}
 
-  box.innerHTML = shown.map(({ r, value, weight }) => {
-    const sources = (etfMode || !(r.direct > 0) ? [] : [['direct', r.direct]])
-      .concat(Object.entries(r.via).sort((x, y) => y[1] - x[1]));
-    const isStock = !r.lumped;
-    const ltName = isStock ? stockName(r.key, r.name) : '';
-    const mkt = MKT[r.market];
-    const flag = etfMode ? null : CONCENTRATION[r.level];
-    let badge = '';
-    if (isStock && etfMode && r.direct > 0) badge = `<span class="lt-badge lt-badge-direct" title="另外直接持有 ${fmtTWD(r.direct)}">另有直接持有</span>`;
-    else if (isStock && !etfMode && r.from_etf > 0 && !(r.direct > 0)) badge = '<span class="lt-badge">僅 ETF</span>';
-    // Held directly under another listing (TSM for 2330): name every listing held
-    const heldElsewhere = r.held_as.some(s => s !== r.key);
-    const srcText = (src) => (src === 'direct' ? `直接${heldElsewhere ? ` ${r.held_as.map(symCode).join('＋')}` : ''}` : symCode(src));
-    const sub = sources.map(([src, v]) =>
-      `<span class="lt-src" style="--c:${ltColor(src)}">${escapeHtml(srcText(src))} ${fmtTWD(v)}</span>`).join(' · ');
-    return `<div class="pf-row${mkt ? ` pf-mkt-${mkt.cls}` : ''}">
-      <div class="pf-row-head">
-        <span class="pf-sym">${escapeHtml(isStock ? symCode(r.key) : r.name)}</span>
-        ${mkt ? `<span class="pf-mkt">${mkt.short}</span>` : ''}
-        ${isStock && ltName ? `<span class="sym-name" title="${escapeAttr(ltName)}">${escapeHtml(ltName)}</span>` : ''}
-        ${badge}
-        ${flag ? `<span class="pf-flag ${flag[1]}">${flag[0]}</span>` : ''}
-        <span class="pf-weight">${pct(weight)}</span>
-      </div>
-      <div class="source-bar cat-track lt-stack" aria-hidden="true" style="width:${value / scale * 100}%">${sources.map(([src, v]) =>
-        `<span style="width:${v / value * 100}%;background:${ltColor(src)}"></span>`).join('')}</div>
-      <div class="pf-row-sub">${fmtTWD(value)}${r.from_etf > 0 ? `：${sub}` : r.kind === 'unresolved' ? '（查不到成分股）' : ''}</div>
-    </div>`;
-  }).join('');
-
-  more.hidden = named.length <= LT_ROWS;
-  more.textContent = _ltAll ? `只顯示前 ${LT_ROWS} 檔` : `顯示全部 ${named.length} 檔`;
+function companyRow(r, { value, weight, width, etfOnly, colors }) {
+  const sources = (etfOnly || !(r.direct > 0) ? [] : [['direct', r.direct]])
+    .concat(Object.entries(r.via).sort((x, y) => y[1] - x[1]));
+  const badge = r.lumped ? ''
+    : etfOnly && r.direct > 0 ? `<span class="lt-badge lt-badge-direct" title="另外直接持有 ${fmtTWD(r.direct)}">也有直接買</span>`
+      : !etfOnly && !(r.direct > 0) ? '<span class="lt-badge">只在 ETF 裡</span>' : '';
+  // Held directly under another listing (TSM for 2330): name every listing held
+  const heldElsewhere = r.held_as.some(s => s !== r.key);
+  const srcText = (src) => (src === 'direct' ? `直接${heldElsewhere ? ` ${r.held_as.map(symCode).join('＋')}` : ''}` : symCode(src));
+  const name = r.lumped ? `<span class="pf-sym">${escapeHtml(r.name)}</span>`
+    : r.held_as.includes(r.key) ? `<span class="pf-sym">${symLinkHTML(r.key)}</span>`
+      : `<span class="pf-sym">${stockHTML(r.key, r.name)}</span>`;
+  return {
+    last: r.lumped,
+    name: name + badge + (etfOnly ? '' : levelTag(r.level)),
+    value: weightText(weight),
+    width,
+    parts: sources.map(([src, v]) => ({ share: v / value * 100, color: colors.get(src) })),
+    // One source: its name is enough, the amount is the row's
+    sub: `${fmtTWD(value)}${r.from_etf > 0 ? `：${sources.map(([src, v]) =>
+      `<span class="lt-src" style="--c:${colors.get(src)}">${escapeHtml(srcText(src))}${sources.length > 1 ? ` ${fmtTWD(v)}` : ''}</span>`).join(' ')}` : ''}`,
+  };
 }

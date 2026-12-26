@@ -32,6 +32,17 @@ function fillSegments(sel, options, value) {
   sel.value = options.some(([v]) => v === value) ? value : options[0]?.[0] ?? '';
 }
 
+/** Restores a <select>'s last pick on this device (when it still has that option) and saves it on every change. */
+function rememberSelect(id, key) {
+  const sel = document.getElementById(id);
+  let saved = null;
+  try { saved = localStorage.getItem(key); } catch (e) { /* storage blocked: the default */ }
+  if ([...sel.options].some(o => o.value === saved)) sel.value = saved;
+  sel.addEventListener('change', () => {
+    try { localStorage.setItem(key, sel.value); } catch (e) { /* storage blocked: for this visit only */ }
+  });
+}
+
 /** A search box's words, lowercased (every one must match). */
 const searchWords = (inputId) => document.getElementById(inputId).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 

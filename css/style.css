@@ -2083,9 +2083,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   .snap-detail dl { grid-template-columns: 1fr 1fr; }
 }
 
-/* --- 組合分析: weights, concentration (TW/US colors match the trend chart) --- */
-.pf-mkt-tw { --mkt: var(--green); }
-.pf-mkt-us { --mkt: var(--yellow); }
+/* --- 分析: rows with a bar (distRow), concentration --- */
 .risk-warn { color: var(--yellow); font-weight: 600; }
 .risk-danger { color: var(--red); font-weight: 600; }
 
@@ -2093,18 +2091,12 @@ body[data-tab="expenses"] .fab { display: flex; }
 .pf-row:first-child { border-top: none; padding-top: 0; }
 .pf-row-head { display: flex; align-items: center; gap: 0.5rem; }
 .pf-sym { font-weight: 600; color: var(--text-heading); }
-.pf-mkt {
-  font-size: 0.72rem;
-  padding: 0 0.35rem;
-  border-radius: 3px;
-  border: 1px solid var(--mkt);
-  color: var(--mkt);
-}
 .pf-flag { font-size: 0.75rem; }
 .pf-weight { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
 .pf-bar { position: relative; margin: 0.4rem 0 0.35rem; }
-.pf-bar .cat-track span { background: var(--mkt); }
-.pf-bar-cost {
+.pf-bar .lt-stack { margin: 0; }
+.source-bar .pf-fill { display: flex; }
+.pf-mark {
   position: absolute;
   top: -3px;
   bottom: -3px;
@@ -2139,7 +2131,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .fc-guess .pf-weight { font-weight: 400; font-size: 0.85rem; color: var(--text-secondary); }
 .fc-year { margin-left: 6rem; padding: 0 0 0.8rem 1.25rem; border-left: 2px solid var(--border-color); font-size: 0.8rem; color: var(--text-secondary); }
 
-/* --- 組合分析 › 穿透持股: one bar segment per source (direct + each ETF) --- */
+/* --- 分析 › 拆開 ETF, 股利來源: one bar segment per source (direct + each ETF) --- */
 :root {
   --lt-direct: var(--accent);
   --lt-0: var(--series-expense);
@@ -2149,11 +2141,6 @@ body[data-tab="expenses"] .fab { display: flex; }
   --lt-4: var(--yellow);
   --lt-5: #94a3b8;
 }
-.lt-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.5rem 1.5rem; margin-bottom: 10px; }
-.lt-compare-item { font-variant-numeric: tabular-nums; }
-.lt-compare-label { font-size: 0.8rem; color: var(--text-secondary); }
-.lt-compare-value { font-size: 1.05rem; font-weight: 600; color: var(--text-heading); }
-.lt-compare-value .lt-arrow { color: var(--text-muted); margin: 0 0.35rem; font-weight: 400; }
 .lt-legend { margin: 0 0 10px; }
 .lt-badge {
   flex: none;
@@ -2244,6 +2231,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .cat-set-merge { display: inline-flex; align-items: center; gap: 6px; }
 .inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
 .cards-2 { row-gap: 0; } /* the cards bring their own margin */
+#pf-cards { align-items: start; }
 .cards-2:has(> .card[hidden]) { grid-template-columns: 1fr; } /* only one of the two has something to show */
 #div-ex-near .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 div > .inline-edit:only-child { padding-left: 0; }
@@ -2313,23 +2301,6 @@ div > .inline-edit:only-child { padding-left: 0; }
 }
 @media (hover: hover) { .profile-del:hover { color: var(--red); border-color: currentColor; } }
 .profile-note { width: min(100%, 22em); flex: 1 1 16em; resize: vertical; }
-
-/* ---- 組合分析 › 股市大跌時 ---- */
-.stress-rows { display: flex; flex-direction: column; gap: 12px; }
-.stress-row { display: grid; grid-template-columns: 6.5em minmax(0, 1fr) minmax(0, 15em); align-items: center; gap: 12px; }
-.stress-label { color: var(--text-secondary); font-size: 0.9rem; }
-.stress-track { position: relative; height: 10px; border-radius: 5px; background: var(--bg-card-hover, rgba(255,255,255,0.06)); }
-.stress-fill { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--red); opacity: 0.55; }
-.stress-row.over .stress-fill { opacity: 1; }
-.stress-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--text-primary); border-radius: 1px; }
-.stress-value { font-size: 0.9rem; }
-.stress-sub { display: block; font-size: 0.78rem; color: var(--text-muted); }
-.stress-row.over .stress-sub { color: var(--red); }
-#stress-hint { margin-top: 14px; }
-@media (max-width: 599px) {
-  .stress-row { grid-template-columns: 5.5em minmax(0, 1fr); }
-  .stress-value { grid-column: 1 / -1; }
-}
 
 /* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
 .tx-row:focus-visible, .tab-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; } /* inside a clipping box */

@@ -76,7 +76,7 @@ function changeLine(y, drivers) {
 
 /**
  * A color per symbol for a stacked 股利 bar, and its legend in `legend`: the biggest payers (`r.symbols`)
- * keep a color (same palette as 穿透持股), 其他 is gray.
+ * keep a color (same palette as 分析's 拆開 ETF), 其他 is gray.
  */
 function sourceColors(r, legend) {
   const color = (sym) => { const i = r.symbols.indexOf(sym); return i >= 0 ? `var(--lt-${i})` : 'var(--lt-5)'; };

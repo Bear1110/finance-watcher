@@ -466,6 +466,52 @@ await flow('股票子分類', async (page) => {
   ];
 });
 
+/** Fake Yahoo ETF holdings: 0050 and VOO; the other symbols are plain stocks. */
+const FUNDS = { '0050.TW': [['2330.TW', 0.6], ['2454.TW', 0.05]], VOO: [['AAPL', 0.07], ['MSFT', 0.06]] };
+const fakeFunds = (page) => page.context().route((u) => u.href.includes('/v10/finance/quoteSummary/'), (route) => {
+  const held = FUNDS[decodeURIComponent(new URL(route.request().url()).pathname.split('/').at(-1))];
+  route.fulfill({ contentType: 'application/json', body: JSON.stringify({ quoteSummary: { result: [{
+    quoteType: { quoteType: held ? 'ETF' : 'EQUITY' },
+    ...(held && { topHoldings: { holdings: held.map(([symbol, w]) => ({ symbol, holdingName: symbol, holdingPercent: { raw: w } })) } }),
+  }] } }) });
+});
+
+await flow('分析頁：拆開 ETF、大跌', async (page) => {
+  await fakeFunds(page);
+  await page.evaluate(() => goToTab('stocks', 'portfolio'));
+  await page.waitForFunction(() => /已拆開 ETF/.test(document.getElementById('pf-top-sub').textContent), null, { timeout: 15000 });
+  const tab = page.locator('#subtab-portfolio');
+  const pick = async (name) => { await tab.getByRole('radio', { name }).click(); return page.locator('#dist-rows').innerText(); };
+  const held = await pick('每一檔');
+  const all = await pick('拆開 ETF');
+  const etf = await pick('只看 ETF');
+  // 2330 直接 800 × 1050，加上 0050（2000 × 140）裡的 60%
+  const tsmc = await page.evaluate(() => _lt.rows.find((r) => r.key === '2330.TW').value);
+  const whole = await tab.innerText();
+  await reloadApp(page);
+  const kept = await page.locator('#dist-mode').inputValue();
+  await pick('每一檔');
+  await page.locator('#dist-rows .sym-link').first().click();
+  await page.waitForSelector('#modal-stock[open]');
+  return [
+    [tsmc === 800 * 1050 + 2000 * 140 * 0.6 && /2330/.test(await page.locator('#pf-top-sub').textContent()), `最大的一家含 ETF 裡的（${tsmc}）`],
+    [/0050/.test(held) && !/MSFT/.test(held) && /照成本/.test(held), '每一檔：列出買的股票，和照成本的比重'],
+    [/MSFT[\s\S]*只在 ETF 裡/.test(all) && /其他成分股/.test(all), '拆開 ETF：看得到只在 ETF 裡的公司'],
+    [/2330[\s\S]*也有直接買/.test(etf), '只看 ETF：標出也有直接買的'],
+    [kept === 'etf', '重新整理後記得選的看法'],
+    [/股市跌 30% 時/.test(whole) && /剩 .*萬/.test(whole), '上面的卡片和下面的清單都有大跌的影響'],
+    [!/undefined|NaN|Infinity/.test(whole), '沒有 undefined／NaN'],
+  ];
+}, { width: 390, touch: true });
+
+await flow('分析頁：查不到 ETF 成分股', async (page) => {
+  await page.evaluate(() => goToTab('stocks', 'portfolio'));
+  await page.locator('#subtab-portfolio').getByRole('radio', { name: '只看 ETF' }).click();
+  await page.waitForFunction(() => /查不到/.test(document.getElementById('dist-rows').textContent), null, { timeout: 15000 });
+  const text = await page.locator('#dist-rows').innerText();
+  return [[!/沒有持有 ETF/.test(text), `說查不到，不說沒有 ETF（${text.slice(0, 40)}）`]];
+});
+
 /** One loss in 台股 (2024) and one gain in 美股 (2025), both imported history. */
 const realizedData = {
   db: {
