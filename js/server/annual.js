@@ -11,6 +11,7 @@ import { lotFromBuy, isTwEtf } from './lots.js';
 import { walkFIFO, sellPL } from './ledger.js';
 import { USDTWD_SYMBOL } from './market.js';
 import { queryDividends, NHI_RATE, NHI_THRESHOLD, incomeParts, isUnverified, matchesPremium, payoutMixes, taxedIncome } from './dividends.js';
+import { dividendTax } from './incometax.js';
 import { buildOverview } from './overview.js';
 import { performance, perfBenchmarks, loadPriceHistory } from './twr.js';
 import { rateOn } from './twr_calc.js';
@@ -24,6 +25,7 @@ const TABLE = 'annual_reviews';
 const REVIEW_MAX = 40000; // a sheet cell holds 50,000 characters
 const LARGEST = 5; // biggest single expenses listed
 const FIXED_MONTHS = 6; // the same expense (recurring.js itemKey) in this many months of the year: a fixed cost
+const PAR_VALUE = 10; // 配股 counts as 股利所得 at its 面額
 const PREVIOUS_MAX = 6000; // last year's review in the prompt: its plans, not every word
 
 const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
@@ -128,6 +130,7 @@ export function yearInvesting(year, fxAt) {
     TW,
     US,
     tw_payouts: twPayouts, // each 台股 cash payout, for taxSummary
+    tw_bonus: sum(trades.filter((t) => t.market === 'TW' && isBonusShares(t)), (t) => t.shares * PAR_VALUE), // 配股 as income
     total: { dividends: both('dividends'), withheld: both('withheld'), realized: both('realized') },
     dividend_symbols: perSymbol(divs, (d) => tw(d.amount || 0, d)),
   };
@@ -154,13 +157,13 @@ export function usdGainsTWD(txns, year, fxAt) {
   return gain;
 }
 
-/** 股利所得 and 利息所得 in a year's 台股 payouts; ETFs without their 組成 only in `unknown`. */
-function twTaxed(payouts) {
+/** 股利所得 (with `bonus`: 配股 at 面額) and 利息所得 of a year's 台股; ETFs without their 組成 only in `unknown`. */
+function twTaxed(payouts, bonus) {
   const known = payouts.map((d) => taxedIncome(d.symbol, d.gross, d.mix));
   const unknown = payouts.filter((d, i) => !known[i]);
-  const dividend = sum(known, (k) => k?.dividend || 0);
+  const dividend = sum(known, (k) => k?.dividend || 0) + bonus;
   const interest = sum(known, (k) => k?.interest || 0);
-  return { dividend, interest, total: dividend + interest, unknown: { count: unknown.length, amount: sum(unknown, (d) => d.gross) } };
+  return { dividend, bonus, interest, total: dividend + interest, unknown: { count: unknown.length, amount: sum(unknown, (d) => d.gross) } };
 }
 
 /**
@@ -177,20 +180,20 @@ function nhiItem({ symbol, date, gross, withheld, mix, unverified }) {
 /**
  * 報稅資料 of a year (TWD at each day's rate), from yearInvesting and usdGainsTWD:
  * - 國內 (綜合所得稅): 台股 cash payouts before the 二代健保 premium, the premium paid (the 已扣稅費 of
- *   the records) with each payout behind it, and `taxed`: the 股利所得 and 利息所得 in them (an ETF's by
+ *   the records) with each payout behind it, and `taxed`: the 股利所得 (配股 too) and 利息所得 in them (an ETF's by
  *   its 組成; the ones not looked up are left out and counted in `unknown`)
  * - 海外所得 (最低稅負制): 美股股利 before the US withholding, plus the USD sales' gains in TWD (a net
  *   loss counts as 0: losses only offset gains of the same year), and the US tax withheld (creditable
  *   with a 1042-S)
- * `any`: something to show. Thresholds and rates are left to the official announcements: none here.
+ * `any`: something to show.
  */
 export function taxSummary(inv, usGains) {
   const gross = (m) => inv[m].dividends + inv[m].withheld;
   const tw = {
-    any: gross('TW') > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols,
+    any: gross('TW') > 0 || inv.tw_bonus > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols,
     nhi_rate_pct: NHI_RATE * 100, nhi_threshold: NHI_THRESHOLD,
     nhi_items: inv.tw_payouts.filter((d) => d.withheld).map(nhiItem),
-    has_etf: inv.tw_payouts.some((d) => isTwEtf(d.symbol)), taxed: twTaxed(inv.tw_payouts),
+    has_etf: inv.tw_payouts.some((d) => isTwEtf(d.symbol)), taxed: twTaxed(inv.tw_payouts, inv.tw_bonus),
   };
   const counted = Math.max(0, usGains);
   const us = {
@@ -198,6 +201,22 @@ export function taxSummary(inv, usGains) {
     realized: usGains, realized_counted: counted, overseas: gross('US') + counted, symbols: inv.US.gross_symbols,
   };
   return { any: tw.any || us.any, tw, us };
+}
+
+/**
+ * A year's salary for the tax estimate: `recorded` (薪資、獎金 in 收支) or 關於你 (稅後月收入 × 12 ＋ 獎金).
+ * The year still in progress is not all recorded yet: the larger one. Both are take-home pay, so a little low.
+ */
+export function yearSalary(recorded, profile, current) {
+  const typed = profile.income ? profile.income * 12 + (profile.bonus || 0) : 0;
+  const useTyped = current ? typed > recorded : !recorded;
+  return { amount: useTyped ? typed : recorded, source: useTyped ? 'profile' : 'records' };
+}
+
+/** 股利 合併 or 分開計稅 of the year (incometax.js); null without 股利所得, `est` null for a year without its brackets. Salary 0: not known, `est` isn't to be shown. */
+function dividendChoice(year, dividend, salary) {
+  if (!(dividend > 0)) return null;
+  return { salary, est: dividendTax({ year, salary: salary.amount, dividend }) };
 }
 
 /** Return of one calendar year from the performance series (growth index): ALL / TW / US and the benchmarks. */
@@ -240,6 +259,8 @@ export async function annualFacts(year) {
   const fxAt = rateOn(fx.map((r) => r.date), fx.map((r) => r.close), rate);
   const investing = yearInvesting(year, fxAt);
   const usGains = usdGainsTWD(db.where('stock_transactions', (t) => t.account_id == null), year, fxAt);
+  const cashflow = yearCashflow(allRecords(), year, today);
+  const tax = taxSummary(investing, usGains);
   return {
     year,
     today,
@@ -248,9 +269,10 @@ export async function annualFacts(year) {
     fx_daily: fx.length > 0,
     net_worth: growth(year),
     prev_net_worth: growth(year - 1),
-    cashflow: yearCashflow(allRecords(), year, today),
+    cashflow,
     investing,
-    tax: taxSummary(investing, usGains),
+    tax,
+    dividend_choice: dividendChoice(year, tax.tw.taxed.dividend, yearSalary(cashflow.work_income, getProfile(), current)),
     returns: yearReturns(perf, year),
     // 交易成本 as the 績效 page counts it (from the 起算日, at each day's rate)
     costs: perf?.costs?.years.find((c) => c.year === String(year)) || null,
@@ -337,7 +359,11 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   const t = f.tax;
   if (t.any) {
     sb += `\n# 報稅資料（${y} 年度所得，${y + 1} 年 5 月申報；${f.fx_daily ? '依當天匯率' : '沒有每日匯率，依目前匯率'}估算，以券商年度報表為準）\n\n`;
-    if (t.tw.any) sb += `- 台股現金配息合計（含被扣的補充保費）${money(t.tw.dividends)}；已扣二代健保補充保費 ${money(t.tw.nhi)}。其中算股利所得 ${money(t.tw.taxed.dividend)}、利息所得 ${money(t.tw.taxed.interest)}${t.tw.taxed.unknown.count ? `（另有 ${t.tw.taxed.unknown.count} 筆 ETF 配息共 ${money(t.tw.taxed.unknown.amount)} 還沒查組成，沒算進來）` : ''}，以扣繳憑單為準\n`;
+    if (t.tw.any) sb += `- 台股現金配息合計（含被扣的補充保費）${money(t.tw.dividends)}；已扣二代健保補充保費 ${money(t.tw.nhi)}。要報稅的是股利所得 ${money(t.tw.taxed.dividend)}${t.tw.taxed.bonus ? `（含配股以面額計 ${money(t.tw.taxed.bonus)}）` : ''}、利息所得 ${money(t.tw.taxed.interest)}${t.tw.taxed.unknown.count ? `（另有 ${t.tw.taxed.unknown.count} 筆 ETF 配息共 ${money(t.tw.taxed.unknown.amount)} 還沒查組成，沒算進來）` : ''}，以扣繳憑單為準\n`;
+    const ch = f.dividend_choice;
+    if (ch?.est && ch.salary.amount) {
+      sb += `- 股利計稅方式粗估（全年薪資以 ${money(ch.salary.amount)} 計，單身、無扶養親屬、標準扣除額）：${ch.est.best === 'combined' ? '合併計稅' : '分開計稅'}較划算；因股利增加的稅，合併計稅 ${smoney(ch.est.combined)}、分開計稅 ${smoney(ch.est.separate)}${ch.est.threshold ? `；股利所得超過約 ${money(ch.est.threshold)} 才是分開計稅較划算` : ''}\n`;
+    }
     if (t.us.any) {
       sb += `- 海外所得（最低稅負制）${money(t.us.overseas)}：美股股利（預扣前）${money(t.us.dividends)}＋已實現損益（台幣計，含匯差）${smoney(t.us.realized)}${t.us.realized < 0 ? '（虧損以 0 計）' : ''}；只有這個申報戶自己的帳戶，配偶與受扶養親屬的海外所得要另外加\n`;
       if (t.us.withheld) sb += `- 美國已預扣的稅 ${money(t.us.withheld)}（有券商的 1042-S 可用來扣抵基本稅額）\n`;

@@ -285,6 +285,8 @@ await flow('上一頁的捲動位置不被瀏覽器蓋掉；直接開子頁面�
 });
 
 await flow('年度總覽：產生提示詞、存回顧', async (page) => {
+  // the fixture only has an ETF payout without its 組成, which isn't counted as 股利所得
+  await page.evaluate((d) => api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '2330.TW', amount: 10000, withheld: 0, date: d }]) }), `${new Date().getFullYear()}-01-02`);
   await page.evaluate(() => window.goToTab('annual'));
   await page.waitForFunction(() => document.getElementById('annual-prompt').value.length > 0);
   const prompt = await page.locator('#annual-prompt').inputValue();
@@ -299,6 +301,7 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
     [html.includes('<h4>') && html.includes('<strong>存了不少</strong>'), '回顧的標題、粗體照 Markdown 顯示'],
     [await page.locator('#annual-review').inputValue() === '', '存好後貼上的框清空'],
     [await page.locator('#annual-tax-card').isVisible() && !/undefined|NaN/.test(await page.locator('#annual-tax-card').innerText()), '有股利的年份列出報稅資料'],
+    [/股利怎麼報比較划算[\s\S]*股利所得超過約[\s\S]*合併計稅/.test(await page.locator('#annual-tax-card').innerText()), '報稅資料列出股利合併或分開計稅哪個划算'],
   ];
 });
 

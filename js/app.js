@@ -3240,6 +3240,22 @@ function renderAnnualStats(f) {
   renderAnnualTax(f);
 }
 
+const DIVIDEND_TAX_LAW = 'https://www.etax.nat.gov.tw/etwmain/tax-info/understanding/tax-q-and-a/national/individual-income-tax/taxation-scope/which-income/YmDoYM2';
+
+/** 報稅資料's 股利 合併／分開計稅 row: [label, value, sub]. The numbers are the server's (incometax.js). */
+function dividendChoiceRow({ year, current, dividend_choice: { salary, est } }) {
+  if (!est) return ['股利怎麼報比較划算', '--', `App 裡沒有 ${year - 1911} 年度的所得稅級距，沒辦法估`];
+  const tip = `合併計稅：股利併入所得一起算，再抵減股利的 ${fmtNum(est.credit_pct, 1)}%（一戶最多 NT$ ${fmtNum(est.credit_max)}，抵不完可以退）。\n分開計稅（分離課稅）：股利單獨課 ${fmtNum(est.separate_pct)}%。\n這裡以單身、沒有扶養親屬、標準扣除額粗估，只算薪資和股利。`;
+  const label = `<span title="${escapeAttr(tip)}" data-tip-href="${DIVIDEND_TAX_LAW}">股利怎麼報比較划算 ⓘ</span>`;
+  if (!salary.amount) return [label, '--', '沒有這一年的薪資紀錄。到 <a href="#ai" onclick="goToTab(\'llm\'); return false">AI 分析 › 關於你</a> 填「稅後月收入」就能估'];
+  const extra = (v) => (v < 0 ? `少繳（或退稅）${fmtTWD(-v)}` : `多繳 ${fmtTWD(v)}`);
+  const from = salary.source === 'profile' ? '「關於你」的收入' : `${current ? '今年到目前' : '這一年'}記錄的薪資、獎金`;
+  return [label, est.best === 'combined' ? '合併計稅' : '分開計稅',
+    `因為股利，合併計稅${extra(est.combined)}、分開計稅${extra(est.separate)}。` +
+    (est.threshold ? `股利所得超過約 ${fmtWan(est.threshold)}，才換成分開計稅划算` : '依這個收入，股利不論多少都是分開計稅划算') +
+    `<br>粗估：全年薪資以${from} ${fmtTWD(salary.amount)} 計（這是實領，報稅的薪資會再高一點）。申報時以系統試算為準`];
+}
+
 /** 報稅資料 (js/server/annual.js taxSummary): the numbers a tax return asks for, with what to check. */
 function renderAnnualTax(f) {
   const t = f.tax;
@@ -3255,12 +3271,13 @@ function renderAnnualTax(f) {
     rows.push('<div class="stats-group-label">綜合所得稅</div>');
     const { taxed } = t.tw;
     const mixBtn = `<button type="button" class="inline-edit" onclick="openMixModal(${f.year})">AI 查 ETF 組成</button>`;
-    rows.push(row('台股現金配息', fmtTWD(t.tw.dividends), `含被扣的補充保費：${list(t.tw.symbols)}`));
-    if (t.tw.has_etf) {
-      rows.push(row('其中要報稅的', fmtTWD(taxed.total),
-        `股利所得 ${fmtTWD(taxed.dividend)}${taxed.interest ? `、利息所得 ${fmtTWD(taxed.interest)}` : ''}。個股整筆算，ETF 只算配息組成裡的這兩項；以扣繳憑單為準` +
+    if (t.tw.dividends) rows.push(row('台股現金配息', fmtTWD(t.tw.dividends), `含被扣的補充保費：${list(t.tw.symbols)}`));
+    if (t.tw.has_etf || taxed.bonus) {
+      rows.push(row('要報稅的金額', fmtTWD(taxed.total),
+        `股利所得 ${fmtTWD(taxed.dividend)}${taxed.bonus ? `（含配股以面額計 ${fmtTWD(taxed.bonus)}）` : ''}${taxed.interest ? `、利息所得 ${fmtTWD(taxed.interest)}` : ''}。個股整筆算${t.tw.has_etf ? '，ETF 只算配息組成裡的這兩項' : ''}；以扣繳憑單為準` +
         (taxed.unknown.count ? `<br>⚠ ${taxed.unknown.count} 筆 ETF 配息（${fmtTWD(taxed.unknown.amount)}）還沒查組成，沒算進來${mixBtn}` : '')));
     }
+    if (f.dividend_choice) rows.push(row(...dividendChoiceRow(f)));
     if (t.tw.nhi) {
       const rate = `${fmtNum(t.tw.nhi_rate_pct, 2)}%`;
       const how = t.tw.nhi_items.map(d => {
