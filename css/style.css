@@ -1667,8 +1667,8 @@ body { overflow-x: clip; }
 @media (hover: hover) { .insight-link:hover { background: var(--accent-subtle); } }
 .cat-flag-calm { background: var(--bg-secondary); color: var(--text-secondary); }
 .insight-history { margin-top: 14px; }
-.insight-history > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
-.insight-history[open] > summary { margin-bottom: 8px; }
+:is(.insight-history, .fc-more) > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
+:is(.insight-history, .fc-more)[open] > summary { margin-bottom: 8px; }
 .history-table th, .history-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .history-table th:not(:first-child), .history-table td:not(:first-child) { text-align: right; }
 .history-table .total-row td { font-weight: 600; border-top: 1px solid var(--border-color); }
@@ -2209,6 +2209,30 @@ body[data-tab="expenses"] .fab { display: flex; }
   border-radius: 1px;
 }
 .pf-row-sub { font-size: 0.8rem; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+
+/* --- 股利 › 接下來的股利: a timeline, date | dot on the line | payout (hollow dot = not announced yet) --- */
+.fc-line { list-style: none; margin: 0; padding: 0; max-width: 42rem; }
+.fc-item { display: grid; grid-template-columns: 6rem 1fr; }
+.fc-when { padding-bottom: 1.1rem; font-variant-numeric: tabular-nums; }
+.fc-when strong, .fc-when span { display: block; }
+.fc-when strong { color: var(--text-heading); }
+.fc-when span { font-size: 0.8rem; color: var(--text-secondary); }
+.fc-what { position: relative; min-width: 0; padding: 0 0 1.1rem 1.25rem; border-left: 2px solid var(--border-color); }
+.fc-what::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 0.35rem;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 6px solid var(--accent);
+}
+.fc-guess .fc-what::before { border: 2px solid var(--text-muted); background: var(--bg-card); }
+.fc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
+.fc-guess .pf-weight { font-weight: 400; font-size: 0.85rem; color: var(--text-secondary); }
+.fc-year { margin-left: 6rem; padding: 0 0 0.8rem 1.25rem; border-left: 2px solid var(--border-color); font-size: 0.8rem; color: var(--text-secondary); }
 
 /* --- 組合分析 › 穿透持股: one bar segment per source (direct + each ETF) --- */
 :root {

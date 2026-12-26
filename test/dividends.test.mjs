@@ -123,7 +123,7 @@ test('normalizeTxn: BUY may be 0 (配股), SELL may not', () => {
   assert.throws(() => normalizeTxn({ ...base, action: 'SELL' }), /價格必須大於 0/);
 });
 
-test('forecastDividends: last year repeats with today\'s shares, announced replaces, pending, months and parts', () => {
+test('forecastDividends: last year repeats with today\'s shares, announced replaces, pending, by pay date', () => {
   const history = new Map([
     // quarterly; one ex-date (2027-01-15) already announced
     ['VOO', { cash: [{ ex_date: '2026-01-10', per_share: 1 }, { ex_date: '2026-03-20', per_share: 1.5 }, { ex_date: '2026-12-20', per_share: 2 }, { ex_date: '2027-01-15', per_share: 2.2 }] }],
@@ -146,10 +146,7 @@ test('forecastDividends: last year repeats with today\'s shares, announced repla
     mixOf: () => ({ dividend_pct: 100, interest_pct: 0 }),
   });
   assert.deepEqual(f.unsure, []);
-  assert.deepEqual(f.months.map((m) => m.month).slice(0, 2), ['2026-12', '2027-01']);
-  assert.equal(f.months.length, 13); // to 2027-12-25: a year from today
-  assert.equal(f.until, '2027-12-25');
-  const rows = f.months.flatMap((m) => m.items).map((it) => [it.symbol, it.ex_date, it.pay_date, it.status, it.amount]);
+  const rows = f.items.map((it) => [it.symbol, it.ex_date, it.pay_date, it.status, it.amount]);
   assert.deepEqual(rows, [
     ['VOO', '2026-12-20', '2027-01-03', 'pending', 11.2], // 8 × 2 × 70%
     ['VOO', '2027-01-15', '2027-01-29', 'announced', 15.4],
@@ -157,10 +154,7 @@ test('forecastDividends: last year repeats with today\'s shares, announced repla
     ['VOO', '2027-03-20', '2027-04-03', 'projected', 10.5],
     ['0056.TW', '2027-07-16', '2027-08-05', 'projected', 23494],
   ]); // VOO 2026-01-10 repeated (2027-01-10) is the announced 2027-01-15 one: not counted twice
-  assert.equal(f.months[1].total, 11.2 * 30 + 15.4 * 30);
-  assert.equal(f.total, 11.2 * 30 + 15.4 * 30 + 29367 + 10.5 * 30 + 23494);
-  assert.equal(f.monthly, f.total / 12);
-  assert.deepEqual(f.symbols, ['0056.TW', 'VOO']);
+  assert.deepEqual(f.items.slice(0, 2).map((it) => [it.days, it.amount_twd]), [[9, 11.2 * 30], [35, 15.4 * 30]]);
   assert.deepEqual(f.none, ['2330.TW']); // not AAPL: unknown isn't "paid nothing"
 });
 
@@ -172,5 +166,16 @@ test('forecastDividends: this year\'s early ex-date is last year\'s payout, not 
     recorded: [], today: '2026-12-25', usWithholding: 0.3, rate: 30,
   });
   // 2025-12-28 repeated is the 2026-12-10 one; 2026-12-10 repeated pays after the year
-  assert.deepEqual(f.months.flatMap((m) => m.items).map((it) => [it.ex_date, it.status, it.shares]), [['2026-12-10', 'pending', 1000]]);
+  assert.deepEqual(f.items.map((it) => [it.ex_date, it.status, it.shares]), [['2026-12-10', 'pending', 1000]]);
+});
+
+test('forecastDividends: an imported record (dated on its ex-date) is no pay lag; an unrecorded payout stays past its estimated date', () => {
+  const run = (exDate) => forecastDividends({
+    holdings: [], history: new Map(),
+    pending: [{ symbol: '2884.TW', market: 'TW', currency: 'TWD', ex_date: exDate, per_share: 1, shares: 1000 }],
+    recorded: [{ symbol: '2884.TW', ex_date: '2025-07-10', date: '2025-07-10' }], today: '2026-12-25', usWithholding: 0.3, rate: 30,
+  }).items.map((it) => [it.pay_date, it.days]);
+  assert.deepEqual(run('2026-12-10'), [['2027-01-09', 15]]); // the 30-day default, not 0
+  assert.deepEqual(run('2026-11-20'), [['2026-12-20', -5]]);
+  assert.deepEqual(run('2026-10-20'), []); // over OVERDUE_DAYS past 11-19
 });

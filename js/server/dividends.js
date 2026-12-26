@@ -136,11 +136,6 @@ const sumBy = (rows, key, amount) => {
 };
 /** A sumBy map as [{ symbol, amount }], biggest first. */
 const sourceParts = (m) => [...m].sort((a, b) => b[1] - a[1]).map(([symbol, amount]) => ({ symbol, amount }));
-/** The biggest payers in `rows` keep their own color, the rest are 其他: { symbols, label(symbol) }. */
-function topSources(rows, amount) {
-  const symbols = sourceParts(sumBy(rows, (r) => r.symbol, amount)).slice(0, SOURCE_TOP).map((p) => p.symbol);
-  return { symbols, label: (sym) => (symbols.includes(sym) ? sym : OTHER_SOURCE) };
-}
 
 /**
  * 股利來源: each year's dividends (TWD at rate) split by stock, how much each stock added or lost
@@ -150,7 +145,8 @@ function topSources(rows, amount) {
 export function dividendSources(rows, rate, today) {
   const twd = (d) => toTWD(d.amount, d.currency, rate);
   const total = (m) => [...m.values()].reduce((a, b) => a + b, 0);
-  const { symbols, label } = topSources(rows, twd);
+  const symbols = sourceParts(sumBy(rows, (d) => d.symbol, twd)).slice(0, SOURCE_TOP).map((p) => p.symbol);
+  const label = (sym) => (symbols.includes(sym) ? sym : OTHER_SOURCE);
 
   const byYear = new Map();
   for (const d of rows) byYear.set(d.date.slice(0, 4), [...(byYear.get(d.date.slice(0, 4)) || []), d]);
@@ -404,36 +400,39 @@ export async function dividendSuggestions(opts = {}) {
   return { suggestions, errors };
 }
 
-// ---------------------------------------------------------------- 未來 12 個月預估
+// ---------------------------------------------------------------- 接下來的股利（未來 12 個月）
 
 /** Days from ex-date to payment when a stock has no record saying otherwise. */
 const DEFAULT_PAY_LAG = { TW: 30, US: 14 };
+/** Days an unrecorded payout stays listed after its payment date, which is only an estimate. */
+const OVERDUE_DAYS = 30;
 
 /**
  * The usual days from ex-date to payment per symbol: the median over its records, each matched to
- * its ex-date (stored, else the latest Yahoo ex-date it was paid near).
+ * its ex-date (stored, else the latest Yahoo ex-date it was paid near). A record dated on the ex-date
+ * itself says nothing: 建議匯入 fills that in until the user changes it to the real payment date.
  */
 function payLags(recorded, history) {
   const lags = new Map();
   for (const d of recorded) {
     const ex = d.ex_date || (history.get(d.symbol)?.cash || []).map((ev) => ev.ex_date).filter((e) => nearExDate(e, d.date)).sort().pop();
     const n = ex && d.date ? daysBetween(ex, d.date) : -1;
-    if (n >= 0 && n <= 120) lags.set(d.symbol, [...(lags.get(d.symbol) || []), n]);
+    if (n > 0 && n <= 120) lags.set(d.symbol, [...(lags.get(d.symbol) || []), n]);
   }
   return new Map([...lags].map(([sym, ns]) => [sym, ns.sort((a, b) => a - b)[Math.floor(ns.length / 2)]]));
 }
 
 /**
- * 未來 12 個月股利, paid from tomorrow to a year from today, net of the estimated withholding, paid
- * the stock's usual days after the ex-date:
- * - 待入帳: `pending`, the unrecorded cash payouts 建議匯入 found (shares held on the ex-date)
+ * 接下來的股利: every payout expected up to a year from today, net of the estimated withholding, dated
+ * the stock's usual days after its ex-date:
+ * - 待入帳: `pending`, the unrecorded cash payouts 建議匯入 found (shares held on the ex-date), kept past
+ *   the estimated payment date (`days` ≤ 0) for OVERDUE_DAYS or until recorded
  * - 已公告: an announced ex-date, with the shares held now
  * - each payout of the last year repeated a year later with the shares held now (Yahoo's per-share
  *   amounts are in today's shares after splits and 配股), unless a real ex-date is within half the
  *   usual gap between its payouts: that is the same payout (announced, or this year's came early)
- * Returns { months: [{ month, total, parts, items }] from this month to the last, until, total,
- * monthly, symbols, has_other, none, unsure }: parts per symbol like 股利來源, none = holdings Yahoo knows no
- * payout of in the last year.
+ * Returns { items, none, unsure }: items by pay date (`days` from today), none = holdings Yahoo knows no
+ * payout of in the last year. No total: next year's amounts aren't known, the dates are the point.
  */
 export function forecastDividends({ holdings, history, pending, recorded, today, usWithholding, rate, mixOf = () => null }) {
   const from = yearAgo(today);
@@ -443,12 +442,12 @@ export function forecastDividends({ holdings, history, pending, recorded, today,
   const items = [];
   const add = (h, ex_date, per_share, shares, status) => {
     const pay_date = addDays(ex_date, lags.get(h.symbol) ?? DEFAULT_PAY_LAG[h.market]);
-    if (pay_date <= today || pay_date > until) return;
+    if (pay_date > until || pay_date < addDays(today, -OVERDUE_DAYS)) return;
     const est = estimateDividend(h, shares * per_share, usWithholding, mixOf({ symbol: h.symbol, ex_date }));
     if (est.unsure) unsure.add(h.symbol);
     items.push({
-      symbol: h.symbol, market: h.market, currency: h.currency, ex_date, pay_date, status,
-      per_share, shares, amount: est.amount, withheld: est.withheld, amount_twd: toTWD(est.amount, h.currency, rate),
+      symbol: h.symbol, currency: h.currency, ex_date, pay_date, days: daysBetween(today, pay_date), status,
+      per_share, shares, amount: est.amount, amount_twd: toTWD(est.amount, h.currency, rate),
     });
   };
   for (const s of pending) add(s, s.ex_date, s.per_share, s.shares, 'pending');
@@ -470,20 +469,7 @@ export function forecastDividends({ holdings, history, pending, recorded, today,
   }
   items.sort((a, b) => cmp(a.pay_date, b.pay_date) || cmp(a.symbol, b.symbol));
 
-  const { symbols, label } = topSources(items, (it) => it.amount_twd);
-  const months = [];
-  for (let month = today.slice(0, 7); month <= until.slice(0, 7); month = addDate(`${month}-01`, 0, 1, 0).slice(0, 7)) {
-    const list = items.filter((it) => it.pay_date.startsWith(month));
-    const parts = sourceParts(sumBy(list, (it) => label(it.symbol), (it) => it.amount_twd));
-    months.push({ month, total: parts.reduce((t, p) => t + p.amount, 0), parts, items: list });
-  }
-  const total = months.reduce((t, m) => t + m.total, 0);
-  return {
-    months, until, total, monthly: total / 12, symbols,
-    has_other: months.some((m) => m.parts.some((p) => p.symbol === OTHER_SOURCE)),
-    none: none.sort(cmp),
-    unsure: [...unsure].sort(cmp),
-  };
+  return { items, none: none.sort(cmp), unsure: [...unsure].sort(cmp) };
 }
 
 route('GET', '/api/dividends/forecast', async () => {

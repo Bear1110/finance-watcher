@@ -3465,14 +3465,38 @@ function sourceColors(r, legend) {
   return color;
 }
 
-/** One stacked bar: `parts` ({ symbol, amount }) of `total`, `width` % of the card. */
-const sourceBar = (parts, total, width, color) =>
-  `<div class="source-bar cat-track lt-stack" aria-hidden="true" style="width:${width}%">${parts.map(p =>
-    `<span style="width:${p.amount / total * 100}%;background:${color(p.symbol)}" title="${escapeAttr(stockText(p.symbol))} ${fmtTWD(p.amount)}"></span>`).join('')}</div>`;
+/** Payouts shown before 還有 N 筆. */
+const FC_SHOWN = 6;
 
-const FC_STATUS = { pending: '已除息', announced: '已公告' };
+/** 2027-03-18 → 3 月中旬: as precise as a date guessed from last year's gets. */
+const roughDate = (d) => {
+  const day = Number(d.slice(8));
+  return `${Number(d.slice(5, 7))} 月${day <= 10 ? '上旬' : day <= 20 ? '中旬' : '下旬'}`;
+};
 
-/** 未來 12 個月股利 (js/server/dividends.js forecastDividends): each month's expected payouts by stock. */
+/** What is known about a payout, per status: [badge, line under the name]. */
+const FC_STATUS = {
+  pending: (it) => ['已除息', `${mdText(it.ex_date)} 已除息，${it.days > 0 ? '等入帳' : '還沒記錄；收到了就用上面的「從 Yahoo 查詢股利」記下來'}`],
+  announced: (it) => ['已公告', `${mdText(it.ex_date)} 除息，前一個交易日收盤時持有才領得到`],
+  projected: (it) => ['', `除息約 ${roughDate(it.ex_date)}・去年同期每股 ${it.currency === 'USD' ? 'US$' : 'NT$'} ${fmtNum(it.per_share, 4).replace(/\.?0+$/, '')}`],
+};
+
+function payoutRow(it) {
+  const [badge, sub] = FC_STATUS[it.status](it);
+  const guess = it.status === 'projected'; // no real ex-date yet: neither the date nor the countdown is to the day
+  const wait = it.days <= 0 ? '應該入帳了'
+    : it.days > 45 ? `約 ${Math.round(it.days / 30.4)} 個月後`
+    : guess ? `約 ${Math.max(1, Math.round(it.days / 7))} 週後` : `${it.days} 天後`;
+  return `<li class="fc-item${guess ? ' fc-guess' : ''}">
+    <div class="fc-when"><strong>${guess ? roughDate(it.pay_date) : `約 ${mdText(it.pay_date)}`}</strong><span>${wait}</span></div>
+    <div class="fc-what">
+      <div class="fc-head"><strong>${stockHTML(it.symbol)}</strong>${badge ? `<span class="lt-badge lt-badge-direct">${badge}</span>` : ''}<span class="pf-weight">${guess ? '參考 ' : ''}${fmtTWD(it.amount_twd)}</span></div>
+      <div class="pf-row-sub">${sub}</div>
+    </div>
+  </li>`;
+}
+
+/** 接下來的股利 (js/server/dividends.js forecastDividends): a timeline, one row per payout, soonest first. */
 async function loadDividendForecast() {
   const card = document.getElementById('div-fc-card');
   const hint = document.getElementById('div-fc-hint');
@@ -3486,27 +3510,25 @@ async function loadDividendForecast() {
     rows.innerHTML = '';
     return;
   }
-  const paying = r.months.some(m => m.items.length);
-  card.hidden = !paying && !r.none.length && !r.errors.length;
-  const color = sourceColors(r, document.getElementById('div-fc-legend'));
+  const { items } = r;
+  card.hidden = !items.length && !r.none.length && !r.errors.length;
   const notes = [];
-  if (paying) notes.push(`預估一年實收 ${fmtTWD(r.total)}，平均每月 ${fmtTWD(r.monthly)}。`);
-  if (r.none.length) notes.push(`${r.none.map(stockText).join('、')} 過去一年沒有配息，沒有算進來。`);
+  if (items.some(it => it.status === 'projected')) notes.push('空心點還沒公告，時間和金額是照去年同期推估，只當參考。');
+  if (r.none.length) notes.push(`${r.none.map(stockText).join('、')} 過去一年沒有配息，沒有列出。`);
   if (r.unsure.length) notes.push(`${r.unsure.map(stockText).join('、')} 還沒查過配息組成，補充保費沒有扣。`);
   if (r.errors.length) notes.push(`${r.errors.length} 檔查不到除息資料。`);
-  hint.textContent = notes.join('') || '目前的持股過去一年都沒有配息。';
-  const max = Math.max(...r.months.map(m => m.total));
-  rows.innerHTML = paying ? r.months.map((m, i) => {
-    const [y, mm] = m.month.split('-');
-    const label = (i === 0 || mm === '01' ? `${y} 年 ${Number(mm)} 月` : `${Number(mm)} 月`) +
-      (i === r.months.length - 1 ? `（到 ${Number(r.until.slice(8))} 日）` : '');
-    const items = [...m.items].sort((a, b) => b.amount_twd - a.amount_twd).map(it => `${escapeHtml(stockText(it.symbol))} ${fmtTWD(it.amount_twd)}${FC_STATUS[it.status] ? `（${FC_STATUS[it.status]}）` : ''}`);
-    return `<div class="pf-row">
-      <div class="pf-row-head"><strong>${label}</strong><span class="pf-weight">${m.total ? fmtTWD(m.total) : '--'}</span></div>
-      ${m.total ? sourceBar(m.parts, m.total, m.total / max * 100, color) : ''}
-      ${items.length ? `<div class="pf-row-sub">${items.slice(0, 4).join(' · ')}${items.length > 4 ? ` 等 ${items.length} 筆` : ''}</div>` : ''}
-    </div>`;
-  }).join('') : '';
+  hint.textContent = notes.join('');
+  let year = todayStr().slice(0, 4);
+  const lines = items.map(it => {
+    const y = it.pay_date.slice(0, 4);
+    const head = y !== year ? `<li class="fc-year">${y} 年</li>` : '';
+    year = y;
+    return head + payoutRow(it);
+  });
+  const list = (ls) => `<ol class="fc-line">${ls.join('')}</ol>`;
+  const rest = lines.slice(FC_SHOWN);
+  rows.innerHTML = (lines.length ? list(lines.slice(0, FC_SHOWN)) : '') +
+    (rest.length ? `<details class="fc-more"><summary>後面還有 ${rest.length} 筆</summary>${list(rest)}</details>` : '');
 }
 
 /** 股利來源 (js/server/dividends.js dividendSources): each year split by stock, and what moved it. */
@@ -3527,7 +3549,8 @@ async function loadDividendSources() {
     const drivers = y.drivers.map(x => `${escapeHtml(stockText(x.symbol))} <span class="${plClass(x.delta)}">${signedWan(x.delta)}</span>`).join('、');
     return `<div class="pf-row">
       <div class="pf-row-head"><strong>${y.year}</strong><span class="pf-weight">${fmtTWD(y.total)}</span></div>
-      ${sourceBar(y.parts, y.total, y.total / max * 100, color)}
+      <div class="source-bar cat-track lt-stack" aria-hidden="true" style="width:${y.total / max * 100}%">${y.parts.map(p =>
+        `<span style="width:${p.amount / y.total * 100}%;background:${color(p.symbol)}" title="${escapeAttr(stockText(p.symbol))} ${fmtTWD(p.amount)}"></span>`).join('')}</div>
       <div class="pf-row-sub">${y.parts.slice(0, 3).map(p => `${escapeHtml(stockText(p.symbol))} ${sharePct(p.amount / y.total * 100)}`).join(' · ')}${
         changeLine(y, drivers)}</div>
     </div>`;

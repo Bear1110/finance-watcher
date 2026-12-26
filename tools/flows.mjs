@@ -315,13 +315,30 @@ await flow('績效頁的交易成本', async (page) => {
   ];
 });
 
-await flow('股利頁的未來 12 個月股利（離線）', async (page) => {
+await flow('股利頁接下來的股利（離線）', async (page) => {
   await page.evaluate(() => window.goToTab('stocks', 'dividends'));
   await page.waitForFunction(() => !/載入中/.test(document.getElementById('div-fc-hint').textContent), null, { timeout: 15000 });
   const text = await page.locator('#div-fc-card').innerText();
   const hint = await page.locator('#div-fc-hint').innerText();
   return [
     [await page.locator('#div-fc-card').isVisible() && /查不到除息資料|暫時無法估算/.test(hint), `取不到 Yahoo 時說明原因（${hint}）`],
+    [!/undefined|NaN/.test(text), '沒有 undefined／NaN'],
+  ];
+});
+
+await flow('股利頁接下來的股利是時間軸', async (page) => {
+  // Fake Yahoo payouts around today: one ex-date just passed, one announced, one only known from last year
+  const day = (n) => Math.floor(Date.now() / 864e5 + n) * 86400 + 3600;
+  await page.context().route((u) => u.href.includes('/v8/finance/chart/') && u.href.includes('events=div'), (route) => {
+    const days = decodeURIComponent(route.request().url()).includes('2330.TW') ? [-300, -200, -100, -5, 20] : [];
+    const dividends = Object.fromEntries(days.map((n) => [day(n), { amount: 5, date: day(n) }]));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ chart: { result: [{ events: { dividends } }] } }) });
+  });
+  await page.evaluate(() => window.goToTab('stocks', 'dividends'));
+  await page.locator('#div-fc-rows .fc-item').first().waitFor({ timeout: 15000 }).catch(() => {});
+  const text = await page.locator('#div-fc-rows').innerText();
+  return [
+    [/約 \d+\/\d+\s+\d+ 天後[\s\S]*已除息[\s\S]*已公告[\s\S]*[上中下]旬[\s\S]*參考 NT\$/.test(text), '由近到遠：已除息、已公告、照去年推估'],
     [!/undefined|NaN/.test(text), '沒有 undefined／NaN'],
   ];
 });
