@@ -309,64 +309,70 @@
 
       <!-- 績效 Sub-tab: how the holdings did over time -->
       <div id="subtab-performance" class="subtab-content">
-        <details class="card perf-guide">
-          <summary><h3>怎麼看這一頁？</h3></summary>
-          <ul>
-            <li><b>我的錢一年大約賺幾 %？</b> → 累計年化報酬（XIRR），可以想成存款利率；正的就是整體有賺。</li>
-            <li><b>實際賺了多少錢？</b> → 市值與損益走勢、報酬率下面的 NT$ 金額。</li>
-            <li><b>股票本身表現好不好、有沒有贏大盤？</b> → 投資績效的 %、月報酬。它只看持股本身的漲跌（含股利、匯率），不受你什麼時候加碼影響。</li>
-          </ul>
-          <p class="form-hint">% 和金額對不上通常是時機：大筆錢在下跌前才進場，股票本身可能還是漲的（% 為正），你的錢卻是虧的（金額為負）。</p>
-        </details>
+        <!-- One period, market and benchmark for the whole page (renderPerf) -->
+        <div class="chart-controls perf-bar">
+          <select id="perf-period" data-segmented aria-label="期間" onchange="renderPerf()"></select>
+          <select id="perf-seg" data-segmented aria-label="市場" onchange="renderPerf()"></select>
+          <span class="perf-bench">比<select id="perf-bench" data-segmented aria-label="比較的大盤" onchange="onPerfBench(this)"></select></span>
+        </div>
+        <p class="form-hint card-hint"><span id="perf-note"></span><span id="perf-check-badge"></span></p>
+
+        <div class="dash-stats">
+          <div class="stat-card">
+            <div class="stat-label" title="期末市值 − 期初市值 − 買入 + 賣出 + 股利，以台幣計。已實現、未實現、股利、手續費、匯率都包含在內。">賺賠金額 ⓘ</div>
+            <div class="stat-value" id="perf-pnl">--</div>
+            <div class="stat-sub" id="perf-pnl-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="時間加權報酬（TWR，同 IB「業績」）：每天算 (收盤市值 + 當日賣出所得與股利) ÷ (前一日市值 + 當日買入成本) − 1，再把每天串乘起來。&#10;它衡量「選的股票」好不好：買賣的時點與金額不影響。+100% 代表期初的 1 元變成 2 元，不是「賺的錢 ÷ 投入成本」。&#10;只算股票部位（不含現金），以台幣計；歷史市值用 Yahoo 日收盤價與當日匯率重建，股利以除息日計。">報酬率 ⓘ</div>
+            <div class="stat-value" id="perf-twr">--</div>
+            <div class="stat-sub" id="perf-twr-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label"><span id="perf-vs-label" title="你的報酬率 − 大盤同一段時間的報酬率（百分點）。大盤用含息還原價（股利再投入），美股換算成台幣。">和大盤比 ⓘ</span></div>
+            <div class="stat-value" id="perf-vs">--</div>
+            <div class="stat-sub" id="perf-vs-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="XIRR：把每筆買賣和股利的時間、金額都算進去，你的錢平均一年賺幾 %，可以想成存款利率。&#10;從第一筆交易算到今天，不隨上面的期間改變；外幣以現行匯率換算。">錢的年化報酬 ⓘ</div>
+            <div class="stat-value" id="perf-xirr">--</div>
+            <div class="stat-sub" id="perf-xirr-sub"></div>
+          </div>
+        </div>
 
         <div class="card">
           <div class="card-header">
-            <h3 title="買入為現金流出，賣出與股利為流入，今天的持股市值為最後一筆流入；求出讓折現總和為 0 的年利率。&#10;範圍為第一筆交易至今的累計，外幣以現行匯率換算。">累計年化報酬（XIRR）ⓘ</h3>
-          </div>
-          <div class="trend-summary">
-            <div><span>全部</span><strong id="xirr-all">--</strong></div>
-            <div><span>台股</span><strong id="xirr-tw">--</strong></div>
-            <div><span>美股</span><strong id="xirr-us">--</strong></div>
-          </div>
-          <p class="form-hint">含已實現損益與股利，從第一筆交易算到今天。</p>
-        </div>
-
-        <div class="card" id="holdings-trend-card">
-          <div class="card-header">
-            <h3>市值與損益走勢</h3>
-            <div class="trend-controls">
-              <div class="chart-type-toggle" data-trend="seg">
-                <button type="button" class="chart-type-btn active" data-v="ALL">合計</button>
-                <button type="button" class="chart-type-btn" data-v="TW">台股</button>
-                <button type="button" class="chart-type-btn" data-v="US">美股</button>
-              </div>
-              <div class="chart-type-toggle" data-trend="mode">
-                <button type="button" class="chart-type-btn active" data-v="value">市值</button>
-                <button type="button" class="chart-type-btn" data-v="pnl">損益</button>
-              </div>
-              <div class="chart-type-toggle" id="holdings-trend-periods"></div>
+            <h3 title="市值 = 每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。&#10;持有成本與已實現損益依先進先出；美股已實現損益用賣出當天的匯率，「損益」頁用目前的匯率，兩邊會差一點。&#10;美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。">走勢 ⓘ</h3>
+            <div class="header-actions">
+              <select id="perf-mode" data-segmented aria-label="看什麼" onchange="renderPerfChart()">
+                <option value="twr">報酬率</option>
+                <option value="value">市值</option>
+                <option value="pnl">損益</option>
+              </select>
             </div>
           </div>
-          <div class="trend-summary" id="holdings-trend-summary"></div>
-          <div class="chart-container-md"><canvas id="chart-holdings-trend" aria-label="市值、持有成本與損益的每日走勢"></canvas></div>
-          <p class="form-hint chart-note" id="holdings-trend-hint">每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。持有成本與已實現損益依先進先出；美股已實現損益用賣出當天的匯率，「損益」頁用目前的匯率，兩邊會差一點；美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。</p>
+          <div class="chart-container-md"><canvas id="chart-perf" aria-label="報酬率、市值或損益的每日走勢"></canvas></div>
+          <p class="form-hint chart-note" id="perf-chart-note"></p>
+          <div class="facts perf-risk" id="perf-risk"></div>
         </div>
 
-        <!-- Time-weighted return by period (built by perfCardHtml) -->
-        <div id="perf-main"></div>
-
-        <!-- Monthly return heatmap -->
         <div class="card">
           <div class="card-header">
-            <h3 title="每個月的時間加權報酬（月初前一日收盤 → 月底收盤）。第一個月與本月為部分月份。">月報酬 ⓘ</h3>
-            <div class="chart-type-toggle" id="heatmap-seg"></div>
+            <h3>各期間比較</h3>
           </div>
           <div class="table-wrap">
-            <table class="heatmap-table scroll-grid">
-              <thead><tr><th>年</th><th>1月</th><th>2月</th><th>3月</th><th>4月</th><th>5月</th><th>6月</th><th>7月</th><th>8月</th><th>9月</th><th>10月</th><th>11月</th><th>12月</th><th>全年</th></tr></thead>
-              <tbody id="heatmap-body"><tr><td colspan="14" class="text-muted">載入中…</td></tr></tbody>
+            <table class="perf-table scroll-grid">
+              <thead><tr id="perf-head"></tr></thead>
+              <tbody id="perf-body"><tr><td class="text-muted">載入中…</td></tr></tbody>
             </table>
           </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 title="每個月的時間加權報酬（月初前一日收盤 → 月底收盤）。第一個月與本月為部分月份。">月報酬 ⓘ <small class="card-meta" id="heatmap-seg"></small></h3>
+          </div>
+          <div id="heatmap-body"></div>
         </div>
 
         <div class="card" id="rolling-card">
@@ -376,9 +382,9 @@
           <p class="form-hint card-hint">每個點是「到那天為止的一整年」賺了幾 %。只看近一年容易被最近的行情騙到；這裡看的是任何時候抱一年，最好、最差、通常是多少。</p>
           <div class="chart-container-md"><canvas id="chart-rolling" aria-label="滾動一年報酬走勢"></canvas></div>
           <div class="table-wrap">
-            <table class="perf-risk-table scroll-grid">
-              <thead><tr id="rolling-head"></tr></thead>
-              <tbody id="rolling-body"><tr><td class="text-muted">載入中…</td></tr></tbody>
+            <table class="perf-table scroll-grid">
+              <thead><tr><th></th><th>最好的一年</th><th>最差的一年</th><th title="把所有一年期的報酬排序後的中間值：比平均更不受極端值影響">中位數 ⓘ</th><th title="所有一年期中，報酬是負的比例">虧錢機率 ⓘ</th></tr></thead>
+              <tbody id="rolling-body"><tr><td colspan="5" class="text-muted">載入中…</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -389,13 +395,22 @@
           </div>
           <p class="form-hint card-hint">每年付出去的手續費和證交稅，佔投資市值的幾 %。這筆錢跟 ETF 的內扣費用一樣，是每年一定會被吃掉的報酬；週轉率高（常常賣掉又買回）通常就是成本高的原因。</p>
           <div class="table-wrap">
-            <table class="perf-risk-table scroll-grid">
+            <table class="perf-table scroll-grid">
               <thead><tr><th>年</th><th>手續費＋稅</th><th>佔平均市值</th><th>週轉率</th></tr></thead>
               <tbody id="costs-body"><tr><td colspan="4" class="text-muted">載入中…</td></tr></tbody>
             </table>
           </div>
           <p class="form-hint chart-note" id="costs-foot" hidden></p>
         </div>
+
+        <details class="card perf-guide">
+          <summary><h3>% 和金額對不上？</h3></summary>
+          <ul>
+            <li><b>報酬率</b>看的是選的股票好不好，不受你什麼時候加碼影響，拿來和大盤比。</li>
+            <li><b>賺賠金額</b>和<b>錢的年化報酬</b>看的是你的錢實際賺了多少，大筆錢什麼時候進場會有影響。</li>
+          </ul>
+          <p class="form-hint">大筆錢在下跌前才進場時，股票本身可能還是漲的（% 為正），你的錢卻是虧的（金額為負）。</p>
+        </details>
       </div>
 
       <!-- 損益 Sub-tab: realized P&L -->
@@ -1408,8 +1423,8 @@
         <button class="modal-close" onclick="closeModal('modal-stock')" aria-label="關閉">&times;</button>
       </div>
       <p class="form-hint" id="stock-modal-pos"></p>
-      <div class="trend-summary stock-facts" id="stock-modal-hold"></div>
-      <div class="trend-summary stock-facts" id="stock-modal-facts"></div>
+      <div class="facts" id="stock-modal-hold"></div>
+      <div class="facts" id="stock-modal-facts"></div>
       <h4 class="stock-modal-sub">最近交易 <small class="card-meta" id="stock-modal-count"></small></h4>
       <div class="table-wrap">
         <table class="m-list">

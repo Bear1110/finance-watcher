@@ -105,8 +105,7 @@ function onPrivacyChange() {
 /** What each 股票 sub-tab loads when it is shown (only the visible one loads). */
 const STOCKS_SUBTAB_LOADERS = {
   holdings: [loadHoldings],
-  // loadPerformance first: it refreshes the shared performance data that loadHoldingsTrend reuses
-  performance: [loadXirr, loadPerformance, loadDataCheckBadge, loadHoldingsTrend],
+  performance: [loadXirr, loadPerformance, loadDataCheckBadge],
   realized: [loadRealizedSummary],
   portfolio: [loadPortfolioAnalysis],
   transactions: [loadTransactions],
@@ -160,7 +159,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initCalcInputs();
   applyPrivacyUI();
   initTabs();
-  initPerfCards();
+  initPerf();
   initSegmented();
   initExpenseDefaults();
   renderAISites();

@@ -439,6 +439,24 @@ export function benchReturn(v, b) {
 }
 
 /**
+ * The first day index from b on with money at work the next day: where a market's return in a period
+ * really starts (bought in halfway, or sold out when the period began). active: running count of such days.
+ */
+export function entryIndex(active, b) {
+  let i = b;
+  while (i + 1 < active.length && active[i + 1] === active[i]) i++;
+  return i;
+}
+
+/** 贏大盤多少: a market's return since day `from` against each benchmark over the same days, in %. → { symbol: { bench, excess } | null } */
+export function versusBench(twr, benches, from) {
+  return Object.fromEntries(Object.entries(benches).map(([sym, v]) => {
+    const r = twr == null ? null : benchReturn(v, from);
+    return [sym, r == null ? null : { bench: r, excess: round2(twr - r) }];
+  }));
+}
+
+/**
  * Up to 4 decimals without trailing zeros, with thousands separators:
  * 115000 → "115,000", 20.05 → "20.05".
  */

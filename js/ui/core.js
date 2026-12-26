@@ -68,6 +68,10 @@ function setStat(id, html, sub = '') {
   if (subEl) subEl.innerHTML = sub;
 }
 
+/** One number in a .facts grid (個股 window, 績效's risk): label, value, and a line under it. */
+const fact = (label, value, sub, tip = '') =>
+  `<div><span${tip ? ` title="${tip}"` : ''}>${label}${tip ? ' ⓘ' : ''}</span><strong>${value}</strong><span>${sub}</span></div>`;
+
 /** 12.5 萬 style amount for short summaries. */
 function fmtWan(n) {
   if (n == null || isNaN(n)) return '--';

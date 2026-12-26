@@ -8,7 +8,7 @@ import { isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, rou
 import { fetchDailyCloses, fetchQuotes, hasProxy, MarketUnavailableError, USDTWD_SYMBOL } from './market.js';
 import { queryDividends } from './dividends.js';
 import {
-  computePerformance, perfSegments, benchValues, benchReturn, addDays, addDate, isDateOnly, rollingYear, rollingSummary, yearlyCosts,
+  computePerformance, perfSegments, benchValues, benchReturn, entryIndex, versusBench, addDays, addDate, isDateOnly, rollingYear, rollingSummary, yearlyCosts,
 } from './twr_calc.js';
 import { listSnapshots, netWorthSeries } from './assets.js';
 import { includeOtherAssets } from './other_assets.js';
@@ -255,10 +255,13 @@ export async function performance() {
     const b = Math.max(res.baseIndex(p.start), o);
     const pp = {
       key: p.key, label: p.label, start: res.days[b], days: last - b,
-      partial: p.start !== '' && p.start < res.days[b],
       markets: {}, bench: {},
     };
-    for (const seg of perfSegments) pp.markets[seg] = res.stats(seg, b);
+    for (const seg of perfSegments) {
+      const r = res.stats(seg, b);
+      const from = r.twr == null ? b : entryIndex(res.series[seg].active, b);
+      pp.markets[seg] = { ...r, from: res.days[from], vs: versusBench(r.twr, bench, from) };
+    }
     for (const [sym, v] of Object.entries(bench)) pp.bench[sym] = benchReturn(v, b);
     return pp;
   });

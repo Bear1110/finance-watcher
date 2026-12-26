@@ -63,10 +63,6 @@ const heldStock = (symbol) => _stocks.holdings.find(h => h.symbol === symbol);
 // ---- 個股: one stock's latest trades (tap the stock in 持倉 or 總覽's 近期交易; numbers from /api/stocks/{symbol}/activity) ----
 let _stockModalSym = '';
 
-/** One number of the 個股 window: label, value, and a line under it. */
-const fact = (label, value, sub, tip = '') =>
-  `<div><span${tip ? ` title="${tip}"` : ''}>${label}${tip ? ' ⓘ' : ''}</span><strong>${value}</strong><span>${sub}</span></div>`;
-
 /** 個股's position (numbers of the holding), buy/sell buttons and quote link, from _stocks. */
 function fillStockModalPosition(symbol) {
   const h = heldStock(symbol);
@@ -368,7 +364,6 @@ async function submitTrade(e) {
     loadHoldings();
     loadTransactions();
     loadRealizedSummary();
-    loadXirr();
   } catch (err) {
     showToast('交易失敗: ' + err.message, 'error');
   }

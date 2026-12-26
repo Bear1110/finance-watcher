@@ -315,6 +315,35 @@ await flow('績效頁的交易成本', async (page) => {
   ];
 });
 
+await flow('績效頁：期間和市場管整頁', async (page) => {
+  await page.evaluate(() => window.goToTab('stocks', 'performance'));
+  await page.waitForFunction(() => document.getElementById('perf-twr').textContent !== '--', null, { timeout: 15000 });
+  const tab = page.locator('#subtab-performance');
+  const text = (id) => page.locator(id).innerText();
+  const before = await text('#perf-pnl');
+  await tab.getByRole('radio', { name: '台股' }).click();
+  const tw = await text('#perf-pnl');
+  const heat = await text('#heatmap-seg');
+  await page.locator('#perf-body tr', { hasText: '全部' }).click();
+  const period = await page.locator('#perf-period').evaluate((s) => s.value);
+  await tab.getByRole('radio', { name: 'SPY' }).click();
+  const vs = await text('#perf-vs-label');
+  for (const mode of ['市值', '損益']) await tab.getByRole('radio', { name: mode }).click();
+  const note = await text('#perf-chart-note');
+  // 沒有交易時，走勢的按鈕還在：按了不能出錯（JS 錯誤由 flow 檢查）
+  await page.evaluate(() => { _perfData = { periods: [] }; showNoPerf('沒有'); });
+  await tab.getByRole('radio', { name: '市值' }).click();
+  await page.evaluate(() => { invalidatePerf(); return loadPerformance(); });
+  const all = await tab.innerText();
+  return [
+    [before !== tw && heat === '台股', `選台股，賺賠和月報酬都跟著換（${before} → ${tw}）`],
+    [period === 'ALL', '點表格的「全部」那列，期間跟著換'],
+    [vs.includes('SPY'), '大盤可以換成 SPY'],
+    [note.includes('累計已實現'), '走勢可以切到損益'],
+    [!/undefined|NaN|載入中/.test(all), '沒有 undefined／NaN／一直載入中'],
+  ];
+}, { width: 390, touch: true });
+
 await flow('股利頁接下來的股利（離線）', async (page) => {
   await page.evaluate(() => window.goToTab('stocks', 'dividends'));
   await page.waitForFunction(() => !/載入中/.test(document.getElementById('div-fc-hint').textContent), null, { timeout: 15000 });

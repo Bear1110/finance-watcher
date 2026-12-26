@@ -216,3 +216,14 @@ test('realized uses the ledger realized_pl when the SELL carries one', () => {
   const realized = r.series.TW.realized;
   approx('stored realized', realized[realized.length - 1], 150); // not the recomputed 200
 });
+
+test('versusBench: same days for both, from when the market had money in it', async () => {
+  const { entryIndex, versusBench } = await import('../js/server/twr_calc.js');
+  const benches = { A: [100, 110, 121, 133.1], EMPTY: [0, 0, 0, 0] };
+  const vs = (twr, active, b) => versusBench(twr, benches, entryIndex(active, b));
+  assert.deepEqual(vs(40, [0, 1, 2, 3], 0), { A: { bench: 33.1, excess: 6.9 }, EMPTY: null });
+  assert.deepEqual(vs(12, [0, 0, 0, 1], 0).A, { bench: 10, excess: 2 }); // bought in later: the earlier gain isn't held against it
+  assert.deepEqual(vs(12, [5, 5, 5, 6], 0).A, { bench: 10, excess: 2 }); // sold out when the period began, bought back
+  assert.deepEqual(vs(12, [0, 1, 2, 3], 2).A, { bench: 10, excess: 2 }); // held all along: from the period's start
+  assert.equal(vs(null, [0, 0, 0, 0], 0).A, null); // never held
+});

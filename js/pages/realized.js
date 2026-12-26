@@ -23,10 +23,7 @@ async function loadRealizedSummary() {
 }
 
 function renderRplYearButtons() {
-  const sel = document.getElementById('rpl-year-filter');
-  sel.innerHTML = ['ALL', ..._rplYears].map(y => `<option value="${y}">${y === 'ALL' ? '全部年度' : y}</option>`).join('');
-  segmentSelect(sel);
-  sel.value = _rplYear;
+  fillSegments(document.getElementById('rpl-year-filter'), [['ALL', '全部年度'], ..._rplYears.map(y => [String(y), String(y)])], String(_rplYear));
 }
 
 /** 全部／台股／美股 only when both markets have sales or dividends: with one market 全部 is the same thing */

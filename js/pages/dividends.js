@@ -421,7 +421,6 @@ async function importDividendSuggestions() {
     showToast(`已記下 ${picked.length - nStock} 筆股利${nStock ? `、${nStock} 筆配股（記在交易紀錄）` : ''}`, 'success');
     if (nStock) { loadHoldings(); loadTransactions(); }
     loadDividends();
-    loadXirr();
   } catch (err) {
     showToast('記錄失敗: ' + err.message, 'error');
     loadDividends();
@@ -451,7 +450,6 @@ async function submitDividend(e) {
     }
     closeModal('modal-dividend');
     loadDividends();
-    loadXirr();
   } catch (err) {
     showToast('儲存股利失敗: ' + err.message, 'error');
   }
@@ -478,7 +476,6 @@ async function deleteDividend(id) {
     await api(`/api/dividends/${id}`, { method: 'DELETE' });
     showToast('股利已刪除', 'success');
     loadDividends();
-    loadXirr();
   } catch (err) {
     showToast('刪除失敗: ' + err.message, 'error');
   }

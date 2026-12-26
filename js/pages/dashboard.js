@@ -586,10 +586,9 @@ async function renderDashPerf() {
   const body = document.getElementById('perf-dash-body');
   let data;
   try {
-    if (Date.now() - _perfAt > 5 * 60 * 1000) invalidatePerf();
     data = await getPerf();
   } catch (err) {
-    body.innerHTML = `<p class="form-hint">${err.status === 503 ? escapeHtml(err.message) : '無法計算績效'}</p>`;
+    body.innerHTML = `<p class="form-hint">${escapeHtml(perfErrorText(err))}</p>`;
     return;
   }
   const periods = (data.periods || []).filter(p => ['YTD', '1Y', 'ALL'].includes(p.key) && p.markets.ALL?.twr != null);

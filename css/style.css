@@ -1189,50 +1189,41 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   }
 }
 
-/* --- Dashboard performance (TWR) --- */
-.perf-controls { margin-bottom: 8px; }
 .rpl-controls { margin-bottom: 16px; }
 
-.perf-table thead th.perf-period-th {
-  cursor: pointer;
-}
+/* A few numbers in a grid (fact() in ui/core.js): label, value, a line under it */
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0.75rem 0 1rem; }
+.facts > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.facts > div > span { font-size: 0.78rem; color: var(--text-secondary); }
+.facts strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.facts strong + span { font-size: 0.75rem; color: var(--text-muted); }
 
-.perf-table thead th.perf-period-th.active { color: var(--accent); }
-@media (hover: hover) {
-  .perf-table thead th.perf-period-th:hover {
-    color: var(--accent);
-  }
-}
+/* 績效: the period, market and benchmark picked for the whole page */
+.perf-bar { margin-bottom: 8px; }
+.perf-bench { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+.perf-risk { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--divider); }
+@media (min-width: 600px) { .perf-risk { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.perf-table td:first-child { color: var(--text-secondary); }
+.perf-table tr[data-pick] { cursor: pointer; }
+.perf-table tr.active td:first-child { color: var(--accent); font-weight: 600; }
 
-.perf-risk-table {
-  margin-top: 12px;
+/* 月報酬: a row of 13 cells a year; phones: the year on its own line, then 4 months a line */
+.hm-year { display: grid; grid-template-columns: 1.3fr repeat(12, minmax(0, 1fr)); gap: 3px; }
+.hm-year + .hm-year { margin-top: 3px; }
+.hm-cell { padding: 6px 2px; border-radius: 4px; text-align: center; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.hm-cell small { display: block; font-size: 0.68rem; color: var(--text-secondary); }
+.hm-total { font-weight: 600; }
+@media (max-width: 900px) {
+  .hm-year { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hm-year + .hm-year { margin-top: 14px; }
+  .hm-total { grid-column: 1 / -1; display: flex; justify-content: space-between; padding: 6px 10px; }
+  .hm-total small { font-size: inherit; color: inherit; }
 }
-
-.perf-risk-table td:first-child,
-.perf-bench-row td:first-child {
-  color: var(--text-secondary);
-}
-
-.perf-bench-row td {
-  border-top: 1px dashed var(--border-color);
-}
-
-/* Monthly return heatmap: color strength set inline from |return| */
-.heatmap-table th,
-.heatmap-table td {
-  text-align: center;
-  padding: 0.45rem 0.35rem;
-  font-size: 0.78rem;
-  white-space: nowrap;
-}
-
-.heatmap-table td {
-  border: 2px solid var(--bg-card);
-  border-radius: 4px;
-}
-
-.heatmap-table td.heatmap-empty {
-  background: transparent;
+@media (max-width: 599px) {
+  .perf-risk > :first-child { grid-column: 1 / -1; } /* its dates are long */
+  /* five short columns fit the phone without scrolling */
+  .perf-table :is(th, td) { padding-inline: 4px; }
+  .perf-table .cell-sub { font-size: 0.68rem; }
 }
 
 /* --- Data health check --- */
@@ -1810,25 +1801,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   cursor: pointer;
 }
 
-/* 績效: market value / P&L trend */
-#holdings-trend-card { margin-top: 20px; }
 .chart-note { margin: 8px 0 0; }
-.trend-controls { display: flex; flex-wrap: wrap; gap: 8px; }
-
-.trend-summary {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.trend-summary > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.trend-summary > div > span { font-size: 0.78rem; color: var(--text-secondary); }
-.trend-summary strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
-
-@media (max-width: 599px) {
-  .trend-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 
 /* Inline line icons (applyIcons): text-sized, before a label */
 .i { display: inline-flex; align-items: center; margin-right: 6px; vertical-align: -0.15em; }
@@ -1899,8 +1872,6 @@ body[data-tab="expenses"] .fab { display: flex; }
 @media (hover: hover) { .sym-link:hover { color: var(--accent); text-decoration: underline; } }
 
 /* 個股 window */
-.stock-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0.75rem 0 1rem; }
-.stock-facts strong + span { font-size: 0.75rem; color: var(--text-muted); }
 .stock-modal-sub { font-size: 0.95rem; color: var(--text-heading); margin-bottom: 0.5rem; }
 #modal-stock .btn-buy { margin-left: auto; } /* 買／賣 on the right, Google 財經 on the left */
 

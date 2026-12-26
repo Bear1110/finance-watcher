@@ -21,9 +21,15 @@ const SELECT_VALUE = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype
 function fillYearFilter(sel, dates, allLabel = '全部') {
   const prev = sel.value;
   const years = [...new Set(dates.map(d => (d || '').slice(0, 4)).filter(Boolean))].sort().reverse();
-  sel.innerHTML = (allLabel == null ? '' : `<option value="">${allLabel}</option>`) + years.map(y => `<option value="${y}">${y}</option>`).join('');
+  fillSegments(sel, [...(allLabel == null ? [] : [['', allLabel]]), ...years.map(y => [y, y])], prev);
+}
+
+/** Replaces a button group's options ([value, text, full name for the tooltip]) and picks `value`, or the first one. */
+function fillSegments(sel, options, value) {
+  sel.innerHTML = options.map(([v, text, full = text]) =>
+    `<option value="${escapeAttr(v)}"${full === text ? '' : ` data-short="${escapeAttr(text)}"`}>${escapeHtml(full)}</option>`).join('');
   segmentSelect(sel);
-  sel.value = years.includes(prev) ? prev : allLabel == null ? years[0] || '' : '';
+  sel.value = options.some(([v]) => v === value) ? value : options[0]?.[0] ?? '';
 }
 
 /** A search box's words, lowercased (every one must match). */
