@@ -21,12 +21,12 @@ test('estimateDividend: US withholding, TW NHI premium threshold, rounding', () 
   assert.equal(estimateDividend(etf, 500000, 0.3, { dividend_pct: 3, interest_pct: 0 }).withheld, 0);
 });
 
-test('dividendAlreadyRecorded: ex_date match or manual payout within -3..60 days', () => {
+test('dividendAlreadyRecorded: ex_date match (±3 days) or manual payout within -3..60 days', () => {
   const ex = [{ symbol: 'A', ex_date: '', date: '2026-03-01' }, { symbol: 'B', ex_date: '2026-01-10', date: '2026-02-01' }];
   assert.equal(dividendAlreadyRecorded(ex, 'A', '2026-01-15'), true);
   assert.equal(dividendAlreadyRecorded(ex, 'A', '2025-12-01'), false);
   assert.equal(dividendAlreadyRecorded(ex, 'B', '2026-01-10'), true);
-  assert.equal(dividendAlreadyRecorded(ex, 'B', '2026-01-11'), false);
+  assert.equal(dividendAlreadyRecorded(ex, 'B', '2026-01-14'), false);
 });
 
 test('dividendSuggestions: shares held before ex-date, dedupe, settings rate', async () => {

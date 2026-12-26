@@ -343,6 +343,33 @@ await flow('股利頁接下來的股利是時間軸', async (page) => {
   ];
 });
 
+await flow('股利紀錄的單次殖利率，對不到的可以補除息日', async (page) => {
+  // Monthly payouts: the amount matches none of them, so the record can't be placed until the user picks one
+  const iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const sec = (d) => Date.parse(`${d}T01:00:00Z`) / 1000;
+  const exDates = [iso(-70), iso(-40)];
+  await page.context().route((u) => u.href.includes('/v8/finance/chart/') && u.href.includes('2330.TW'), (route) => {
+    const url = route.request().url();
+    const days = Array.from({ length: 100 }, (_, i) => sec(iso(i - 100)));
+    const result = url.includes('events=div')
+      ? { events: { dividends: Object.fromEntries(exDates.map((d) => [sec(d), { amount: 5, date: sec(d) }])) } }
+      : { meta: { gmtoffset: 28800 }, timestamp: days, indicators: { quote: [{ close: days.map(() => 400) }] } };
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ chart: { result: [result] } }) });
+  });
+  await page.evaluate((date) => api('/api/dividends', { method: 'POST', body: JSON.stringify({ symbol: '2330.TW', amount: 7, withheld: 0, date }) }), iso(-15));
+  await page.evaluate(() => goToTab('stocks', 'dividends'));
+  const row = page.locator('#div-body tr', { hasText: iso(-15) });
+  await row.locator('button', { hasText: '補除息日' }).click({ timeout: 15000 });
+  await page.locator('#div-ex-near button', { hasText: exDates[1] }).click();
+  await page.locator('#div-form button[type=submit]').click();
+  await row.locator('[title]', { hasText: '1.25%' }).click({ timeout: 15000 });
+  const tip = await page.locator('#tip-bubble').innerText();
+  return [
+    [/每股 5\.00 ÷ .* 400\.00/.test(tip) && tip.includes(exDates[1]), '補上後顯示單次殖利率，點了看得到算式'],
+    [await page.locator('#div-ex-near').isHidden(), '存好後收起除息日選項'],
+  ];
+});
+
 await flow('AI 查 ETF 組成', async (page) => {
   const date = `${new Date().getFullYear()}-01-02`;
   await page.evaluate((d) => api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '0050.TW', amount: 500000, withheld: 0, date: d, ex_date: d }]) }), date);

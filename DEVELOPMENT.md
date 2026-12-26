@@ -89,6 +89,13 @@
 - 入帳日＝除息日＋這檔過去紀錄的入帳天數中位數（沒有除息日的紀錄對到 Yahoo 的除息日；日期等於除息日的是匯入後沒改過的，不採計），沒有紀錄時台股 30 天、美股 14 天
 - 畫面是時間軸，重點是時間點：不加總、不畫長條、不列沒配息的月份（每年配的都不一樣，去年的金額加起來沒有意義）。還沒公告的只寫到上／中／下旬，金額標「參考」
 
+## 單次殖利率
+
+`divyield.js`（`GET /api/dividends/yields`），股利紀錄和接下來的股利（已除息的）共用：每股配息 ÷ 除息前一個交易日收盤價，稅前、不換算年化。
+- 顯示時才算，不寫進紀錄。沒有除息日的紀錄用入帳日對 Yahoo 的除息日（`matchPayout`），附近有好幾次時看「股數 × 每股」和金額差不到 10% 的；對不到不猜，顯示「補除息日」
+- 使用者填了除息日但 Yahoo 沒有那次配息時，每股用紀錄的稅前金額 ÷ 除息前股數
+- 收盤價用 `twr.js` 的快取。股票分割或配股後 Yahoo 會改寫整段歷史，`syncPriceHistory` 發現同一天的收盤價不同時整檔重抓
+
 ## 行情
 
 Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求經過代理轉送：大多是 Yahoo chart API（`/v8/finance/chart`），穿透持股另用 `quoteSummary` 的 `topHoldings`（`/v10/finance/quoteSummary`，Yahoo 要 cookie + crumb，由 Worker 代拿；只允許 `quoteType`、`topHoldings` 兩個模組）。台股中文名稱走 Worker 的 `/tw-names?codes=2330,0050`（Worker 用證交所的上市每日收盤清單，查不到的上櫃／興櫃再逐一查證交所 ISIN 頁；結果快取一天。櫃買中心的 openapi 會擋 Cloudflare，不能用）。美股現價另外走 Worker 的 `/live?tickers=AAPL,VOO`（Tiingo 24x5 報價）：Yahoo 只有正規盤和盤前／盤後，沒有 2026-12-06 起的夜盤；Tiingo 有每個時段，報價會帶時段（盤前／盤後／夜盤，畫面標在漲跌幅旁）。token 存在 Worker 的 secret（`cd worker && npx wrangler secret put TIINGO_TOKEN`），不進 repo；沒設或 Tiingo 不回（免費方案每小時 50 次）時，美股照舊用 Yahoo 的價格。Worker 改過要重新部署：

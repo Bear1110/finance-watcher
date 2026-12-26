@@ -2338,6 +2338,8 @@ body[data-tab="expenses"] .fab { display: flex; }
 .cat-set-row.is-hidden .cat-set-name { color: var(--text-muted); }
 .cat-set-merge { display: inline-flex; align-items: center; gap: 6px; }
 .inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
+#div-ex-near .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+div > .inline-edit:only-child { padding-left: 0; }
 .runway-edit { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
 .runway-edit input { width: 9rem; }
 .month-foot:has(.runway-edit) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -3431,6 +3431,8 @@ function applySuggestedStart() {
 // ============================================================
 
 let _dividends = [];
+let _divYields = null; // 單次殖利率 (js/server/divyield.js), null until Yahoo answers
+let _divForecast = null;
 
 async function loadDividends() {
   loadDividendSources();
@@ -3442,9 +3444,59 @@ async function loadDividends() {
     const form = document.getElementById('div-form');
     if (form && !form.querySelector('[name="date"]').value) form.querySelector('[name="date"]').value = todayStr();
     renderDividends();
+    loadDividendYields();
   } catch (err) {
     showToast('載入股利失敗: ' + err.message, 'error');
   }
+}
+
+/** 單次殖利率 for the records and the timeline: both show without it until (or unless) Yahoo answers. */
+async function loadDividendYields() {
+  try {
+    _divYields = await api('/api/dividends/yields');
+  } catch (err) {
+    return;
+  }
+  renderDividends();
+  if (_divForecast) renderDividendForecast();
+}
+
+/** A per-share amount: at least 2 decimals, up to 4. Public, so never masked. */
+const perShareText = (n) => fmtNum(n, 4).replace(/0{1,2}$/, '');
+
+/** 每股 0.6・1.50% ⓘ of one payout (a divyield.js event), the tip showing how it's worked out. */
+function yieldTag(ev, notes = []) {
+  if (ev.pct == null) return `每股 ${perShareText(ev.per_share)}`;
+  const tip = [
+    `每股 ${perShareText(ev.per_share)} ÷ ${ev.close_date} 收盤價 ${fmtNum(ev.close, 2)}（除息前一個交易日）= ${fmtNum(ev.pct, 2)}%`,
+    '單次、稅前的殖利率，不是一整年的',
+    ...(ev.split ? ['之後有股票分割，配息和股價都已換算成分割後'] : []),
+    ...notes,
+  ].join('\n');
+  return `<span title="${escapeAttr(tip)}">每股 ${perShareText(ev.per_share)}・${fmtNum(ev.pct, 2)}% ⓘ</span>`;
+}
+
+/** The yield line under a record's stock, or the way to fill in the ex-date it needs. */
+function recordYield(d) {
+  const r = _divYields?.records[d.id];
+  if (!r) return '';
+  if (!r.event && d.ex_date) return `<div><small class="text-muted" title="Yahoo 沒有 ${escapeAttr(d.ex_date)} 這次配息，那天之前也沒有這檔的持股紀錄，沒辦法換算每股。&#10;可以檢查除息日，或到「交易」看買入日期對不對。">算不出殖利率 ⓘ</small></div>`;
+  if (!r.event) return `<div><button type="button" class="inline-edit" onclick="editDividend(${d.id})">補除息日</button></div>`;
+  const notes = [`除息日 ${r.event.ex_date}${d.ex_date ? '' : '（用入帳日對到的，不對可以按編輯改）'}`];
+  if (r.own) notes.push('Yahoo 沒有這次配息，每股是用紀錄的稅前金額 ÷ 除息前的股數算的');
+  return `<div><small class="text-muted">${yieldTag(r.event, notes)}</small></div>`;
+}
+
+/** The edit form's 除息日 shortcuts: Yahoo's ex-dates near the record, or how to find it. */
+function showNearExDates(d) {
+  const box = document.getElementById('div-ex-near');
+  const r = d && _divYields?.records[d.id];
+  box.hidden = !r;
+  if (!r) return;
+  box.innerHTML = r.near.length
+    ? `<label>Yahoo 在入帳日附近的除息日，按一下填入</label><div class="tag-chips">${r.near.map(ev =>
+      `<button type="button" class="chip-btn chip-sm" onclick="document.querySelector('#div-form [name=ex_date]').value='${ev.ex_date}'">${ev.ex_date}（每股 ${perShareText(ev.per_share)}）</button>`).join('')}</div>`
+    : '<p class="form-hint">Yahoo 在入帳日附近沒有這檔的配息。可以照除息通知書填除息日，每股配息會用這筆的金額 ÷ 當時股數算。</p>';
 }
 
 /** 「比前一年 +X：哪幾檔」 under a 股利來源 year; nothing for the first year. */
@@ -3478,11 +3530,12 @@ const roughDate = (d) => {
 const FC_STATUS = {
   pending: (it) => ['已除息', `${mdText(it.ex_date)} 已除息，${it.days > 0 ? '等入帳' : '還沒記錄；收到了就用上面的「從 Yahoo 查詢股利」記下來'}`],
   announced: (it) => ['已公告', `${mdText(it.ex_date)} 除息，前一個交易日收盤時持有才領得到`],
-  projected: (it) => ['', `除息約 ${roughDate(it.ex_date)}・去年同期每股 ${it.currency === 'USD' ? 'US$' : 'NT$'} ${fmtNum(it.per_share, 4).replace(/\.?0+$/, '')}`],
+  projected: (it) => ['', `除息約 ${roughDate(it.ex_date)}・去年同期每股 ${it.currency === 'USD' ? 'US$' : 'NT$'} ${perShareText(it.per_share)}`],
 };
 
 function payoutRow(it) {
   const [badge, sub] = FC_STATUS[it.status](it);
+  const paid = _divYields?.events[`${it.symbol}|${it.ex_date}`]; // gone ex-dividend: its 單次殖利率 is known
   const guess = it.status === 'projected'; // no real ex-date yet: neither the date nor the countdown is to the day
   const wait = it.days <= 0 ? '應該入帳了'
     : it.days > 45 ? `約 ${Math.round(it.days / 30.4)} 個月後`
@@ -3492,24 +3545,30 @@ function payoutRow(it) {
     <div class="fc-what">
       <div class="fc-head"><strong>${stockHTML(it.symbol)}</strong>${badge ? `<span class="lt-badge lt-badge-direct">${badge}</span>` : ''}<span class="pf-weight">${guess ? '參考 ' : ''}${fmtTWD(it.amount_twd)}</span></div>
       <div class="pf-row-sub">${sub}</div>
+      ${paid ? `<div class="pf-row-sub">${yieldTag(paid)}</div>` : ''}
     </div>
   </li>`;
 }
 
 /** 接下來的股利 (js/server/dividends.js forecastDividends): a timeline, one row per payout, soonest first. */
 async function loadDividendForecast() {
+  try {
+    _divForecast = await api('/api/dividends/forecast');
+  } catch (err) {
+    _divForecast = null;
+    document.getElementById('div-fc-card').hidden = false;
+    document.getElementById('div-fc-hint').textContent = err.status === 503 ? err.message : '暫時無法估算（取不到 Yahoo 的除息資料）。';
+    document.getElementById('div-fc-rows').innerHTML = '';
+    return;
+  }
+  renderDividendForecast();
+}
+
+function renderDividendForecast() {
   const card = document.getElementById('div-fc-card');
   const hint = document.getElementById('div-fc-hint');
   const rows = document.getElementById('div-fc-rows');
-  let r;
-  try {
-    r = await api('/api/dividends/forecast');
-  } catch (err) {
-    card.hidden = false;
-    hint.textContent = err.status === 503 ? err.message : '暫時無法估算（取不到 Yahoo 的除息資料）。';
-    rows.innerHTML = '';
-    return;
-  }
+  const r = _divForecast;
   const { items } = r;
   card.hidden = !items.length && !r.none.length && !r.errors.length;
   const notes = [];
@@ -3527,8 +3586,9 @@ async function loadDividendForecast() {
   });
   const list = (ls) => `<ol class="fc-line">${ls.join('')}</ol>`;
   const rest = lines.slice(FC_SHOWN);
+  const open = rows.querySelector('details')?.open; // drawn again when the yields arrive
   rows.innerHTML = (lines.length ? list(lines.slice(0, FC_SHOWN)) : '') +
-    (rest.length ? `<details class="fc-more"><summary>後面還有 ${rest.length} 筆</summary>${list(rest)}</details>` : '');
+    (rest.length ? `<details class="fc-more"${open ? ' open' : ''}><summary>後面還有 ${rest.length} 筆</summary>${list(rest)}</details>` : '');
 }
 
 /** 股利來源 (js/server/dividends.js dividendSources): each year split by stock, and what moved it. */
@@ -3580,7 +3640,7 @@ function renderDividends() {
     return `
       <tr>
         <td>${d.date}</td>
-        <td>${symLinkHTML(d.symbol, true)}</td>
+        <td>${symLinkHTML(d.symbol, true)}${recordYield(d)}</td>
         <td>${d.market === 'TW' ? '台股' : '美股'}</td>
         <td class="positive">${fc(d.amount)}</td>
         <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" onclick="openMixModal()">⚠ 待核對</button>' : ''}${d.mix ? mixTag(d) : ''}</td>
@@ -3733,7 +3793,7 @@ function renderDividendSuggestions() {
         <td><input type="checkbox" class="div-suggest-cb" data-idx="${i}" checked></td>
         <td>${s.ex_date}</td>
         <td><strong>${stockHTML(s.symbol)}</strong></td>
-        <td>${stock ? `配股：每千股 ${fmtNum(s.per_thousand, 2)} 股` : `${s.currency === 'TWD' ? 'NT$' : '$'}${fmtNum(s.per_share, 4)}`}</td>
+        <td>${stock ? `配股：每千股 ${fmtNum(s.per_thousand, 2)} 股` : `${s.currency === 'TWD' ? 'NT$' : '$'}${perShareText(s.per_share)}`}</td>
         <td>${fmt(s.shares)}</td>
         <td class="positive">${stock ? `+${fmt(s.new_shares)} 股` : fc(s.amount)}</td>
         <td>${s.unsure ? '<span class="text-muted">ETF，匯入後再查</span>' : !stock && s.withheld ? fc(s.withheld) : '--'}</td>
@@ -3780,6 +3840,7 @@ async function submitDividend(e) {
     amount: form.querySelector('[name="amount"]').value,
     withheld: form.querySelector('[name="withheld"]').value,
     date: form.querySelector('[name="date"]').value,
+    ex_date: form.querySelector('[name="ex_date"]').value,
     note: form.querySelector('[name="note"]').value,
   };
   data.market = form.querySelector('[name="market"]').value; // '' lets the server infer from the symbol
@@ -3808,15 +3869,17 @@ function editDividend(id) {
   if (!d) return;
   enterEditMode(document.getElementById('div-form'), {
     id,
-    values: { symbol: d.symbol, market: d.market, amount: d.amount, withheld: d.withheld || 0, date: d.date, note: d.note || '' },
+    values: { symbol: d.symbol, market: d.market, amount: d.amount, withheld: d.withheld || 0, date: d.date, ex_date: d.ex_date || '', note: d.note || '' },
     submitLabel: '更新股利',
     onCancel: cancelDividendEdit,
   });
+  showNearExDates(d);
   updateDividendCurrency();
 }
 
 function cancelDividendEdit() {
   exitEditMode(document.getElementById('div-form'), '新增股利');
+  showNearExDates(null);
   updateDividendCurrency();
 }
 

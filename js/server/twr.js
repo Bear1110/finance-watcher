@@ -56,7 +56,7 @@ async function doSyncPriceHistory(need) {
     const from = need[sym];
     const sync = db.findBy('price_history_sync', 'symbol', sym);
     if (!sync || from < sync.from_date) {
-      jobs.push({ sym, since: utcDate(addDays(from, -10)), reset: true });
+      jobs.push({ sym, since: utcDate(addDays(from, -10)), from, reset: true });
       continue;
     }
     const t = Date.parse(sync.synced_at);
@@ -67,12 +67,15 @@ async function doSyncPriceHistory(need) {
       const lt = utcDate(addDays(last, -7));
       if (lt < since) since = lt;
     }
-    jobs.push({ sym, since, reset: false });
+    jobs.push({ sym, since, from: sync.from_date, last });
   }
 
   const results = await Promise.all(jobs.map(async (j) => {
     try {
-      return { closes: await fetchDailyCloses(j.sym, j.since) };
+      const closes = await fetchDailyCloses(j.sym, j.since);
+      if (j.reset) return { closes, resetFrom: j.from };
+      if (!rescaled(j.sym, closes, j.last)) return { closes, resetFrom: '' };
+      return { closes: await fetchDailyCloses(j.sym, utcDate(addDays(j.from, -10))), resetFrom: j.from };
     } catch (err) {
       return { err };
     }
@@ -85,9 +88,19 @@ async function doSyncPriceHistory(need) {
       console.warn(`price history for ${j.sym}:`, r.err.message);
       return;
     }
-    savePriceHistory(j.sym, r.closes, j.reset ? need[j.sym] : '', now);
+    savePriceHistory(j.sym, r.closes, r.resetFrom, now);
   });
   return loadPriceHistory(symbols);
+}
+
+/**
+ * Whether Yahoo has divided its history since it was cached (a split or 配股): a day both have now closes
+ * elsewhere. Not the `last` cached day, which may have been an intraday price.
+ */
+function rescaled(sym, closes, last) {
+  const fresh = new Map(closes.map((c) => [c.date, c.close]));
+  return db.where('price_history', (x) => x.symbol === sym && x.date < last && fresh.has(x.date))
+    .some((x) => Math.abs(fresh.get(x.date) / x.close - 1) > 0.005);
 }
 
 function lastPriceDate(sym) {

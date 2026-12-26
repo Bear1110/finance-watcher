@@ -345,7 +345,7 @@ export async function fetchFxRate(currency, date) {
 
 // ---------------------------------------------------------------- dividends
 
-const dividendCache = new Map(); // symbol|since -> { at, evs }
+const dividendCache = new Map(); // symbol|since -> { at, evs: a promise }
 
 /** Yahoo's event time as a calendar date in fixed UTC+8, so it doesn't shift with the browser's timezone. */
 const eventDate = (t) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 10);
@@ -355,22 +355,27 @@ const eventDate = (t) => new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 
  * { cash: [{ ex_date, per_share }], splits: [{ ex_date, ratio }] }. ratio is new shares per old share
  * (台股配股 1030:1000 → 1.03). per_share is as Yahoo reports it: divided by every later split.
  */
-export async function fetchDividendHistory(symbol, since) {
+export function fetchDividendHistory(symbol, since) {
   const key = `${symbol}|${since.toISOString().slice(0, 10)}`;
   const e = dividendCache.get(key);
   if (e && Date.now() - e.at < DIVIDEND_TTL_MS) return e.evs;
+  const evs = readDividendHistory(symbol, since); // the promise: two readers at once share one request
+  dividendCache.set(key, { at: Date.now(), evs });
+  evs.catch(() => dividendCache.delete(key));
+  return evs;
+}
+
+async function readDividendHistory(symbol, since) {
   const body = await proxyGetJSON(
     chartPath(symbol, `interval=1mo&events=div,splits&period1=${unix(since)}&period2=${periodEnd() + 366 * 86400}`),
     `${symbol} dividends`);
   const events = body.chart?.result?.[0]?.events || {};
-  const evs = {
+  return {
     cash: Object.values(events.dividends || {}).filter((d) => d.amount > 0)
       .map((d) => ({ ex_date: eventDate(d.date), per_share: d.amount })),
     splits: Object.values(events.splits || {}).filter((d) => d.numerator > 0 && d.denominator > 0)
       .map((d) => ({ ex_date: eventDate(d.date), ratio: d.numerator / d.denominator })),
   };
-  dividendCache.set(key, { at: Date.now(), evs });
-  return evs;
 }
 
 // ---------------------------------------------------------------- ETF holdings

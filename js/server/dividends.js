@@ -6,7 +6,7 @@ import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';
 import { isTwEtf } from './lots.js';
 import { amountField } from './amount.js';
-import { addDate, addDays } from './twr_calc.js';
+import { addDate, addDays, isDateOnly } from './twr_calc.js';
 import {
   HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, settingFloat,
   storedUSDTWDRate, toTWD,
@@ -17,6 +17,8 @@ function normalizeDividend(d) {
   d.amount = amountField(d.amount, '實收金額');
   d.withheld = amountField(d.withheld, '已扣稅費');
   if (!(d.amount > 0)) throw badRequest('股利金額必須大於 0');
+  if (d.ex_date && !isDateOnly(d.ex_date)) throw badRequest('除息日格式錯誤');
+  if (d.ex_date && d.ex_date > d.date) throw badRequest('除息日不能晚於入帳日期');
   return d;
 }
 
@@ -93,8 +95,9 @@ route('PUT', '/api/dividends/{id}', (req) => {
   const after = db.update('dividends', before.id, {
     symbol: d.symbol, market: d.market, currency: d.currency, amount: d.amount,
     withheld: d.withheld, date: d.date, note: d.note || '', ...(typed && { estimated: 0 }),
+    ...(d.ex_date !== undefined && { ex_date: d.ex_date }),
   });
-  // a record without an ex-date goes by its own date: its 組成 follows it
+  // its 組成 goes by the ex-date, else the record's date: it follows when that changes
   const mix = after.symbol === before.symbol && payoutDate(after) !== payoutDate(before) && payoutMixes()(before);
   if (mix && !payoutMixes()(after)) db.insert('etf_payout_mix', { ...mix, id: null, date: payoutDate(after) });
   return { status: 'updated' };
@@ -265,17 +268,19 @@ export function estimateDividend({ symbol, market, currency }, gross, usWithhold
 const usWithholdingRate = () => settingFloat('us_div_withholding', 0.30, (v) => v >= 0 && v < 1);
 
 /** A payout recorded by hand counts for an ex-date when dated 3 days before to 60 days after it. */
-const nearExDate = (exDate, date) => {
+export const nearExDate = (exDate, date, within = 60) => {
   const days = daysBetween(exDate, date);
-  return days >= -3 && days <= 60;
+  return days >= -3 && days <= within;
 };
+/** The same payout: an ex-date typed by hand may be a day or so off Yahoo's. */
+export const sameExDate = (a, b) => Math.abs(daysBetween(a, b)) <= 3;
 
 /**
  * Matches an imported record by ex_date, or a manually entered one (no ex_date)
  * paid between 3 days before and 60 days after the ex-date.
  */
 export function dividendAlreadyRecorded(existing, symbol, exDate) {
-  return existing.some((d) => d.symbol === symbol && (d.ex_date === exDate || (d.ex_date === '' && nearExDate(exDate, d.date))));
+  return existing.some((d) => d.symbol === symbol && (d.ex_date ? sameExDate(d.ex_date, exDate) : nearExDate(exDate, d.date)));
 }
 
 /** A zero-cost BUY of the symbol (an imported or hand-entered 配股) dated -3..60 days from the ex-date. */
@@ -289,8 +294,20 @@ export function stockDividendRecorded(txns, symbol, exDate) {
  */
 export const isStockDividend = (market, ratio) => market === 'TW' && ratio > 1 && ratio < 2;
 
+/** The 配股 after an ex-date: what to multiply Yahoo's figures by to undo them (they are trades here). */
+export const bonusFactor = (splits, market, exDate) => splits.reduce((k, sp) => (sp.ex_date > exDate && isStockDividend(market, sp.ratio) ? k * sp.ratio : k), 1);
+
+/** Shares of `trades` ({ date, action, shares }) held going into an ex-date. */
+export const sharesBefore = (trades, exDate) => trades.reduce((n, t) => (t.date < exDate ? n + (t.action === 'BUY' ? t.shares : -t.shares) : n), 0);
+
+/** Where a symbol's Yahoo history starts: at least two years back, so every reader shares one cached copy. */
+export function historyStart(first, today) {
+  const twoYears = addDate(today, -2, 0, 0);
+  return new Date(`${first < twoYears ? first : twoYears}T00:00:00Z`);
+}
+
 /** Run fns with at most n in flight. */
-async function pool(fns, n) {
+export async function pool(fns, n) {
   const out = new Array(fns.length);
   let i = 0;
   const worker = async () => {
@@ -334,11 +351,9 @@ export async function dividendSuggestions(opts = {}) {
   const usWithholding = usWithholdingRate();
   const mixOf = payoutMixes();
 
-  // At least two years back, whatever the first buy: the forecast reads the same (cached) history
-  const twoYears = addDate(today, -2, 0, 0);
   const jobs = [];
   for (const [sym, fb] of firstBuy) {
-    const since = new Date(`${fb < twoYears ? fb : twoYears}T00:00:00Z`);
+    const since = historyStart(fb, today);
     if (Number.isNaN(since.getTime())) continue;
     jobs.push(async () => {
       try {
@@ -364,13 +379,12 @@ export async function dividendSuggestions(opts = {}) {
     const splits = (res.evs.splits || []).filter((sp) => isStockDividend(market, sp.ratio));
     // Entitled shares = bought before the ex-date and not sold before it; suggested 配股 join the history.
     const hist = [...events.get(res.symbol)];
-    const sharesBefore = (exDate) => hist.reduce((n, he) => (he.date < exDate ? n + (he.action === 'BUY' ? he.shares : -he.shares) : n), 0);
     const timeline = [
       ...(res.evs.cash || []).map((ev) => ({ ...ev, kind: 'cash' })),
       ...splits.map((ev) => ({ ...ev, kind: 'stock' })),
     ].filter((ev) => ev.ex_date <= today).sort((a, b) => cmp(a.ex_date, b.ex_date));
     for (const ev of timeline) {
-      const shares = sharesBefore(ev.ex_date);
+      const shares = sharesBefore(hist, ev.ex_date);
       if (shares <= 1e-9) continue;
       if (ev.kind === 'stock') {
         const add = Math.floor(shares * (ev.ratio - 1) + 1e-6);
@@ -384,9 +398,7 @@ export async function dividendSuggestions(opts = {}) {
       }
       if (dividendAlreadyRecorded(existing, res.symbol, ev.ex_date)) continue;
       // Yahoo divides a dividend by every later split; undo that for the 配股 we count as shares.
-      let perShare = ev.per_share;
-      for (const sp of splits) if (sp.ex_date > ev.ex_date) perShare *= sp.ratio;
-      perShare = Math.round(perShare * 1e6) / 1e6;
+      const perShare = Math.round(ev.per_share * bonusFactor(splits, market, ev.ex_date) * 1e6) / 1e6;
       const est = estimateDividend({ symbol: res.symbol, market, currency }, shares * perShare, usWithholding, mixOf({ symbol: res.symbol, ex_date: ev.ex_date }));
       suggestions.push({
         kind: 'cash', symbol: res.symbol, market, currency, ex_date: ev.ex_date,
@@ -403,7 +415,7 @@ export async function dividendSuggestions(opts = {}) {
 // ---------------------------------------------------------------- 接下來的股利（未來 12 個月）
 
 /** Days from ex-date to payment when a stock has no record saying otherwise. */
-const DEFAULT_PAY_LAG = { TW: 30, US: 14 };
+export const DEFAULT_PAY_LAG = { TW: 30, US: 14 };
 /** Days an unrecorded payout stays listed after its payment date, which is only an estimate. */
 const OVERDUE_DAYS = 30;
 
