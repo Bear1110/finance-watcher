@@ -638,7 +638,7 @@ select option {
 .ds-action { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
 /* 年度總覽: saved reviews fold per year, their Markdown shown as headings and lists (reviewHTML) */
 .annual-prompt { margin: 8px 0 16px; }
-.annual-prompt textarea, #annual-review { width: 100%; margin-top: 8px; }
+.annual-prompt textarea, #annual-review, #mix-text { width: 100%; margin-top: 8px; }
 .annual-saved { border-top: 1px solid var(--divider); padding: 10px 0; }
 .tax-value { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .annual-saved:first-child { border-top: none; }

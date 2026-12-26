@@ -34,6 +34,9 @@ export function lotsTotal(lots) {
   return { shares, cost };
 }
 
+/** 台股 ETF codes start with 00 (Yahoo symbols: 0050.TW, 00679B.TWO). */
+export const isTwEtf = (symbol) => /^00.*\.TWO?$/.test(symbol);
+
 /**
  * Taiwan trading costs: brokerage fee 0.1425% × discount (at least NT$20 for a board lot, else NT$1)
  * and, on a sale, securities transaction tax 0.3% (ETFs, codes starting with 00: 0.1%). Rounded down
@@ -42,7 +45,7 @@ export function lotsTotal(lots) {
 export function twTradeCost(symbol, action, shares, price, discount = 1) {
   const amount = shares * price;
   const fee = Math.max(shares >= 1000 ? 20 : 1, Math.floor(amount * 0.001425 * discount));
-  const tax = action === 'SELL' ? Math.floor(amount * (symbol.startsWith('00') ? 0.001 : 0.003)) : 0;
+  const tax = action === 'SELL' ? Math.floor(amount * (isTwEtf(symbol) ? 0.001 : 0.003)) : 0;
   return { fee, tax };
 }
 

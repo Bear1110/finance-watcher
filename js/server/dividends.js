@@ -4,6 +4,7 @@ import * as db from './db.js';
 import { route } from './router.js';
 import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';
+import { isTwEtf } from './lots.js';
 import { amountField } from './amount.js';
 import { addDate, addDays } from './twr_calc.js';
 import {
@@ -22,7 +23,7 @@ function normalizeDividend(d) {
 function insertDividend(d) {
   return db.insert('dividends', {
     symbol: d.symbol, market: d.market, currency: d.currency, amount: d.amount,
-    withheld: d.withheld, date: d.date, ex_date: d.ex_date || '', note: d.note || '',
+    withheld: d.withheld, date: d.date, ex_date: d.ex_date || '', note: d.note || '', estimated: d.estimated ? 1 : 0,
   });
 }
 
@@ -34,12 +35,13 @@ export function queryDividends(year = '') {
 
 route('GET', '/api/dividends', ({ query }) => {
   const rate = storedUSDTWDRate();
-  return queryDividends(query.get('year') || '').map(d => ({ ...d, amount_twd: toTWD(d.amount, d.currency, rate) }));
+  const mixOf = payoutMixes();
+  return queryDividends(query.get('year') || '')
+    .map(d => ({ ...d, amount_twd: toTWD(d.amount, d.currency, rate), unverified: isUnverified(d, mixOf(d)) }));
 });
 
 route('POST', '/api/dividends', (req) => {
-  const d = normalizeDividend({ ...body(req) });
-  return insertDividend(d);
+  return insertDividend({ ...normalizeDividend({ ...body(req) }), estimated: 0 });
 });
 
 /** A 配股 suggestion as a zero-cost BUY dated the ex-date (Yahoo's prices are adjusted from then on). */
@@ -67,7 +69,7 @@ route('POST', '/api/dividends/batch', async (req) => {
   });
   await db.transaction(async () => {
     for (const d of items) {
-      if (d.kind !== 'stock') insertDividend(d);
+      if (d.kind !== 'stock') insertDividend({ ...d, estimated: 1 });
       else {
         db.insert('stock_transactions', {
           symbol: d.symbol, market: d.market, action: 'BUY', shares: d.shares, price: 0, fee: 0, tax: 0,
@@ -82,11 +84,16 @@ route('POST', '/api/dividends/batch', async (req) => {
 
 route('PUT', '/api/dividends/{id}', (req) => {
   const d = normalizeDividend({ ...body(req) });
-  const updated = db.update('dividends', req.params.id, {
+  const before = db.get('dividends', req.params.id);
+  if (!before) throw new HttpError(404, 'dividend not found');
+  const typed = d.amount !== before.amount || d.withheld !== before.withheld;
+  const after = db.update('dividends', before.id, {
     symbol: d.symbol, market: d.market, currency: d.currency, amount: d.amount,
-    withheld: d.withheld, date: d.date, note: d.note || '',
+    withheld: d.withheld, date: d.date, note: d.note || '', ...(typed && { estimated: 0 }),
   });
-  if (!updated) throw new HttpError(404, 'dividend not found');
+  // a record without an ex-date goes by its own date: its 組成 follows it
+  const mix = after.symbol === before.symbol && payoutDate(after) !== payoutDate(before) && payoutMixes()(before);
+  if (mix && !payoutMixes()(after)) db.insert('etf_payout_mix', { ...mix, id: null, date: payoutDate(after) });
   return { status: 'updated' };
 });
 
@@ -178,28 +185,74 @@ route('GET', '/api/dividends/sources', () => dividendSources(db.all('dividends')
 
 route('GET', '/api/dividends/by-symbol', () => ({ items: dividendsBySymbol() }));
 
-/** 二代健保補充保費: the whole of a single payout that reaches the threshold (NT$). */
+/** 二代健保補充保費: rate, and the single payment (NT$) from which it is charged. */
 export const NHI_RATE = 0.0211;
 export const NHI_THRESHOLD = 20000;
 
+/** What a payout goes by in etf_payout_mix: its ex-date, else the date it was recorded on. */
+export const payoutDate = (d) => d.ex_date || d.date;
+
+/** Looks up a payout's ETF 組成 (etfmix.js): mixOf(d) → its row or null (`latest`: else that ETF's newest one). */
+export function payoutMixes({ latest = false } = {}) {
+  const rows = db.all('etf_payout_mix').sort((a, b) => cmp(a.date, b.date));
+  const byPayout = new Map(rows.map((r) => [`${r.symbol}|${r.date}`, r]));
+  const newest = new Map(latest ? rows.map((r) => [r.symbol, r]) : []);
+  return (d) => byPayout.get(`${d.symbol}|${payoutDate(d)}`) || newest.get(d.symbol) || null;
+}
+
 /**
- * Estimated withholding on one payout: US uses the configured withholding rate,
- * TW deducts the NHI supplementary premium (NHI_RATE) on a single payout ≥ NHI_THRESHOLD.
- * Returns rounded { gross, amount, withheld } (TWD to whole dollars, else cents).
+ * The 股利所得 and 利息所得 in a 台股 cash payout (`gross`): all the premium and 綜合所得稅 count. A stock's
+ * payout is all 股利所得; an ETF's follows its 組成, null when that hasn't been looked up.
  */
-export function estimateDividend(market, currency, gross, usWithholding) {
-  let net = gross;
-  let withheld = 0;
-  if (market === 'US') {
-    withheld = gross * usWithholding;
-    net = gross - withheld;
-  } else if (gross >= NHI_THRESHOLD) {
-    withheld = gross * NHI_RATE;
-    net = gross - withheld;
-  }
+export function taxedIncome(symbol, gross, mix) {
+  if (!isTwEtf(symbol)) return { dividend: gross, interest: 0 };
+  return mix && { dividend: gross * mix.dividend_pct / 100, interest: gross * mix.interest_pct / 100 };
+}
+
+/** A taxedIncome as [{ label, pct, amount }], `pct` of the payout (null for a stock, or an ETF without its 組成). */
+export const incomeParts = (income, mix) => [
+  { label: '股利所得', pct: mix ? mix.dividend_pct : null, amount: income.dividend },
+  { label: '利息所得', pct: mix ? mix.interest_pct : null, amount: income.interest },
+].filter((p) => p.amount > 0);
+
+/** The premium on a taxedIncome: each kind on its own, only when it reaches the threshold. 0 for an unknown (null) one. */
+export const nhiPremium = (income) => (income ? [income.dividend, income.interest] : [])
+  .reduce((s, v) => s + (v >= NHI_THRESHOLD ? v * NHI_RATE : 0), 0);
+
+/** Whether `withheld` is what the premium comes to (within NT$1 of rounding; not when none is due). */
+export function matchesPremium(withheld, income) {
+  const p = nhiPremium(income);
+  return p > 0 && Math.abs(withheld - p) <= 1;
+}
+
+/**
+ * Whether an ETF record's 已扣稅費 was worked out here rather than typed by the user. Records from before
+ * `estimated` was kept: the premium on the whole payout is how ETFs were estimated then.
+ */
+export const isPremiumEstimate = (d) => (d.estimated == null
+  ? matchesPremium(d.withheld, { dividend: d.amount + d.withheld, interest: 0 }) : d.estimated === 1);
+
+/** An ETF record whose estimate needs its 組成 looked up: it may owe the premium, or isn't what its 組成 gives (an old backup put back). */
+export function isUnverified(d, mix) {
+  if (!isTwEtf(d.symbol) || !isPremiumEstimate(d)) return false;
+  const gross = d.amount + d.withheld;
+  return mix ? Math.abs(d.withheld - nhiPremium(taxedIncome(d.symbol, gross, mix))) > 1 : gross >= NHI_THRESHOLD;
+}
+
+/**
+ * Estimated withholding on one payout of a stock ({ symbol, market, currency }): US uses the configured
+ * withholding rate, TW the NHI premium (an ETF's by its 組成, `mix`; `unsure`: not known, so nothing
+ * is deducted though the payout is big enough). Rounded: TWD to whole dollars, else cents.
+ */
+export function estimateDividend({ symbol, market, currency }, gross, usWithholding, mix = null) {
+  const income = market === 'US' ? null : taxedIncome(symbol, gross, mix);
+  const withheld = market === 'US' ? gross * usWithholding : nhiPremium(income);
   const p = currency === 'TWD' ? 1 : 100;
   const rnd = (v) => Math.round(v * p) / p;
-  return { gross: rnd(gross), amount: rnd(net), withheld: rnd(withheld) };
+  return {
+    gross: rnd(gross), amount: rnd(gross - withheld), withheld: rnd(withheld),
+    unsure: market !== 'US' && !income && gross >= NHI_THRESHOLD,
+  };
 }
 
 /** The US withholding rate used for estimates (setting us_div_withholding, default 30%). */
@@ -273,6 +326,7 @@ export async function dividendSuggestions(opts = {}) {
 
   const existing = queryDividends('');
   const usWithholding = usWithholdingRate();
+  const mixOf = payoutMixes();
 
   // At least two years back, whatever the first buy: the forecast reads the same (cached) history
   const twoYears = addDate(today, -2, 0, 0);
@@ -327,11 +381,11 @@ export async function dividendSuggestions(opts = {}) {
       let perShare = ev.per_share;
       for (const sp of splits) if (sp.ex_date > ev.ex_date) perShare *= sp.ratio;
       perShare = Math.round(perShare * 1e6) / 1e6;
-      const est = estimateDividend(market, currency, shares * perShare, usWithholding);
+      const est = estimateDividend({ symbol: res.symbol, market, currency }, shares * perShare, usWithholding, mixOf({ symbol: res.symbol, ex_date: ev.ex_date }));
       suggestions.push({
         kind: 'cash', symbol: res.symbol, market, currency, ex_date: ev.ex_date,
         per_share: perShare, shares,
-        gross: est.gross, amount: est.amount, withheld: est.withheld,
+        ...est,
       });
     }
   }
@@ -368,18 +422,20 @@ function payLags(recorded, history) {
  *   amounts are in today's shares after splits and 配股), unless a real ex-date is within half the
  *   usual gap between its payouts: that is the same payout (announced, or this year's came early)
  * Returns { months: [{ month, total, parts, items }] from this month to the last, until, total,
- * monthly, symbols, has_other, none }: parts per symbol like 股利來源, none = holdings Yahoo knows no
+ * monthly, symbols, has_other, none, unsure }: parts per symbol like 股利來源, none = holdings Yahoo knows no
  * payout of in the last year.
  */
-export function forecastDividends({ holdings, history, pending, recorded, today, usWithholding, rate }) {
+export function forecastDividends({ holdings, history, pending, recorded, today, usWithholding, rate, mixOf = () => null }) {
   const from = yearAgo(today);
   const until = addDate(today, 1, 0, 0);
   const lags = payLags(recorded, history);
+  const unsure = new Set(); // ETFs whose premium isn't deducted: 組成 never looked up
   const items = [];
   const add = (h, ex_date, per_share, shares, status) => {
     const pay_date = addDays(ex_date, lags.get(h.symbol) ?? DEFAULT_PAY_LAG[h.market]);
     if (pay_date <= today || pay_date > until) return;
-    const est = estimateDividend(h.market, h.currency, shares * per_share, usWithholding);
+    const est = estimateDividend(h, shares * per_share, usWithholding, mixOf({ symbol: h.symbol, ex_date }));
+    if (est.unsure) unsure.add(h.symbol);
     items.push({
       symbol: h.symbol, market: h.market, currency: h.currency, ex_date, pay_date, status,
       per_share, shares, amount: est.amount, withheld: est.withheld, amount_twd: toTWD(est.amount, h.currency, rate),
@@ -416,6 +472,7 @@ export function forecastDividends({ holdings, history, pending, recorded, today,
     months, until, total, monthly: total / 12, symbols,
     has_other: months.some((m) => m.parts.some((p) => p.symbol === OTHER_SOURCE)),
     none: none.sort(cmp),
+    unsure: [...unsure].sort(cmp),
   };
 }
 
@@ -432,7 +489,7 @@ route('GET', '/api/dividends/forecast', async () => {
   return {
     ...forecastDividends({
       holdings: db.where('stock_holdings', (h) => h.shares > 0), history, pending: suggestions.filter((s) => s.kind === 'cash'),
-      recorded: queryDividends(''), today, usWithholding: usWithholdingRate(), rate: storedUSDTWDRate(),
+      recorded: queryDividends(''), today, usWithholding: usWithholdingRate(), rate: storedUSDTWDRate(), mixOf: payoutMixes({ latest: true }),
     }),
     errors,
   };

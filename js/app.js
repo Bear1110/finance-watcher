@@ -3249,13 +3249,24 @@ function renderAnnualTax(f) {
   const rows = [];
   if (t.tw.any) {
     rows.push('<div class="stats-group-label">綜合所得稅</div>');
-    rows.push(row('台股現金配息', fmtTWD(t.tw.dividends), `含被扣的補充保費：${list(t.tw.symbols)}。ETF 配息可能含收益平準金等不算股利所得的部分，以扣繳憑單為準`));
+    const { taxed } = t.tw;
+    const mixBtn = `<button type="button" class="inline-edit" onclick="openMixModal(${f.year})">AI 查 ETF 組成</button>`;
+    rows.push(row('台股現金配息', fmtTWD(t.tw.dividends), `含被扣的補充保費：${list(t.tw.symbols)}`));
+    if (t.tw.has_etf) {
+      rows.push(row('其中要報稅的', fmtTWD(taxed.total),
+        `股利所得 ${fmtTWD(taxed.dividend)}${taxed.interest ? `、利息所得 ${fmtTWD(taxed.interest)}` : ''}。個股整筆算，ETF 只算配息組成裡的這兩項；以扣繳憑單為準` +
+        (taxed.unknown.count ? `<br>⚠ ${taxed.unknown.count} 筆 ETF 配息（${fmtTWD(taxed.unknown.amount)}）還沒查組成，沒算進來${mixBtn}` : '')));
+    }
     if (t.tw.nhi) {
-      const pct = `${fmtNum(t.tw.nhi_rate_pct, 2)}%`;
-      const how = t.tw.nhi_items.map(d => `${escapeHtml(stockText(d.symbol))}（${d.date.slice(5)}）` +
-        (d.by_rate ? `${fmtTWD(d.gross)} × ${pct} ＝ ${fmtTWD(d.withheld)}` : `股利紀錄填的 ${fmtTWD(d.withheld)}`));
+      const rate = `${fmtNum(t.tw.nhi_rate_pct, 2)}%`;
+      const how = t.tw.nhi_items.map(d => {
+        const base = d.parts?.map(p => fmtTWD(d.gross) + (p.pct != null ? ` × ${fmtNum(p.pct, 2)}%（${p.label}）` : '')).join('＋');
+        return `${escapeHtml(stockText(d.symbol))}（${d.date.slice(5)}）` +
+          (base ? `${d.parts.length > 1 ? `(${base})` : base} × ${rate} ＝ ${fmtTWD(d.withheld)}` : `股利紀錄填的 ${fmtTWD(d.withheld)}`) +
+          (d.unverified ? ` ⚠ 這是估的，ETF 通常沒這麼多${mixBtn}` : '');
+      });
       rows.push(row('已扣二代健保補充保費', fmtTWD(t.tw.nhi),
-        `單筆股利滿 NT$ ${fmtNum(t.tw.nhi_threshold)} 時，發放單位整筆先扣 ${pct}，不是所得稅。把股利紀錄的「已扣稅費」加起來（從 Yahoo 匯入的是估算）：<br>${how.join('<br>')}`));
+        `單筆股利所得或利息所得滿 NT$ ${fmtNum(t.tw.nhi_threshold)} 時，發放單位先扣 ${rate}，不是所得稅。把股利紀錄的「已扣稅費」加起來：<br>${how.join('<br>')}`));
     }
   }
   if (t.us.any) {
@@ -3403,6 +3414,7 @@ let _dividends = [];
 async function loadDividends() {
   loadDividendSources();
   loadDividendForecast();
+  loadMixStatus();
   try {
     _dividends = await api('/api/dividends');
     fillYearFilter(document.getElementById('div-year-filter'), _dividends.map(d => d.date), '全部年度');
@@ -3459,6 +3471,7 @@ async function loadDividendForecast() {
   const notes = [];
   if (paying) notes.push(`預估一年實收 ${fmtTWD(r.total)}，平均每月 ${fmtTWD(r.monthly)}。`);
   if (r.none.length) notes.push(`${r.none.map(stockText).join('、')} 過去一年沒有配息，沒有算進來。`);
+  if (r.unsure.length) notes.push(`${r.unsure.map(stockText).join('、')} 還沒查過配息組成，補充保費沒有扣。`);
   if (r.errors.length) notes.push(`${r.errors.length} 檔查不到除息資料。`);
   hint.textContent = notes.join('') || '目前的持股過去一年都沒有配息。';
   const max = Math.max(...r.months.map(m => m.total));
@@ -3526,7 +3539,7 @@ function renderDividends() {
         <td>${symLinkHTML(d.symbol, true)}</td>
         <td>${d.market === 'TW' ? '台股' : '美股'}</td>
         <td class="positive">${fc(d.amount)}</td>
-        <td>${d.withheld ? fc(d.withheld) : '--'}</td>
+        <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" onclick="openMixModal()">⚠ 待核對</button>' : ''}</td>
         <td>${escapeHtml(d.note || '')}</td>
         <td>
           ${rowBtn('edit', `editDividend(${d.id})`)}
@@ -3546,6 +3559,78 @@ function updateDividendCurrency() {
   }
   const label = market === 'TW' ? 'NT$' : 'US$';
   form.querySelectorAll('.div-cur').forEach(el => { el.textContent = label; });
+}
+
+// ---- ETF 配息組成 (js/server/etfmix.js): the user's AI looks up how much of each ETF payout is 股利所得 ----
+
+/** The 股利紀錄 card's button (any ETF payout) and note (some still to look up). */
+async function loadMixStatus() {
+  const { count, again, unverified } = await api('/api/dividends/mix');
+  document.getElementById('div-mix-btn').hidden = !count;
+  const note = document.getElementById('div-mix-note');
+  note.hidden = !count || again;
+  note.textContent = unverified
+    ? `⚠ ${unverified} 筆 ETF 配息的補充保費是估的，可能不準。按「AI 查 ETF 組成」就能算對。`
+    : `${count} 筆 ETF 配息還沒查組成，查了才知道報稅時有多少算股利所得。`;
+}
+
+/** `year`: opened from that 年度總覽, whose payouts are asked about however old. */
+async function openMixModal(year = '') {
+  const { count, again, prompt } = await api(`/api/dividends/mix?year=${year}`);
+  document.getElementById('mix-count').textContent = again ? `都查過了，可以重查 ${count} 筆有沒有更新` : `${count} 筆要查`;
+  document.getElementById('mix-prompt').value = prompt;
+  document.getElementById('mix-text').value = '';
+  previewMix();
+  openModal('modal-mix');
+}
+
+/** What the pasted reply gives, one ticked row per record; nothing is saved until 套用. */
+async function previewMix() {
+  const text = document.getElementById('mix-text').value;
+  const out = document.getElementById('mix-preview');
+  let r = null;
+  let error = '';
+  if (text.trim()) {
+    try { r = await api('/api/dividends/mix/parse', { method: 'POST', body: JSON.stringify({ text }) }); } catch (err) { error = err.message; }
+    if (text !== document.getElementById('mix-text').value) return; // edited meanwhile: its own preview draws it
+  }
+  const warn = (title, items) => (items.length ? `<div class="import-warning">⚠ ${title}<br>${items.map(escapeHtml).join('<br>')}</div>` : '');
+  if (error) out.innerHTML = `<p class="import-error">${escapeHtml(error)}</p>`;
+  else out.innerHTML = r ? r.rows.map(row => mixRow(row, r)).join('') + warn('AI 查不到，先維持原樣：', r.missing) + warn('這幾筆不能用：', r.errors) : '';
+  markMixPicked();
+}
+
+function mixRow({ id, mix, gross, parts, premium, before, after, changed, doubt }, { rate_pct, threshold }) {
+  const lines = [
+    ...parts.map(p => `${p.label}：${fmtTWD(gross)} × ${fmtNum(p.pct, 2)}% ＝ ${fmtTWD(p.amount)}${p.amount < threshold ? `，不到 NT$ ${fmtNum(threshold)}，不用扣` : ''}`),
+    premium ? `補充保費 ${fmtNum(rate_pct, 2)}% ＝ ${fmtTWD(premium)}` : '不用扣補充保費',
+    ...(doubt ? ['<span class="import-flag">⚠ 比例不到 1%，請點來源確認 AI 沒有把百分比寫成小數</span>'] : []),
+    changed ? `<strong>已扣稅費 ${fmtTWD(before.withheld)} → ${fmtTWD(after.withheld)}，實收 ${fmtTWD(before.amount)} → ${fmtTWD(after.amount)}</strong>`
+      : before.withheld === premium ? '金額不用改' : `你填的已扣稅費 ${fmtTWD(before.withheld)} 不會動`,
+    [mix.announced && `公告 ${mix.announced}`, mix.source ? `<a href="${escapeAttr(mix.source)}" target="_blank" rel="noopener noreferrer">看來源</a>` : '沒有附來源，請自己確認'].filter(Boolean).join(' · '),
+  ];
+  return `<div class="pf-row"><label class="inline-check"><input type="checkbox" class="mix-cb" value="${id}" checked onchange="markMixPicked()"> <strong>${escapeHtml(stockText(mix.symbol))}（${mix.date}）</strong></label>
+    <div class="pf-row-sub">${lines.join('<br>')}</div></div>`;
+}
+
+const mixPicked = () => [...document.querySelectorAll('.mix-cb:checked')].map(cb => Number(cb.value));
+
+function markMixPicked() {
+  const n = mixPicked().length;
+  const btn = document.getElementById('mix-apply');
+  btn.disabled = !n;
+  btn.textContent = n ? `套用 ${n} 筆` : '套用';
+}
+
+async function applyMix() {
+  try {
+    const { saved, changed } = await api('/api/dividends/mix/commit', { method: 'POST', body: JSON.stringify({ text: document.getElementById('mix-text').value, ids: mixPicked() }) });
+    closeModal('modal-mix');
+    showToast(`已存 ${saved} 筆配息組成${changed ? `，更正 ${changed} 筆股利的金額` : '，股利金額不用改'}`, 'success');
+    onTabActivated(document.body.dataset.tab); // opened from 股利 or 年度總覽
+  } catch (err) {
+    showToast('套用失敗: ' + err.message, 'error');
+  }
 }
 
 let _divSuggestions = [];
@@ -3591,7 +3676,7 @@ function renderDividendSuggestions() {
         <td>${stock ? `配股：每千股 ${fmtNum(s.per_thousand, 2)} 股` : `${s.currency === 'TWD' ? 'NT$' : '$'}${fmtNum(s.per_share, 4)}`}</td>
         <td>${fmt(s.shares)}</td>
         <td class="positive">${stock ? `+${fmt(s.new_shares)} 股` : fc(s.amount)}</td>
-        <td>${!stock && s.withheld ? fc(s.withheld) : '--'}</td>
+        <td>${s.unsure ? '<span class="text-muted">ETF，匯入後再查</span>' : !stock && s.withheld ? fc(s.withheld) : '--'}</td>
       </tr>`;
   }).join('');
 }
@@ -5025,6 +5110,7 @@ const AI_PROMPTS = {
   analysis: () => document.getElementById('generated-prompt').value, // the user may have edited it
   import: () => _aiImportPrompt,
   annual: () => document.getElementById('annual-prompt').value, // the user may have edited it
+  mix: () => document.getElementById('mix-prompt').value,
 };
 
 /** 複製提示詞 plus every AI site button, always all of them (drawn once; the prompt is read on click),

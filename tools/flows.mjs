@@ -323,6 +323,25 @@ await flow('股利頁的未來 12 個月股利（離線）', async (page) => {
   ];
 });
 
+await flow('AI 查 ETF 組成', async (page) => {
+  const date = `${new Date().getFullYear()}-01-02`;
+  await page.evaluate((d) => api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '0050.TW', amount: 500000, withheld: 0, date: d, ex_date: d }]) }), date);
+  await page.evaluate(() => goToTab('stocks', 'dividends'));
+  const flagged = await page.locator('#div-body', { hasText: '待核對' }).waitFor({ timeout: 15000 }).then(() => true, () => false);
+  await page.locator('#div-mix-btn').click();
+  const prompt = await page.locator('#mix-prompt').inputValue();
+  await page.locator('#mix-text').fill(JSON.stringify({ payouts: [{ symbol: '0050', date, dividend_pct: 5, interest_pct: 0, source: 'https://example.com' }] }));
+  await page.locator('#mix-apply:enabled').click();
+  await page.locator('#modal-mix').waitFor({ state: 'hidden', timeout: 5000 });
+  await page.waitForFunction(() => document.getElementById('div-body').textContent.includes('499,472'), null, { timeout: 5000 }).catch(() => {});
+  const text = await page.locator('#div-body').innerText();
+  return [
+    [flagged, '匯入的 ETF 標「待核對」'],
+    [prompt.includes(date) && !/500,?000/.test(prompt), '提示詞有日期、沒有金額'],
+    [text.includes('528') && !text.includes('待核對'), '套用後改成只扣股利所得的部分'],
+  ];
+});
+
 await flow('股票子分類', async (page) => {
   await page.evaluate(() => goToTab('stocks', 'realized'));
   await page.waitForFunction(() => document.getElementById('rpl-total').textContent !== '--', null, { timeout: 15000 });

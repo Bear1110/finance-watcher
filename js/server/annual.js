@@ -7,10 +7,10 @@
 import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, storedUSDTWDRate, round2, isBonusShares, isCounted, isHistorySell } from './util.js';
-import { lotFromBuy } from './lots.js';
+import { lotFromBuy, isTwEtf } from './lots.js';
 import { walkFIFO, sellPL } from './ledger.js';
 import { USDTWD_SYMBOL } from './market.js';
-import { queryDividends, NHI_RATE, NHI_THRESHOLD } from './dividends.js';
+import { queryDividends, NHI_RATE, NHI_THRESHOLD, incomeParts, isUnverified, matchesPremium, payoutMixes, taxedIncome } from './dividends.js';
 import { buildOverview } from './overview.js';
 import { performance, perfBenchmarks, loadPriceHistory } from './twr.js';
 import { rateOn } from './twr_calc.js';
@@ -114,15 +114,20 @@ export function yearInvesting(year, fxAt) {
       biggest_dividend: ds.reduce((mx, d) => Math.max(mx, gross(d)), 0),
       // per stock before withholding: what a 扣繳憑單 / 1042-S lists
       gross_symbols: perSymbol(ds, gross),
-      withheld_items: ds.filter((d) => d.withheld).map((d) => ({ symbol: d.symbol, date: d.date, gross: gross(d), withheld: tw(d.withheld, d) })).reverse(), // oldest first
     };
   };
   const TW = byMarket('TW');
+  const mixOf = payoutMixes();
+  const twPayouts = divs.filter((d) => d.market === 'TW').map((d) => {
+    const mix = mixOf(d);
+    return { symbol: d.symbol, date: d.date, gross: gross(d), withheld: tw(d.withheld, d), mix, unverified: isUnverified(d, mix) };
+  }).reverse(); // oldest first
   const US = byMarket('US');
   const both = (k) => TW[k] + US[k];
   return {
     TW,
     US,
+    tw_payouts: twPayouts, // each 台股 cash payout, for taxSummary
     total: { dividends: both('dividends'), withheld: both('withheld'), realized: both('realized') },
     dividend_symbols: perSymbol(divs, (d) => tw(d.amount || 0, d)),
   };
@@ -149,11 +154,31 @@ export function usdGainsTWD(txns, year, fxAt) {
   return gain;
 }
 
+/** 股利所得 and 利息所得 in a year's 台股 payouts; ETFs without their 組成 only in `unknown`. */
+function twTaxed(payouts) {
+  const known = payouts.map((d) => taxedIncome(d.symbol, d.gross, d.mix));
+  const unknown = payouts.filter((d, i) => !known[i]);
+  const dividend = sum(known, (k) => k?.dividend || 0);
+  const interest = sum(known, (k) => k?.interest || 0);
+  return { dividend, interest, total: dividend + interest, unknown: { count: unknown.length, amount: sum(unknown, (d) => d.gross) } };
+}
+
+/**
+ * One premium behind 已扣二代健保補充保費. `parts` ({ label, pct, amount }): what the rate was applied to
+ * (an ETF not looked up: the whole payout, as it was estimated), null when that doesn't give the
+ * record's amount (within NT$1 of rounding).
+ */
+function nhiItem({ symbol, date, gross, withheld, mix, unverified }) {
+  const income = taxedIncome(symbol, gross, mix) || { dividend: gross, interest: 0 };
+  const parts = matchesPremium(withheld, income) ? incomeParts(income, mix).filter((p) => p.amount >= NHI_THRESHOLD) : null;
+  return { symbol, date, gross, withheld, unverified, parts };
+}
+
 /**
  * 報稅資料 of a year (TWD at each day's rate), from yearInvesting and usdGainsTWD:
  * - 國內 (綜合所得稅): 台股 cash payouts before the 二代健保 premium, the premium paid (the 已扣稅費 of
- *   the records) and each payout behind it; `by_rate`: the amount is what the premium's rate gives
- *   (within NT$1 of rounding), else it is only what the record says
+ *   the records) with each payout behind it, and `taxed`: the 股利所得 and 利息所得 in them (an ETF's by
+ *   its 組成; the ones not looked up are left out and counted in `unknown`)
  * - 海外所得 (最低稅負制): 美股股利 before the US withholding, plus the USD sales' gains in TWD (a net
  *   loss counts as 0: losses only offset gains of the same year), and the US tax withheld (creditable
  *   with a 1042-S)
@@ -164,7 +189,8 @@ export function taxSummary(inv, usGains) {
   const tw = {
     any: gross('TW') > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols,
     nhi_rate_pct: NHI_RATE * 100, nhi_threshold: NHI_THRESHOLD,
-    nhi_items: inv.TW.withheld_items.map((d) => ({ ...d, by_rate: d.gross >= NHI_THRESHOLD && Math.abs(d.withheld - d.gross * NHI_RATE) <= 1 })),
+    nhi_items: inv.tw_payouts.filter((d) => d.withheld).map(nhiItem),
+    has_etf: inv.tw_payouts.some((d) => isTwEtf(d.symbol)), taxed: twTaxed(inv.tw_payouts),
   };
   const counted = Math.max(0, usGains);
   const us = {
@@ -311,7 +337,7 @@ ${f.current ? `今年還沒結束（資料到 ${f.today}），請把它當成「
   const t = f.tax;
   if (t.any) {
     sb += `\n# 報稅資料（${y} 年度所得，${y + 1} 年 5 月申報；${f.fx_daily ? '依當天匯率' : '沒有每日匯率，依目前匯率'}估算，以券商年度報表為準）\n\n`;
-    if (t.tw.any) sb += `- 台股現金配息合計（含被扣的補充保費）${money(t.tw.dividends)}；已扣二代健保補充保費 ${money(t.tw.nhi)}。ETF 的配息可能含收益平準金等不算股利所得的部分，股利所得以扣繳憑單為準\n`;
+    if (t.tw.any) sb += `- 台股現金配息合計（含被扣的補充保費）${money(t.tw.dividends)}；已扣二代健保補充保費 ${money(t.tw.nhi)}。其中算股利所得 ${money(t.tw.taxed.dividend)}、利息所得 ${money(t.tw.taxed.interest)}${t.tw.taxed.unknown.count ? `（另有 ${t.tw.taxed.unknown.count} 筆 ETF 配息共 ${money(t.tw.taxed.unknown.amount)} 還沒查組成，沒算進來）` : ''}，以扣繳憑單為準\n`;
     if (t.us.any) {
       sb += `- 海外所得（最低稅負制）${money(t.us.overseas)}：美股股利（預扣前）${money(t.us.dividends)}＋已實現損益（台幣計，含匯差）${smoney(t.us.realized)}${t.us.realized < 0 ? '（虧損以 0 計）' : ''}；只有這個申報戶自己的帳戶，配偶與受扶養親屬的海外所得要另外加\n`;
       if (t.us.withheld) sb += `- 美國已預扣的稅 ${money(t.us.withheld)}（有券商的 1042-S 可用來扣抵基本稅額）\n`;

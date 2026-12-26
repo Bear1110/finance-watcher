@@ -525,7 +525,7 @@
           </div>
           <p class="form-hint card-hint">股利是現金收入，不會併入收支紀錄，避免重複計算。</p>
           <div id="div-suggest" style="display:none">
-            <p class="form-hint card-hint">依你的買賣紀錄與 Yahoo 的除權息資料估算。日期為<strong>除權息日</strong>（實際入帳通常晚數週，匯入後可編輯）；台股配股會記成交易紀錄裡成本 0 的買入，不足一股的部分券商發現金，不列入；美股預扣 30%、台股單筆 ≥ NT$20,000 扣 2.11% 補充保費皆為估計，請對照券商入帳金額。</p>
+            <p class="form-hint card-hint">依你的買賣紀錄與 Yahoo 的除權息資料估算。日期為<strong>除權息日</strong>（實際入帳通常晚數週，匯入後可編輯）；台股配股會記成交易紀錄裡成本 0 的買入，不足一股的部分券商發現金，不列入；美股預扣 30%、台股單筆 ≥ NT$20,000 扣 2.11% 補充保費皆為估計，請對照券商入帳金額。ETF 只有股利所得和利息所得的部分要扣，匯入後可以在下方「股利紀錄」請 AI 查。</p>
             <p class="form-hint card-hint">
               <label>起算日（早於此日的除息不列出）：<input type="date" id="div-suggest-since" class="input-sm" onchange="renderDividendSuggestions()"></label>
               若某檔的持股數明顯偏高，通常是「匯入持倉」的買入日期不是實際買進日，可到「交易」修正日期，或在這裡設起算日。
@@ -597,7 +597,7 @@
         </div>
         <div class="card" id="div-fc-card" hidden>
           <div class="card-header">
-            <h3 title="用目前的持股，假設每檔照過去一年的配息再配一次（Yahoo 除息資料）；已公告的除息日照公告。&#10;入帳日 = 除息日 + 這檔過去的入帳天數（沒有紀錄時台股約 30 天、美股約 14 天）。&#10;已扣美股預扣稅、台股單筆 ≥ NT$20,000 的補充保費；美金依現行匯率換算。配息金額每年會變，只是估計。">未來 12 個月股利 ⓘ</h3>
+            <h3 title="用目前的持股，假設每檔照過去一年的配息再配一次（Yahoo 除息資料）；已公告的除息日照公告。&#10;入帳日 = 除息日 + 這檔過去的入帳天數（沒有紀錄時台股約 30 天、美股約 14 天）。&#10;已扣美股預扣稅、台股單筆 ≥ NT$20,000 的補充保費（ETF 依最近一次查到的配息組成）；美金依現行匯率換算。配息金額每年會變，只是估計。">未來 12 個月股利 ⓘ</h3>
           </div>
           <p class="form-hint card-hint" id="div-fc-hint">載入中…</p>
           <div id="div-fc-legend" class="chart-legend lt-legend"></div>
@@ -616,8 +616,10 @@
             <h3>股利紀錄</h3>
             <div class="header-actions">
               <select id="div-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderDividends()"></select>
+              <button type="button" class="btn btn-outline btn-sm" id="div-mix-btn" onclick="openMixModal()" hidden><span class="i" data-icon="sparkles"></span>AI 查 ETF 組成</button>
             </div>
           </div>
+          <p class="form-hint card-hint" id="div-mix-note" hidden></p>
           <div class="table-wrap">
             <table class="m-list">
               <thead>
@@ -1433,6 +1435,30 @@
         <a class="btn btn-outline" id="stock-modal-quote" target="_blank" rel="noopener">Google 財經</a>
         <button type="button" class="btn btn-buy" onclick="tradeFromStockModal('BUY')">買</button>
         <button type="button" class="btn btn-sell" onclick="tradeFromStockModal('SELL')">賣</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ETF 配息組成: prompt -> the user's AI -> paste back -> tick -> apply, all in one place (js/server/etfmix.js) -->
+  <dialog id="modal-mix" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>AI 查 ETF 組成</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modal-mix')" aria-label="關閉">&times;</button>
+      </div>
+      <p class="form-hint">ETF 的配息只有「股利所得」和「利息所得」要扣補充保費、要報稅，賣股賺的資本利得不用。Yahoo 沒有這個比例，請 AI 幫你上網查。</p>
+      <p class="import-step">1. 選一個能上網的 AI（<span id="mix-count"></span>）</p>
+      <div class="ai-actions" data-ai="mix"></div>
+      <details class="annual-prompt">
+        <summary>看提示詞（只有代號和日期，沒有你的股數和金額）</summary>
+        <textarea id="mix-prompt" rows="8" aria-label="查 ETF 組成的提示詞"></textarea>
+      </details>
+      <p class="import-step">2. 把 AI 的回覆整段貼在這裡</p>
+      <textarea id="mix-text" rows="3" aria-label="AI 的回覆" placeholder="貼上後會自動算給你看，按套用才會改紀錄" oninput="previewMix()"></textarea>
+      <div id="mix-preview" class="import-preview" aria-live="polite"></div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal('modal-mix')">取消</button>
+        <button type="button" class="btn btn-primary" id="mix-apply" onclick="withBusy(this, applyMix)" disabled>套用</button>
       </div>
     </div>
   </dialog>

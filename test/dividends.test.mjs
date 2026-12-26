@@ -7,10 +7,18 @@ import { normalizeTxn } from '../js/server/ledger.js';
 import { MarketUnavailableError } from '../js/server/market.js';
 
 test('estimateDividend: US withholding, TW NHI premium threshold, rounding', () => {
-  assert.deepEqual(estimateDividend('US', 'USD', 100, 0.3), { gross: 100, amount: 70, withheld: 30 });
-  assert.deepEqual(estimateDividend('TW', 'TWD', 19999.6, 0.3), { gross: 20000, amount: 20000, withheld: 0 });
-  assert.deepEqual(estimateDividend('TW', 'TWD', 30000, 0.3), { gross: 30000, amount: 29367, withheld: 633 });
-  assert.deepEqual(estimateDividend('US', 'USD', 12.345, 0.3), { gross: 12.35, amount: 8.64, withheld: 3.7 });
+  const us = { symbol: 'VOO', market: 'US', currency: 'USD' };
+  const tw = { symbol: '2330.TW', market: 'TW', currency: 'TWD' };
+  const etf = { ...tw, symbol: '00881.TW' };
+  assert.deepEqual(estimateDividend(us, 100, 0.3), { gross: 100, amount: 70, withheld: 30, unsure: false });
+  assert.deepEqual(estimateDividend(tw, 19999.6, 0.3), { gross: 20000, amount: 20000, withheld: 0, unsure: false });
+  assert.deepEqual(estimateDividend(tw, 30000, 0.3), { gross: 30000, amount: 29367, withheld: 633, unsure: false });
+  assert.deepEqual(estimateDividend(us, 12.345, 0.3), { gross: 12.35, amount: 8.64, withheld: 3.7, unsure: false });
+  // an ETF: only its 股利所得 / 利息所得, each on its own threshold; nothing (unsure) until they are looked up
+  assert.deepEqual(estimateDividend(etf, 500000, 0.3), { gross: 500000, amount: 500000, withheld: 0, unsure: true });
+  assert.equal(estimateDividend(etf, 15000, 0.3).unsure, false);
+  assert.deepEqual(estimateDividend(etf, 500000, 0.3, { dividend_pct: 5, interest_pct: 3 }), { gross: 500000, amount: 499473, withheld: 528, unsure: false }); // 25,000 counts, 15,000 doesn't
+  assert.equal(estimateDividend(etf, 500000, 0.3, { dividend_pct: 3, interest_pct: 0 }).withheld, 0);
 });
 
 test('dividendAlreadyRecorded: ex_date match or manual payout within -3..60 days', () => {
@@ -135,7 +143,9 @@ test('forecastDividends: last year repeats with today\'s shares, announced repla
     // 0056 is usually paid 20 days after the ex-date (a record without its ex-date, matched to Yahoo's)
     recorded: [{ symbol: '0056.TW', ex_date: '', date: '2026-08-05' }],
     today: '2026-12-25', usWithholding: 0.3, rate: 30,
+    mixOf: () => ({ dividend_pct: 100, interest_pct: 0 }),
   });
+  assert.deepEqual(f.unsure, []);
   assert.deepEqual(f.months.map((m) => m.month).slice(0, 2), ['2026-12', '2027-01']);
   assert.equal(f.months.length, 13); // to 2027-12-25: a year from today
   assert.equal(f.until, '2027-12-25');

@@ -30,8 +30,8 @@ export const SCHEMA = {
   },
   dividends: {
     synced: true,
-    columns: { id: 'int', symbol: 'text', market: 'text', currency: 'text', amount: 'real', withheld: 'real', date: 'text', ex_date: 'text', note: 'text', created_at: 'text' },
-    defaults: { market: 'TW', currency: 'TWD' },
+    columns: { id: 'int', symbol: 'text', market: 'text', currency: 'text', amount: 'real', withheld: 'real', date: 'text', ex_date: 'text', note: 'text', created_at: 'text', estimated: 'nint' },
+    defaults: { market: 'TW', currency: 'TWD' }, // estimated: 1 = 已扣稅費 worked out here, 0 = typed by the user, null = from before this was kept
   },
   expenses: {
     synced: true,
@@ -56,6 +56,12 @@ export const SCHEMA = {
   managed_cash_movements: {
     synced: true,
     columns: { id: 'int', account_id: 'int', type: 'text', currency: 'text', amount: 'real', date: 'text', note: 'text', created_at: 'text' },
+    defaults: {},
+  },
+  // ETF 配息組成 the user's AI looked up (etfmix.js), one per payout: date = its ex-date, else the record's date
+  etf_payout_mix: {
+    synced: true, key: (r) => `${r.symbol}|${r.date}`,
+    columns: { id: 'int', symbol: 'text', date: 'text', dividend_pct: 'real', interest_pct: 'real', announced: 'text', source: 'text', created_at: 'text' },
     defaults: {},
   },
   // 年度總覽: the AI's review the user pasted back, one per year, with the numbers it was based on (annual.js)

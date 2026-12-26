@@ -16,7 +16,7 @@ export const BACKUP_VERSION = 1;
 export const BACKUP_GROUPS = [
   { key: 'assets', label: '資產快照', tables: ['asset_snapshots'] },
   { key: 'stocks', label: '股票交易與持倉', tables: ['stock_transactions', 'stock_holdings'] },
-  { key: 'dividends', label: '股利', tables: ['dividends'] },
+  { key: 'dividends', label: '股利', tables: ['dividends', 'etf_payout_mix'] },
   { key: 'expenses', label: '收支', tables: ['expenses'] },
   { key: 'other_assets', label: '其他資產', tables: ['other_assets'] },
   { key: 'annual', label: '年度總覽', tables: ['annual_reviews'] },

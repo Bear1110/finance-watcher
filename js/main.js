@@ -22,6 +22,7 @@ import './server/twr.js';
 import './server/performance.js';
 import './server/datacheck.js';
 import './server/dividends.js';
+import './server/etfmix.js';
 import './server/expenses.js';
 import './server/spending.js';
 import './server/recurring.js';

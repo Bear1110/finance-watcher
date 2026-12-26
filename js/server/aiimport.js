@@ -35,7 +35,7 @@ const IMPORT_VERSION = 1;
 const str = (v) => String(v ?? '').trim();
 
 /** "2026-10-05", "2026/10/5", "20261005", "2026-10" (→ the 1st) → "YYYY-MM-DD", or null. */
-function normDate(v) {
+export function normDate(v) {
   const m = str(v).match(/^(\d{4})[-/.]?(\d{1,2})(?:[-/.]?(\d{1,2}))?(?!\d)/);
   if (!m) return null;
   const [, y, mo, d = '1'] = m;
