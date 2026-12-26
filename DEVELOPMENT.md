@@ -158,7 +158,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 │ 內容下方的補充（選用）                                       │  ← p.form-hint.chart-note
 ```
 
-- **左邊是標題** `<h3>`：名詞定義、公式放在 h3 的 `title` 並加「ⓘ」（手機點了也會顯示，見 `initTapTips`）；會變的狀態（報價時間、日期區間、筆數）放在 h3 裡，用 `<small class="card-meta">`。
+- **左邊是標題** `<h3>`：名詞定義、公式放在 h3 的 `title` 並加「ⓘ」（手機點了也會顯示，見 `initTapTips`；要附來源連結就加 `data-tip-href`）；會變的狀態（報價時間、日期區間、筆數）放在 h3 裡，用 `<small class="card-meta">`。
 - **右邊只放控制項**：切換、篩選、按鈕、圖表圖例，包在 `<div class="header-actions">`。
 - **按鈕順序**：切換／篩選 → 次要（`btn btn-outline btn-sm`）→ 主要（`btn btn-primary btn-sm`，一張卡最多一個，放最右）。成對的動作（買入／賣出）維持自然順序。AI 匯入是 outline 按鈕加 `sparkles` 圖示。
 - **說明行**：標題列正下方 `<p class="form-hint card-hint">`；內容下方的補充用 `form-hint chart-note`。不要用 inline `style` 調間距，也不要另外取 `xxx-hint` 的 class（真的要微調就用 id）。

@@ -37,7 +37,10 @@ route('GET', '/api/dividends', ({ query }) => {
   const rate = storedUSDTWDRate();
   const mixOf = payoutMixes();
   return queryDividends(query.get('year') || '')
-    .map(d => ({ ...d, amount_twd: toTWD(d.amount, d.currency, rate), unverified: isUnverified(d, mixOf(d)) }));
+    .map(d => {
+      const mix = mixOf(d);
+      return { ...d, amount_twd: toTWD(d.amount, d.currency, rate), unverified: isUnverified(d, mix), mix: mix && { ...mix, ...premiumByMix(d, mix) } };
+    });
 });
 
 route('POST', '/api/dividends', (req) => {
@@ -218,6 +221,13 @@ export const incomeParts = (income, mix) => [
 /** The premium on a taxedIncome: each kind on its own, only when it reaches the threshold. 0 for an unknown (null) one. */
 export const nhiPremium = (income) => (income ? [income.dividend, income.interest] : [])
   .reduce((s, v) => s + (v >= NHI_THRESHOLD ? v * NHI_RATE : 0), 0);
+
+/** How an ETF record's premium comes out of its 組成: what the 股利紀錄 list and the lookup preview show. */
+export function premiumByMix(d, mix) {
+  const gross = d.amount + d.withheld;
+  const income = taxedIncome(d.symbol, gross, mix);
+  return { gross, parts: incomeParts(income, mix), premium: Math.round(nhiPremium(income)), rate_pct: NHI_RATE * 100, threshold: NHI_THRESHOLD };
+}
 
 /** Whether `withheld` is what the premium comes to (within NT$1 of rounding; not when none is due). */
 export function matchesPremium(withheld, income) {

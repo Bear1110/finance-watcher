@@ -534,6 +534,10 @@ function initTapTips() {
     if (anchor === el) return hide(); // tap again to close
     anchor = el;
     bubble.textContent = el.title;
+    if (el.dataset.tipHref) { // a title can't hold a link: 看來源 under the text
+      const a = Object.assign(document.createElement('a'), { href: el.dataset.tipHref, target: '_blank', rel: 'noopener noreferrer', textContent: '看來源' });
+      bubble.append('\n', a);
+    }
     bubble.hidden = false;
     raise(bubble); // above an open dialog when the tip is inside one
     placeNear(bubble, el.getBoundingClientRect(), 8, 8);
@@ -3539,7 +3543,7 @@ function renderDividends() {
         <td>${symLinkHTML(d.symbol, true)}</td>
         <td>${d.market === 'TW' ? '台股' : '美股'}</td>
         <td class="positive">${fc(d.amount)}</td>
-        <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" onclick="openMixModal()">⚠ 待核對</button>' : ''}</td>
+        <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" onclick="openMixModal()">⚠ 待核對</button>' : ''}${d.mix ? mixTag(d) : ''}</td>
         <td>${escapeHtml(d.note || '')}</td>
         <td>
           ${rowBtn('edit', `editDividend(${d.id})`)}
@@ -3596,14 +3600,30 @@ async function previewMix() {
   }
   const warn = (title, items) => (items.length ? `<div class="import-warning">⚠ ${title}<br>${items.map(escapeHtml).join('<br>')}</div>` : '');
   if (error) out.innerHTML = `<p class="import-error">${escapeHtml(error)}</p>`;
-  else out.innerHTML = r ? r.rows.map(row => mixRow(row, r)).join('') + warn('AI 查不到，先維持原樣：', r.missing) + warn('這幾筆不能用：', r.errors) : '';
+  else out.innerHTML = r ? r.rows.map(mixRow).join('') + warn('AI 查不到，先維持原樣：', r.missing) + warn('這幾筆不能用：', r.errors) : '';
   markMixPicked();
 }
 
-function mixRow({ id, mix, gross, parts, premium, before, after, changed, doubt }, { rate_pct, threshold }) {
+/** The working behind an ETF payout's premium (dividends.js premiumByMix), as lines of plain text. */
+const mixMath = ({ gross, parts, premium, rate_pct, threshold }) => [
+  ...parts.map(p => `${p.label}：${fmtTWD(gross)} × ${fmtNum(p.pct, 2)}% ＝ ${fmtTWD(p.amount)}${p.amount < threshold ? `，不到 NT$ ${fmtNum(threshold)}，不用扣` : ''}`),
+  premium ? `補充保費 ${fmtNum(rate_pct, 2)}% ＝ ${fmtTWD(premium)}` : '不用扣補充保費',
+];
+
+/** A looked-up ETF record's 組成 under its 已扣稅費; tapping it shows the working and the source. */
+function mixTag({ mix, withheld, unverified }) {
+  const tip = [
+    ...mixMath(mix),
+    ...(withheld !== mix.premium && !unverified ? [`紀錄是 ${fmtTWD(withheld)}，以紀錄為準`] : []),
+    mix.announced ? `公告日期 ${mix.announced}` : '沒有公告日期',
+  ].join('\n');
+  return `<div><small class="text-muted" title="${escapeAttr(tip)}"${/^https?:/i.test(mix.source) ? ` data-tip-href="${escapeAttr(mix.source)}"` : ''}>股利所得 ${fmtNum(mix.dividend_pct, 2)}%${mix.interest_pct ? `、利息所得 ${fmtNum(mix.interest_pct, 2)}%` : ''} ⓘ</small></div>`;
+}
+
+function mixRow(row) {
+  const { id, mix, premium, before, after, changed, doubt } = row;
   const lines = [
-    ...parts.map(p => `${p.label}：${fmtTWD(gross)} × ${fmtNum(p.pct, 2)}% ＝ ${fmtTWD(p.amount)}${p.amount < threshold ? `，不到 NT$ ${fmtNum(threshold)}，不用扣` : ''}`),
-    premium ? `補充保費 ${fmtNum(rate_pct, 2)}% ＝ ${fmtTWD(premium)}` : '不用扣補充保費',
+    ...mixMath(row),
     ...(doubt ? ['<span class="import-flag">⚠ 比例不到 1%，請點來源確認 AI 沒有把百分比寫成小數</span>'] : []),
     changed ? `<strong>已扣稅費 ${fmtTWD(before.withheld)} → ${fmtTWD(after.withheld)}，實收 ${fmtTWD(before.amount)} → ${fmtTWD(after.amount)}</strong>`
       : before.withheld === premium ? '金額不用改' : `你填的已扣稅費 ${fmtTWD(before.withheld)} 不會動`,

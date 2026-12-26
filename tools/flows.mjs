@@ -335,10 +335,14 @@ await flow('AI 查 ETF 組成', async (page) => {
   await page.locator('#modal-mix').waitFor({ state: 'hidden', timeout: 5000 });
   await page.waitForFunction(() => document.getElementById('div-body').textContent.includes('499,472'), null, { timeout: 5000 }).catch(() => {});
   const text = await page.locator('#div-body').innerText();
+  await page.locator('#div-body small[title]', { hasText: '股利所得' }).click();
+  const tip = await page.locator('#tip-bubble').innerText();
+  const source = await page.locator('#tip-bubble a').evaluate((a) => a.href);
   return [
     [flagged, '匯入的 ETF 標「待核對」'],
     [prompt.includes(date) && !/500,?000/.test(prompt), '提示詞有日期、沒有金額'],
     [text.includes('528') && !text.includes('待核對'), '套用後改成只扣股利所得的部分'],
+    [/500,000 × 5\.00%/.test(tip) && source === 'https://example.com/', `點「股利所得 5.00%」看得到算式和來源`],
   ];
 });
 

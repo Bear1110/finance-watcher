@@ -50,6 +50,9 @@ test('etf mix reply: estimates are corrected, typed amounts kept, the rest repor
   assert.equal((await handle('/api/dividends/mix')).count, 1); // the one the AI couldn't find
   assert.equal((await handle('/api/dividends')).some((d) => d.unverified), false);
 
+  const shown = (await handle('/api/dividends')).find((d) => d.id === 1).mix; // what the list shows
+  assert.deepEqual([shown.dividend_pct, shown.premium, shown.source], [4.79, 505, 'https://example.com/a']);
+
   // a later 組成 replaces the first and corrects the estimate again
   const later = reply([{ symbol: '00999', date: '2020-08-18', dividend_pct: 5, interest_pct: 0 }]);
   await post('/api/dividends/mix/commit', { text: later, ids: [1] });

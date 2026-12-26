@@ -2,14 +2,14 @@
 // only parts the 二代健保 premium and 綜合所得稅 count. The user's own AI looks it up on the fund house's
 // site: a prompt with symbols and ex-dates only (no shares or amounts), its JSON reply pasted back,
 // previewed, then kept in etf_payout_mix (one row per payout) with the estimated records corrected.
-// The rules that use it (taxedIncome, nhiPremium, isPremiumEstimate) are in dividends.js.
+// The rules that use it (taxedIncome, premiumByMix, isPremiumEstimate) are in dividends.js.
 
 import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, round2 } from './util.js';
 import { extractJson, normDate } from './aiimport.js';
 import { isTwEtf } from './lots.js';
-import { NHI_RATE, NHI_THRESHOLD, incomeParts, isPremiumEstimate, isUnverified, nhiPremium, payoutDate, payoutMixes, queryDividends, taxedIncome } from './dividends.js';
+import { NHI_THRESHOLD, isPremiumEstimate, isUnverified, payoutDate, payoutMixes, premiumByMix, queryDividends } from './dividends.js';
 
 const TABLE = 'etf_payout_mix';
 const FORMAT = 'finance-watcher-etf-mix';
@@ -105,11 +105,10 @@ export function parseMix(text) {
       announced: normDate(raw.announced) || '', source: String(raw.source ?? '').match(/https?:\/\/[^\s)\]"'<>]+/i)?.[0] || '', // also out of a [Markdown](link)
     };
     for (const d of found) {
-      const income = taxedIncome(d.symbol, d.gross, mix);
-      const premium = Math.round(nhiPremium(income));
-      const withheld = isPremiumEstimate(d) ? premium : d.withheld;
+      const math = premiumByMix(d, mix);
+      const withheld = isPremiumEstimate(d) ? math.premium : d.withheld;
       rows.set(d.id, {
-        id: d.id, mix: { ...mix, symbol: d.symbol }, gross: d.gross, parts: incomeParts(income, mix), premium,
+        id: d.id, mix: { ...mix, symbol: d.symbol }, ...math,
         before: { amount: d.amount, withheld: d.withheld }, after: { amount: round2(d.gross - withheld), withheld },
         changed: withheld !== d.withheld,
         // 0.05 may be a fraction: 5%, not 0.05%
@@ -118,7 +117,7 @@ export function parseMix(text) {
     }
   }
   if (!rows.size && !missing.length && !errors.length) throw badRequest('回覆裡沒有任何一筆配息');
-  return { rows: [...rows.values()], missing, errors, rate_pct: NHI_RATE * 100, threshold: NHI_THRESHOLD };
+  return { rows: [...rows.values()], missing, errors };
 }
 
 /** What to ask the AI (`year`: the 年度總覽 on screen); `unverified`: records whose 已扣稅費 is a guess. */
