@@ -398,10 +398,13 @@ test('realized summary: a zero-cost sale (配股) has no % and is left out of be
   const s = await handle('/api/transactions/summary');
   const zero = s.by_stock.find((x) => x.symbol === '4128.TWO');
   assert.equal(zero.best_trade_pct, null);
+  assert.equal(zero.avg_return_pct, null);
   assert.equal(zero.total_cost, 0);
   // 2892: cost basis = 118400 − 168 − 355 − 12127 = 105750 (4000 × 26.4 + 150 buy fee)
   const real = s.by_stock.find((x) => x.symbol === '2892.TW');
   assert.equal(real.total_cost, 105750);
   assert.equal(real.best_trade_pct, Math.round(12127 / 105750 * 10000) / 100);
-  assert.equal(s.overall.best_trade.symbol, '2892.TW');
+  assert.equal(s.markets.ALL.best.symbol, '2892.TW');
+  assert.equal(s.markets.ALL.worst, null); // the only sale with a %: not the worst as well
+  assert.equal(real.worst_trade_pct, null);
 });

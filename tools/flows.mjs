@@ -466,6 +466,50 @@ await flow('股票子分類', async (page) => {
   ];
 });
 
+/** One loss in 台股 (2024) and one gain in 美股 (2025), both imported history. */
+const realizedData = {
+  db: {
+    settings: [{ id: 1, key: 'usd_twd_rate', value: '32' }],
+    stock_transactions: [
+      { symbol: '2317.TW', market: 'TW', currency: 'TWD', shares: 100, price: 100, date: '2024-05-02', realized_pl: -2000 },
+      { symbol: 'TSLA', market: 'US', currency: 'USD', shares: 10, price: 200, date: '2025-05-02', realized_pl: 625 },
+    ].map((t, i) => ({ id: i + 1, action: 'SELL', fee: 0, tax: 0, pl_manual: 1, lots_consumed: 0, ...t })),
+  },
+};
+
+await flow('損益頁：市場、年度、排序、點一檔', async (page) => {
+  await page.evaluate(() => goToTab('stocks', 'realized'));
+  await page.locator('.rpl-year').first().waitFor();
+  const tab = page.locator('#subtab-realized');
+  const text = (id) => page.locator(id).innerText();
+  const symbols = () => page.locator('#rpl-stock-body tr').evaluateAll((rs) => rs.map((r) => r.dataset.symbol));
+  const all = [await text('#rpl-total'), await symbols()];
+  await tab.getByRole('radio', { name: '賠最多' }).click();
+  const losses = await symbols();
+  await tab.getByRole('radio', { name: '美股' }).click();
+  const us = [await text('#rpl-total'), await symbols()];
+  await tab.getByRole('radio', { name: '全部', exact: true }).click();
+  const year = page.locator('.rpl-year', { hasText: '2024' });
+  await year.click();
+  await page.locator('.rpl-year.active').waitFor();
+  const picked = [await text('#rpl-total'), await page.locator('#rpl-year').inputValue(), await text('#rpl-div')];
+  const whole = await tab.innerText();
+  await year.click();
+  await page.waitForFunction(() => !document.querySelector('.rpl-year.active'));
+  const back = await text('#rpl-total');
+  await page.locator('#rpl-stock-body tr').first().locator('td').nth(2).click();
+  await page.waitForSelector('#modal-stock[open]');
+  return [
+    [all[0] === '+NT$18,000' && String(all[1]) === 'TSLA,2317.TW', `美股換算台幣後加總，賺最多的在前（${all}）`],
+    [String(losses) === '2317.TW,TSLA', '可以改成賠最多的在前'],
+    [us[0] === '+NT$20,000' && String(us[1]) === 'TSLA', `只看美股（${us}）`],
+    [picked[0] === '-NT$2,000' && picked[1] === '2024' && picked[2] === '--', `點每年損益的 2024，整頁只看那一年（${picked}）`],
+    [back === all[0], '再點一次回到全部年度'],
+    [(await text('#stock-modal-title')).includes('2317'), '點一檔打開個股'],
+    [!/undefined|NaN|Infinity/.test(whole), '沒有 undefined／NaN'],
+  ];
+}, { width: 390, touch: true, data: realizedData });
+
 await flow('持倉：排序、點一檔看細節', async (page) => {
   await page.evaluate(() => goToTab('stocks', 'holdings'));
   const row = page.locator('#holdings-body tr[data-symbol]');

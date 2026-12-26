@@ -363,7 +363,7 @@ async function submitTrade(e) {
 
     loadHoldings();
     loadTransactions();
-    loadRealizedSummary();
+    loadRealized();
   } catch (err) {
     showToast('交易失敗: ' + err.message, 'error');
   }

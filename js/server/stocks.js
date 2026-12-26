@@ -411,120 +411,86 @@ export function tradeStats(pls) {
   };
 }
 
-/**
- * 已實現損益 of the self account, optionally for one year ('' = all): per stock, trade stats per market
- * (tradeStats), best / worst trade, and dividends. Shared by the 已實現損益 page and the AI prompt.
- */
-export function summarizeRealized(yearFilter = '') {
-  const sells = db.where('stock_transactions', (t) => t.action === 'SELL' && t.account_id == null)
-    .sort((a, b) => cmp(a.symbol, b.symbol) || cmp(a.date, b.date));
-
-  const yearSet = new Set();
-  const symbolOrder = [];
-  const symbolTrades = new Map();
-
-  for (const t of sells) {
-    if (t.date.length >= 4) yearSet.add(t.date.slice(0, 4));
-    if (yearFilter && (t.date.length < 4 || t.date.slice(0, 4) !== yearFilter)) continue;
-    if (!symbolTrades.has(t.symbol)) {
-      symbolOrder.push(t.symbol);
-      symbolTrades.set(t.symbol, []);
-    }
-    symbolTrades.get(t.symbol).push(t);
-  }
-
-  const rate = storedUSDTWDRate();
-  const byStock = [];
-  let overallPLUSD = 0;
-  let overallPLTWD = 0;
-  let bestOverallPct = -Number.MAX_VALUE;
-  let worstOverallPct = Number.MAX_VALUE;
-  let bestTrade = { symbol: '', pl: 0, pct: 0 };
-  let worstTrade = { symbol: '', pl: 0, pct: 0 };
-  const tradePLs = { ALL: [], TW: [], US: [] }; // each SELL's realized P&L in TWD
-
-  for (const sym of symbolOrder) {
-    const trades = symbolTrades.get(sym);
-    const meta = trades[0];
-    let totalShares = 0;
-    let totalRevenue = 0;
-    let totalRealizedPL = 0;
-    let totalCost = 0;
-    const pcts = [];
-
-    for (const t of trades) {
-      const revenue = t.shares * t.price;
-      const tradePct = sellReturnPct(t); // null: no real cost (配股), left out of best/worst
-
-      totalShares += t.shares;
-      totalRevenue += revenue;
-      totalCost += sellCostBasis(t);
-      totalRealizedPL += t.realized_pl;
-      if (tradePct != null) {
-        pcts.push(tradePct);
-        if (tradePct > bestOverallPct) {
-          bestOverallPct = tradePct;
-          bestTrade = { symbol: t.symbol, pl: t.realized_pl, pct: round2(tradePct) };
-        }
-        if (tradePct < worstOverallPct) {
-          worstOverallPct = tradePct;
-          worstTrade = { symbol: t.symbol, pl: t.realized_pl, pct: round2(tradePct) };
-        }
-      }
-
-      const plTWD = toTWD(t.realized_pl, t.currency, rate);
-      tradePLs.ALL.push(plTWD);
-      (tradePLs[t.market] || tradePLs.US).push(plTWD);
-    }
-
-    const avgReturnPct = totalCost > 0 ? (totalRealizedPL / totalCost) * 100 : 0;
-
-    byStock.push({
-      symbol: sym,
-      market: meta.market,
-      total_trades: trades.length,
-      total_shares_sold: totalShares,
-      total_revenue: round2(totalRevenue),
-      total_cost: round2(totalCost),
-      total_realized_pl: round2(totalRealizedPL),
-      avg_return_pct: round2(avgReturnPct),
-      best_trade_pct: pcts.length ? round2(Math.max(...pcts)) : null, // null: only 配股 sales
-      worst_trade_pct: pcts.length ? round2(Math.min(...pcts)) : null,
-      currency: meta.currency,
-    });
-
-    if (meta.currency === 'USD') {
-      overallPLUSD += totalRealizedPL;
-      overallPLTWD += totalRealizedPL * rate;
-    } else {
-      overallPLTWD += totalRealizedPL;
-    }
-  }
-
-  // SUM(amount) GROUP BY symbol, market, currency ORDER BY symbol
-  const groups = new Map();
-  for (const d of db.where('dividends', (d) => !yearFilter || d.date.slice(0, 4) === yearFilter)) {
-    const k = `${d.symbol}\u0000${d.market}\u0000${d.currency}`;
-    const g = groups.get(k) || { symbol: d.symbol, market: d.market, currency: d.currency, total: 0 };
-    g.total += d.amount;
-    groups.set(k, g);
-  }
-  const dividends = [...groups.values()]
-    .sort((a, b) => cmp(a.symbol, b.symbol) || cmp(a.market, b.market) || cmp(a.currency, b.currency));
-
+/** The sells of one stock: totals in its own currency, plus the P&L in TWD (to compare stocks). `trades` oldest first. */
+function soldStock(trades, rate) {
+  const { symbol, market, currency } = trades[0];
+  const sum = (f) => trades.reduce((s, t) => s + f(t), 0);
+  const pcts = trades.map(sellReturnPct).filter((p) => p != null); // null: no real cost (配股), left out of best / worst
+  const pl = sum((t) => t.realized_pl);
+  const cost = sum(sellCostBasis);
   return {
-    dividends,
-    by_stock: byStock,
-    overall: {
-      total_realized_pl_usd: round2(overallPLUSD),
-      total_realized_pl_twd: round2(overallPLTWD),
-      usd_twd_rate: rate,
-      best_trade: bestTrade,
-      worst_trade: worstTrade,
-    },
-    // Trade counts, win rate and trade quality per market (ALL / TW / US)
-    trade_stats: Object.fromEntries(Object.entries(tradePLs).map(([m, pls]) => [m, tradeStats(pls)])),
-    years: [...yearSet].sort().reverse(),
+    symbol, market, currency,
+    total_trades: trades.length,
+    total_shares_sold: sum((t) => t.shares),
+    last_sold: trades.at(-1).date,
+    total_revenue: round2(sum((t) => t.shares * t.price)),
+    total_cost: round2(cost),
+    total_realized_pl: round2(pl),
+    realized_pl_twd: round2(toTWD(pl, currency, rate)),
+    avg_return_pct: pcts.length && cost > 0 ? round2(pl / cost * 100) : null,
+    best_trade_pct: pcts.length ? round2(Math.max(...pcts)) : null,
+    worst_trade_pct: pcts.length > 1 ? round2(Math.min(...pcts)) : null, // one sale isn't both best and worst
+  };
+}
+
+const receivedTWD = (dividends, rate) => dividends.reduce((s, d) => s + toTWD(d.amount, d.currency, rate), 0);
+
+/** 已實現損益 and dividends of these records together (TWD), with tradeStats and the best / worst sale. */
+function realizedTotals(sells, dividends, rate) {
+  const realized = realizedTWD(sells, rate);
+  const cost = sells.reduce((s, t) => s + toTWD(sellCostBasis(t), t.currency, rate), 0);
+  const received = receivedTWD(dividends, rate);
+  const ranked = sells.map((t) => ({ symbol: t.symbol, date: t.date, pct: sellReturnPct(t) }))
+    .filter((t) => t.pct != null).sort((a, b) => b.pct - a.pct);
+  return {
+    ...tradeStats(sells.map((t) => toTWD(t.realized_pl, t.currency, rate))),
+    realized: round2(realized),
+    return_pct: ranked.length && cost > 0 ? round2(realized / cost * 100) : null,
+    dividends: round2(received),
+    dividend_count: dividends.length,
+    total: round2(realized + received),
+    best: ranked[0] || null,
+    worst: ranked.length > 1 ? ranked.at(-1) : null,
+  };
+}
+
+/**
+ * 已實現損益 of the self account, optionally for one year ('' = all): per stock (biggest gain first), and per
+ * market (`markets`.ALL / TW / US) the totals plus every year's, whichever year is asked for. US amounts at the
+ * current rate. Shared by the 損益 page and the AI prompt.
+ */
+export function summarizeRealized(year = '') {
+  const rate = storedUSDTWDRate();
+  const sells = db.where('stock_transactions', (t) => t.action === 'SELL' && t.account_id == null)
+    .sort((a, b) => cmp(a.date, b.date) || a.id - b.id);
+  const dividends = db.all('dividends');
+  const yearsOf = (rows) => [...new Set(rows.map((r) => r.date.slice(0, 4)).filter((y) => y.length === 4))].sort().reverse();
+  const inYear = (rows, y) => (y ? rows.filter((r) => r.date.slice(0, 4) === y) : rows);
+
+  const markets = {};
+  for (const m of ['ALL', 'TW', 'US']) {
+    const [s, d] = [sells, dividends].map((rows) => (m === 'ALL' ? rows : rows.filter((r) => r.market === m)));
+    markets[m] = {
+      ...realizedTotals(inYear(s, year), inYear(d, year), rate),
+      years: yearsOf([...s, ...d]).map((y) => {
+        const sold = inYear(s, y);
+        const realized = realizedTWD(sold, rate);
+        const received = receivedTWD(inYear(d, y), rate);
+        return { year: y, realized: round2(realized), dividends: round2(received), total: round2(realized + received), trades: sold.length };
+      }),
+    };
+  }
+
+  const bySymbol = new Map();
+  for (const t of inYear(sells, year)) {
+    if (!bySymbol.has(t.symbol)) bySymbol.set(t.symbol, []);
+    bySymbol.get(t.symbol).push(t);
+  }
+  return {
+    by_stock: [...bySymbol.values()].map((trades) => soldStock(trades, rate))
+      .sort((a, b) => b.realized_pl_twd - a.realized_pl_twd || cmp(a.symbol, b.symbol)),
+    markets,
+    years: markets.ALL.years.map((y) => y.year),
   };
 }
 

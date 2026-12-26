@@ -131,11 +131,6 @@ function fmtPrice(n, currency) {
   return (currency === 'USD' ? '$' : 'NT$') + fmtNum(n, 2);
 }
 
-/** Convert a native-currency amount to TWD */
-function toTWD(n, currency, rate) {
-  return currency === 'USD' ? n * rate : n;
-}
-
 /** Format P&L in native currency, with sign */
 function fmtPLCur(n, currency) {
   if (n == null || isNaN(n)) return '--';

@@ -875,7 +875,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   }
 }
 
-/* Small heading over a row of stat cards (已實現損益: 損益 / 交易品質) */
+/* Small heading over a row of stat cards (年度總覽) */
 .stats-group-label {
   font-size: 0.8rem;
   font-weight: 600;
@@ -1197,6 +1197,10 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 }
 
 .rpl-controls { margin-bottom: 16px; }
+/* 每年損益: year, bar, amount; what it's made of under the bar */
+.cat-row.rpl-year { grid-template-columns: 2.6em minmax(0, 1fr) minmax(5.5em, auto); font-variant-numeric: tabular-nums; }
+.rpl-year > :nth-child(3) { text-align: right; }
+.rpl-year-parts { grid-column: 2 / -1; font-size: 0.8rem; color: var(--text-secondary); }
 
 /* A few numbers in a grid (fact() in ui/core.js): label, value, a line under it */
 .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0.75rem 0 1rem; }
@@ -2239,8 +2243,8 @@ body[data-tab="expenses"] .fab { display: flex; }
 .cat-set-row.is-hidden .cat-set-name { color: var(--text-muted); }
 .cat-set-merge { display: inline-flex; align-items: center; gap: 6px; }
 .inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
-#div-grid { row-gap: 0; } /* the cards bring their own margin */
-#div-grid:has(> .card[hidden]) { grid-template-columns: 1fr; } /* only one of the two has something to show */
+.cards-2 { row-gap: 0; } /* the cards bring their own margin */
+.cards-2:has(> .card[hidden]) { grid-template-columns: 1fr; } /* only one of the two has something to show */
 #div-ex-near .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 div > .inline-edit:only-child { padding-left: 0; }
 .runway-edit { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }
@@ -2362,9 +2366,11 @@ div > .inline-edit:only-child { padding-left: 0; }
   color: var(--text-secondary);
 }
 
+/* a row that opens the 個股 window (持倉, 損益) */
+tr[data-symbol] { cursor: pointer; }
+
 /* 持倉: a row opens the 個股 window. Phones: three short lines a stock, name | value,
    price and today | P&L, shares and 均價 | P&L %; the .h-wide details are in the window. */
-.holdings-table tr[data-symbol] { cursor: pointer; }
 .mg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; font-variant-numeric: tabular-nums; }
 .mg-row strong ~ span { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
 @media (max-width: 599px) {

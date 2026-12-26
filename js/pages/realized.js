@@ -1,152 +1,116 @@
-// 股票 › 損益（已實現損益）。
+// 股票 › 損益（已實現損益＋股利）。數字都來自 js/server/stocks.js 的 summarizeRealized。
 
-let _rplData = null; // cached realized P&L data
-let _rplFilter = 'ALL'; // the market shown
-let _rplMarketPick = 'ALL'; // the one the user picked: kept through a year with only one market
-let _rplYear = 'ALL';
-let _rplYears = [];
+let _rplData = null;
 
-async function loadRealizedSummary() {
+/** The picked year's numbers. Also called after a trade is saved, wherever the user is. */
+async function loadRealized() {
+  const sel = document.getElementById('rpl-year');
+  const year = sel.value;
   try {
-    const year = _rplYear;
-    const data = await api('/api/transactions/summary' + (year === 'ALL' ? '' : '?year=' + year));
-    if (year !== _rplYear) return; // another year was picked meanwhile: its own load draws it
+    const data = await api(`/api/transactions/summary${year ? `?year=${year}` : ''}`);
+    if (sel.value !== year) return; // another year was picked meanwhile: its own load draws it
     _rplData = data;
-    // Year list comes from the server unfiltered, so keep it when a year is selected
-    if (_rplYear === 'ALL' || _rplYears.length === 0) _rplYears = _rplData.years || [];
-    renderRplYearButtons();
-    renderRplMarketButtons();
-    renderRealizedSummary();
   } catch (err) {
-    showToast('載入已實現損益失敗: ' + err.message, 'error');
-  }
-}
-
-function renderRplYearButtons() {
-  fillSegments(document.getElementById('rpl-year-filter'), [['ALL', '全部年度'], ..._rplYears.map(y => [String(y), String(y)])], String(_rplYear));
-}
-
-/** 全部／台股／美股 only when both markets have sales or dividends: with one market 全部 is the same thing */
-function renderRplMarketButtons() {
-  const markets = new Set([...(_rplData.by_stock || []), ...(_rplData.dividends || [])].map(r => r.market));
-  const sel = document.getElementById('rpl-market');
-  const single = markets.size < 2;
-  sel._seg.hidden = single; // the button row segmentSelect built at startup
-  sel.value = _rplFilter = single ? 'ALL' : _rplMarketPick;
-}
-
-function filterRealizedYear(year) {
-  _rplYear = year;
-  loadRealizedSummary();
-}
-
-function filterRealizedPL(market) {
-  _rplFilter = _rplMarketPick = market;
-  renderRealizedSummary();
-}
-
-/** 勝率、獲利因子、平均賺／平均賠、每筆期望值: how big the wins are next to the losses, not just how many. */
-function renderTradeQuality(ts) {
-  setStat('rpl-winrate',
-    ts.trades ? `${ts.win_rate.toFixed(1)}%` : '--',
-    `${ts.trades} 筆：勝 ${ts.wins} / 負 ${ts.losses}${ts.flat ? ' / 平 ' + ts.flat : ''}`);
-  const any = ts.wins || ts.losses; // only flat trades (or none): nothing to compare
-  // Profit factor: < 1 loses money overall, 1–1.5 thin, ≥ 2 strong
-  const pf = ts.profit_factor;
-  const pfCls = pf < 1 ? 'negative' : pf >= 2 ? 'positive' : '';
-  setStat('rpl-pf',
-    !any ? '--' : pf == null ? '<span class="positive">無虧損</span>' : `<span class="${pfCls}">${pf.toFixed(2)}</span>`,
-    !any ? '' : ts.losses ? `總賺 ${fmt(ts.gross_profit)} ÷ 總賠 ${fmt(ts.gross_loss)}` : '還沒有賠錢的交易');
-  const win = ts.wins ? `<span class="positive">+${fmt(ts.avg_win)}</span>` : '--';
-  const loss = ts.losses ? `<span class="negative">−${fmt(ts.avg_loss)}</span>` : '--';
-  setStat('rpl-payoff',
-    any ? `${win} <span class="text-muted">/</span> ${loss}` : '--',
-    ts.payoff != null ? `賺賠比 ${ts.payoff.toFixed(2)}${ts.payoff < 1 ? '：平均賺的比賠的少' : ''}` : '');
-  setStat('rpl-exp',
-    ts.trades ? plSpan(ts.expectancy, fmtPL) : '--',
-    ts.trades ? '平均每筆賣出（NT$）' : '');
-}
-
-function renderRealizedSummary() {
-  if (!_rplData) return;
-
-  const allStocks = _rplData.by_stock || [];
-  const stocks = _rplFilter === 'ALL' ? allStocks : allStocks.filter(s => s.market === _rplFilter);
-
-  // Recalculate stats for filtered data
-  let totalPLTwd = 0, totalCostTwd = 0;
-  let bestTrade = null, worstTrade = null;
-
-  // We need the exchange rate for USD→TWD conversion
-  const rate = _rplData.overall?.usd_twd_rate || 32;
-
-  stocks.forEach(s => {
-    const plTwd = toTWD(s.total_realized_pl, s.currency, rate);
-    totalPLTwd += plTwd;
-    totalCostTwd += toTWD(s.total_cost, s.currency, rate);
-
-    // null: every sale of this stock had no real cost (配股), so there is no % to compare
-    if (s.best_trade_pct != null && (!bestTrade || s.best_trade_pct > bestTrade.pct)) {
-      bestTrade = { symbol: s.symbol, pct: s.best_trade_pct };
-    }
-    if (s.worst_trade_pct != null && (!worstTrade || s.worst_trade_pct < worstTrade.pct)) {
-      worstTrade = { symbol: s.symbol, pct: s.worst_trade_pct };
-    }
-  });
-
-  // Per-trade figures for the selected market (js/server/stocks.js tradeStats)
-  const ts = _rplData.trade_stats[_rplFilter];
-
-  // Render stats cards
-  const totalPct = totalCostTwd > 0 ? (totalPLTwd / totalCostTwd) * 100 : 0;
-  setStat('rpl-total',
-    plSpan(totalPLTwd), `報酬率 ${plSpan(totalPct, fmtPct)}`);
-  renderTradeQuality(ts);
-
-  const divTwd = (_rplData.dividends || [])
-    .filter(d => _rplFilter === 'ALL' || d.market === _rplFilter)
-    .reduce((sum, d) => sum + toTWD(d.total, d.currency, rate), 0);
-  setStat('rpl-div', divTwd ? `<span class="positive">${fmtTWD(divTwd)}</span>` : '--');
-  const withDiv = totalPLTwd + divTwd;
-  setStat('rpl-total-div', plSpan(withDiv), '已實現損益 ＋ 股利');
-  if (bestTrade) {
-    const worst = worstTrade ? ` · 最差 ${escapeHtml(stockText(worstTrade.symbol))} ${plSpan(worstTrade.pct, fmtPct)}` : '';
-    setStat('rpl-best', plSpan(bestTrade.pct, fmtPct), escapeHtml(stockText(bestTrade.symbol)) + worst);
-  } else {
-    setStat('rpl-best', '--');
-  }
-
-  // Render table
-  const tbody = document.getElementById('rpl-stock-body');
-  if (stocks.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty-state">此分類無已實現損益紀錄</td></tr>';
-    document.getElementById('rpl-stock-total-pl').textContent = '--';
-    document.getElementById('rpl-stock-avg-return').textContent = '--';
+    showToast('載入損益失敗: ' + err.message, 'error');
     return;
   }
+  fillYearFilter(sel, _rplData.years, '全部年度');
+  if (sel.value !== year) return loadRealized(); // that year's last record was deleted: back to 全部年度
+  // 全部／台股／美股 only when both have something: with one market 全部 is the same thing
+  const market = document.getElementById('rpl-market');
+  const { TW, US } = _rplData.markets;
+  market._seg.hidden = !TW.years.length || !US.years.length; // the button row segmentSelect built at startup
+  if (market._seg.hidden) market.value = 'ALL';
+  renderRealized();
+}
 
-  tbody.innerHTML = stocks.map(s => {
-    const fc = s.currency === 'TWD' ? fmtTWD : fmtUSD;
+const plNT = (v) => plSpan(v, x => fmtPLCur(x, 'TWD'));
+
+function renderRealized() {
+  if (!_rplData) return;
+  const m = _rplData.markets[document.getElementById('rpl-market').value];
+  setStat('rpl-total', m.trades ? plNT(m.realized) : '--',
+    !m.trades ? '沒有賣出' : m.return_pct == null ? '' : `報酬率 ${plSpan(m.return_pct, fmtPct)}`);
+  setStat('rpl-div', m.dividend_count ? plNT(m.dividends) : '--', m.dividend_count ? `${m.dividend_count} 筆` : '沒有股利');
+  setStat('rpl-total-div', m.trades || m.dividend_count ? plNT(m.total) : '--');
+  setStat('rpl-winrate', m.trades ? `${m.win_rate.toFixed(1)}%` : '--',
+    m.trades ? `賣 ${m.trades} 筆：賺 ${m.wins}・賠 ${m.losses}${m.flat ? `・平 ${m.flat}` : ''}` : '');
+  renderRealizedYears(m.years);
+  renderTradeQuality(m);
+  renderRealizedStocks();
+}
+
+/** 每年損益: a bar per year, tapped to pick that year for the page. */
+function renderRealizedYears(years) {
+  document.getElementById('rpl-years-card').hidden = years.length < 2;
+  const picked = document.getElementById('rpl-year').value;
+  const max = Math.max(...years.map(y => Math.abs(y.total))) || 1;
+  document.getElementById('rpl-years').innerHTML = years.map(y => `
+    <button type="button" class="cat-row rpl-year${y.year === picked ? ' active' : ''}" aria-pressed="${y.year === picked}" onclick="pickRealizedYear('${y.year}')">
+      <strong>${y.year}</strong>
+      <span class="source-bar cat-track" aria-hidden="true"><span style="width:${Math.abs(y.total) / max * 100}%;--cat-color:var(--${y.total < 0 ? 'red' : 'green'})"></span></span>
+      <strong>${plSpan(y.total, fmtPL)}</strong>
+      <span class="rpl-year-parts">${[y.trades ? `賣股 ${plSpan(y.realized, signedWan)}` : '', y.dividends ? `股利 ${plSpan(y.dividends, signedWan)}` : ''].filter(Boolean).join(' · ')}</span>
+    </button>`).join('');
+}
+
+function pickRealizedYear(year) {
+  const sel = document.getElementById('rpl-year');
+  sel.value = sel.value === year ? '' : year;
+  loadRealized();
+}
+
+/** 交易品質: how big the wins are next to the losses, not just how many (tradeStats). */
+function renderTradeQuality(m) {
+  document.getElementById('rpl-quality-card').hidden = !m.trades;
+  if (!m.trades) return;
+  document.getElementById('rpl-quality-hint').textContent = m.trades < 10
+    ? `只有 ${m.trades} 筆賣出，一筆大的就會改變這些數字，先當參考。` : '賺的時候賺多少、賠的時候賠多少，比勝率更重要。';
+  const side = (what, n, avg) => (n ? `平均${what} ${fmtWan(avg)}` : `沒有${what}的`);
+  const which = (t) => `${escapeHtml(stockText(t.symbol))}・${recentDate(t.date)}`;
+  document.getElementById('rpl-quality').innerHTML = [
+    fact('賺賠比', m.payoff == null ? '--' : `${m.payoff.toFixed(2)} 倍`, `${side('賺', m.wins, m.avg_win)} / ${side('賠', m.losses, m.avg_loss)}`,
+      '平均賺一筆的金額 ÷ 平均賠一筆的金額。&#10;小於 1 就是「賺小賠大」，勝率要很高才不會賠錢。'),
+    fact('獲利因子', m.profit_factor == null ? '--' : m.profit_factor.toFixed(2),
+      m.losses ? `總賺 ${fmtWan(m.gross_profit)} ÷ 總賠 ${fmtWan(m.gross_loss)}` : '還沒有賠錢的交易',
+      '所有賺錢交易的總獲利 ÷ 所有賠錢交易的總虧損（Profit Factor）。&#10;小於 1 代表整體在賠錢；1～1.5 偏薄；2 以上算強。'),
+    fact('平均每筆', plNT(m.expectancy), '每賣一筆平均賺或賠',
+      '已實現損益 ÷ 賣出筆數（Expectancy，期望值）。&#10;正數才代表照這樣交易長期會賺。'),
+    fact('最好的一筆', m.best ? plSpan(m.best.pct, fmtPct) : '--',
+      m.best ? `${which(m.best)}${m.worst ? `<br>最差 ${plSpan(m.worst.pct, fmtPct)} ${which(m.worst)}` : ''}` : ''),
+  ].join('');
+}
+
+// by_stock comes biggest gain first
+const RPL_SORTS = {
+  gain: () => 0,
+  loss: (a, b) => a.realized_pl_twd - b.realized_pl_twd,
+  recent: (a, b) => b.last_sold.localeCompare(a.last_sold),
+};
+
+/** 各股已實現損益: a row opens the 個股 window. */
+function renderRealizedStocks() {
+  if (!_rplData) return;
+  const market = document.getElementById('rpl-market').value;
+  const stocks = _rplData.by_stock.filter(s => market === 'ALL' || s.market === market)
+    .sort(RPL_SORTS[document.getElementById('rpl-sort').value]);
+  document.getElementById('rpl-stock-count').textContent = stocks.length ? `${stocks.length} 檔` : '';
+  document.getElementById('rpl-stock-body').innerHTML = stocks.length ? stocks.map(s => {
+    const cur = s.currency;
     return `
-      <tr>
+      <tr data-symbol="${escapeAttr(s.symbol)}">
         <td>${symLinkHTML(s.symbol, true)}</td>
-        <td>${s.market === 'TW' ? '台股' : '美股'}</td>
-        <td>${s.total_trades}</td>
-        <td>${fmt(s.total_shares_sold)}</td>
-        <td>${fc(s.total_revenue)}</td>
-        <td>${fc(s.total_cost)}</td>
-        <td class="${plClass(s.total_realized_pl)}"><strong>${fc(s.total_realized_pl)}</strong></td>
-        <td class="${plClass(s.avg_return_pct)}">${fmtPct(s.avg_return_pct)}</td>
-        <td class="${plClass(s.best_trade_pct)}">${fmtPct(s.best_trade_pct)}</td>
-        <td class="${plClass(s.worst_trade_pct)}">${fmtPct(s.worst_trade_pct)}</td>
-      </tr>
-    `;
-  }).join('');
+        <td><strong>${plSpan(s.total_realized_pl, v => fmtPLCur(v, cur))}</strong>${cur === 'USD' ? `<span class="cell-sub">約台幣 ${signedWan(s.realized_pl_twd)}</span>` : ''}</td>
+        <td>${s.avg_return_pct == null ? '--' : plSpan(s.avg_return_pct, fmtPct)}</td>
+        <td>${s.total_trades} 次・${fmt(s.total_shares_sold)} 股</td>
+        <td>${recentDate(s.last_sold)}</td>
+        <td>${fmtCur(s.total_cost, cur)}</td>
+        <td>${fmtCur(s.total_revenue, cur)}</td>
+        <td>${s.worst_trade_pct != null ? `最好 ${plSpan(s.best_trade_pct, fmtPct)}<span class="cell-sub">最差 ${plSpan(s.worst_trade_pct, fmtPct)}</span>` : '--'}</td>
+      </tr>`;
+  }).join('') : '<tr><td colspan="8" class="empty-state">沒有賣出紀錄</td></tr>';
+}
 
-  // Footer totals
-  document.getElementById('rpl-stock-total-pl').innerHTML =
-    `<strong class="${plClass(totalPLTwd)}">${fmtTWD(totalPLTwd)}</strong>`;
-
-  document.getElementById('rpl-stock-avg-return').innerHTML =
-    `<strong class="${plClass(totalPct)}">${fmtPct(totalPct)}</strong>`;
+function initRealized() {
+  onRowOpen(document.getElementById('rpl-stock-body'), openStockModal, 'symbol');
 }

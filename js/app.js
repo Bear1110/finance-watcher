@@ -106,7 +106,7 @@ function onPrivacyChange() {
 const STOCKS_SUBTAB_LOADERS = {
   holdings: [loadHoldings],
   performance: [loadXirr, loadPerformance, loadDataCheckBadge],
-  realized: [loadRealizedSummary],
+  realized: [loadRealized],
   portfolio: [loadPortfolioAnalysis],
   transactions: [loadTransactions],
   dividends: [loadDividends],
@@ -168,6 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
   loadStockNames().finally(navigate);
 
   initHoldings();
+  initRealized();
   initListTables();
 
   // Refresh USD/TWD in the background (best-effort, won't block the first paint). Redraw the

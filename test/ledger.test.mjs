@@ -127,13 +127,35 @@ test('GET /api/transactions/summary groups sells by symbol', async () => {
   const all = await call('GET', '/api/transactions/summary');
   assert.deepEqual(all.years, ['2026', '2025']);
   assert.equal(all.by_stock[0].total_trades, 2);
-  assert.equal(all.trade_stats.ALL.win_rate, 50);
-  assert.equal(all.trade_stats.ALL.trades, 2);
-  assert.equal(all.trade_stats.TW.profit_factor, 1);
-  assert.equal(all.trade_stats.US.trades, 0);
+  assert.equal(all.markets.ALL.win_rate, 50);
+  assert.equal(all.markets.ALL.trades, 2);
+  assert.equal(all.markets.TW.profit_factor, 1);
+  assert.equal(all.markets.US.trades, 0);
   const y = await call('GET', '/api/transactions/summary?year=2025');
-  assert.equal(y.trade_stats.ALL.trades, 1);
-  assert.equal(y.overall.best_trade.pct, 10);
+  assert.equal(y.markets.ALL.trades, 1);
+  assert.equal(y.markets.ALL.best.pct, 10);
+});
+
+test('realized summary: markets add up in TWD, every year is listed, biggest gain first', async () => {
+  db._reset({
+    settings: [{ id: 1, key: 'usd_twd_rate', value: '30' }],
+    stock_transactions: [
+      { id: 1, symbol: 'A.TW', market: 'TW', currency: 'TWD', action: 'SELL', shares: 10, price: 90, fee: 0, tax: 0, realized_pl: -100, date: '2025-05-01' },
+      { id: 2, symbol: 'B', market: 'US', currency: 'USD', action: 'SELL', shares: 1, price: 50, fee: 0, tax: 0, realized_pl: 10, date: '2026-05-01' },
+      { id: 3, symbol: 'M', market: 'US', currency: 'USD', action: 'SELL', shares: 1, price: 50, fee: 0, tax: 0, realized_pl: 40, date: '2026-05-01', account_id: 7 }, // managed account: not mine
+    ],
+    dividends: [{ id: 1, symbol: 'C.TW', market: 'TW', currency: 'TWD', amount: 500, date: '2024-07-01' }],
+  });
+  const all = await call('GET', '/api/transactions/summary');
+  assert.deepEqual(all.by_stock.map((s) => [s.symbol, s.realized_pl_twd]), [['B', 300], ['A.TW', -100]]);
+  const { ALL, TW, US } = all.markets;
+  assert.deepEqual([ALL.realized, ALL.dividends, ALL.total], [200, 500, 700]);
+  assert.deepEqual([TW.total, US.total], [400, 300]);
+  assert.equal(ALL.return_pct, 9.09); // 200 ÷ (1000 + 40 × 30)
+  assert.deepEqual(all.years, ['2026', '2025', '2024']); // 2024 had dividends only
+  const y = await call('GET', '/api/transactions/summary?year=2024');
+  assert.deepEqual([y.markets.ALL.trades, y.markets.ALL.return_pct, y.markets.ALL.total, y.by_stock.length], [0, null, 500, 0]);
+  assert.deepEqual(y.markets.ALL.years, ALL.years); // the year list doesn't depend on the year picked
 });
 
 test('POST /api/stocks imports a holding as a transfer BUY', async () => {

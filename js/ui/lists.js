@@ -41,7 +41,7 @@ function initListTables() {
 
 /**
  * Tapping a row inside `box` opens what it stands for: open(its data-<key>). Links and buttons in the row keep
- * their own tap; Enter on a focused table row works too. ListSelect lists, 收支「最近 7 天」, 持倉.
+ * their own tap; Enter on a focused table row works too. ListSelect lists, 收支「最近 7 天」, 持倉, 損益.
  */
 function onRowOpen(box, open, key = 'sel') {
   box.addEventListener('click', (e) => {

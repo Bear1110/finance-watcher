@@ -415,91 +415,79 @@
 
       <!-- 損益 Sub-tab: realized P&L -->
       <div id="subtab-realized" class="subtab-content">
-        <!-- Market and year filters -->
         <div class="chart-controls rpl-controls">
-          <select id="rpl-market" data-segmented aria-label="市場" onchange="filterRealizedPL(this.value)">
+          <select id="rpl-market" data-segmented aria-label="市場" onchange="renderRealized()">
             <option value="ALL">全部</option>
             <option value="TW">台股</option>
             <option value="US">美股</option>
           </select>
-          <select id="rpl-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="filterRealizedYear(this.value)"></select>
+          <select id="rpl-year" data-segmented="6" data-more="更早" aria-label="年度" onchange="loadRealized()"></select>
         </div>
-        <div class="stats-group-label">損益</div>
         <div class="dash-stats">
           <div class="stat-card">
-            <div class="stat-label">已實現損益</div>
+            <div class="stat-label" title="賣出價款 − 手續費 − 稅 − 買進成本，先買的先賣。&#10;這一頁的美股損益和股利都用現在的匯率換算台幣；「績效」和年度總覽用當天的匯率，數字會有一點不同。">已實現損益 ⓘ</div>
             <div class="stat-value" id="rpl-total">--</div>
             <div class="stat-sub" id="rpl-total-sub"></div>
           </div>
           <div class="stat-card">
             <div class="stat-label">股利收入</div>
             <div class="stat-value" id="rpl-div">--</div>
+            <div class="stat-sub" id="rpl-div-sub"></div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">含股利總損益</div>
+            <div class="stat-label">含股利合計</div>
             <div class="stat-value" id="rpl-total-div">--</div>
-            <div class="stat-sub" id="rpl-total-div-sub"></div>
+            <div class="stat-sub">已實現＋股利，不含還沒賣的</div>
           </div>
-          <div class="stat-card">
-            <div class="stat-label">最佳交易</div>
-            <div class="stat-value" id="rpl-best">--</div>
-            <div class="stat-sub" id="rpl-best-sub"></div>
-          </div>
-        </div>
-        <div class="stats-group-label">交易品質</div>
-        <div class="dash-stats">
           <div class="stat-card">
             <div class="stat-label">勝率</div>
             <div class="stat-value" id="rpl-winrate">--</div>
             <div class="stat-sub" id="rpl-winrate-sub"></div>
           </div>
-          <div class="stat-card">
-            <div class="stat-label" title="Profit Factor：所有賺錢交易的總獲利 ÷ 所有賠錢交易的總虧損。&#10;小於 1 代表整體在賠錢；1～1.5 偏薄；2 以上算強。">獲利因子 ⓘ</div>
-            <div class="stat-value" id="rpl-pf">--</div>
-            <div class="stat-sub" id="rpl-pf-sub"></div>
+        </div>
+        <div class="grid-2 cards-2">
+          <div class="card" id="rpl-years-card" hidden>
+            <div class="card-header">
+              <h3>每年損益</h3>
+            </div>
+            <p class="form-hint card-hint">已實現損益＋股利。點一年只看那一年，再點一次看全部。</p>
+            <div class="cat-rank" id="rpl-years"></div>
           </div>
-          <div class="stat-card">
-            <div class="stat-label" title="賺錢的交易平均賺多少／賠錢的交易平均賠多少（台幣）。&#10;賺賠比 = 平均賺 ÷ 平均賠；勝率高但賺賠比很低，就是「賺小賠大」。">平均賺 / 平均賠 ⓘ</div>
-            <div class="stat-value" id="rpl-payoff">--</div>
-            <div class="stat-sub" id="rpl-payoff-sub"></div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label" title="Expectancy：平均每一筆賣出交易賺（或賠）多少台幣，&#10;= 已實現損益 ÷ 交易筆數 = 勝率 × 平均賺 − 敗率 × 平均賠。&#10;正數才代表照這樣交易長期會賺。">每筆期望值 ⓘ</div>
-            <div class="stat-value" id="rpl-exp">--</div>
-            <div class="stat-sub" id="rpl-exp-sub"></div>
+          <div class="card" id="rpl-quality-card" hidden>
+            <div class="card-header">
+              <h3>交易品質</h3>
+            </div>
+            <p class="form-hint card-hint" id="rpl-quality-hint"></p>
+            <div class="facts" id="rpl-quality"></div>
           </div>
         </div>
 
-        <!-- Per-stock breakdown -->
         <div class="card">
           <div class="card-header">
-            <h3>各股損益明細</h3>
+            <h3>各股已實現損益 <small class="card-meta" id="rpl-stock-count"></small></h3>
+            <div class="header-actions">
+              <select id="rpl-sort" data-segmented aria-label="排序" onchange="renderRealizedStocks()">
+                <option value="gain">賺最多</option>
+                <option value="loss">賠最多</option>
+                <option value="recent">最近賣</option>
+              </select>
+            </div>
           </div>
           <div class="table-wrap">
             <table class="m-list">
               <thead>
                 <tr>
                   <th data-m="top">股票</th>
-                  <th data-m="hide">市場</th>
-                  <th>交易次數</th>
-                  <th>賣出股數</th>
-                  <th>總收入</th>
-                  <th>總成本</th>
-                  <th data-m="end">已實現損益</th>
-                  <th>平均報酬率</th>
-                  <th>最佳 %</th>
-                  <th>最差 %</th>
+                  <th data-m="end">損益</th>
+                  <th>報酬率</th>
+                  <th>賣出</th>
+                  <th data-short="最近一次">最近賣出</th>
+                  <th data-m="hide">成本</th>
+                  <th data-m="hide">賣得</th>
+                  <th data-m="hide">單筆</th>
                 </tr>
               </thead>
               <tbody id="rpl-stock-body"></tbody>
-              <tfoot id="rpl-stock-foot">
-                <tr>
-                  <td colspan="6" data-m="top"><strong>合計</strong></td>
-                  <td id="rpl-stock-total-pl" data-m="end"></td>
-                  <td id="rpl-stock-avg-return"></td>
-                  <td colspan="2"></td>
-                </tr>
-              </tfoot>
             </table>
           </div>
         </div>
@@ -603,7 +591,7 @@
             <p class="form-hint chart-note">某檔的持股數明顯偏高時，通常是「匯入持倉」的買入日期不是實際買進日，可到「交易」修正日期。</p>
           </div>
         </div>
-        <div class="grid-2" id="div-grid">
+        <div class="grid-2 cards-2">
           <div class="card" id="div-fc-card" hidden>
             <div class="card-header">
               <h3 title="未來 12 個月會入帳的股利，由近到遠。已公告的除息日照公告（Yahoo 除息資料）；還沒公告的照過去一年的時間推估。&#10;入帳日 = 除息日 + 這檔過去的入帳天數（沒有紀錄時台股約 30 天、美股約 14 天）。&#10;已扣美股預扣稅、台股單筆 ≥ NT$20,000 的補充保費（ETF 依最近一次查到的配息組成）；美金依現行匯率換算。&#10;還沒公告的金額是去年同期的每股配息 × 現在的股數，每年會變，只當參考。">接下來的股利 ⓘ</h3>

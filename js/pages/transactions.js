@@ -27,7 +27,7 @@ function onTxSaved() {
 /** Pages built from the trades (besides the list itself) after trades were saved or deleted. */
 function reloadLedgerViews() {
   loadHoldings();
-  loadRealizedSummary();
+  loadRealized();
 }
 
 document.getElementById('modal-tx')?.addEventListener('close', () => {
