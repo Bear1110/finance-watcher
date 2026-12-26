@@ -69,7 +69,7 @@
   <script id="gis" src="https://accounts.google.com/gsi/client" async></script>
 </head>
 <body>
-  <!-- 眼睛圖示直接寫在 HTML，不等 app.js 的圖示表，頁面一出現就看得到 -->
+  <!-- 眼睛圖示直接寫在 HTML，不等 js/ui/core.js 的圖示表，頁面一出現就看得到 -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></symbol>
@@ -1831,6 +1831,27 @@
   <!-- Floating add button, shown only on the 收支 tab (body[data-tab]) -->
   <button type="button" class="fab" data-tour="add-expense" onclick="openExpenseModal()" aria-label="新增收支紀錄" title="新增收支紀錄"><span data-icon="plus"></span></button>
 
+  <!-- 一般 script、照順序載入：共用工具（ui）→ 各頁（pages）→ app.js 啟動。新檔也要加進 sw.js 的 SHELL -->
+  <script src="js/ui/core.js"></script>
+  <script src="js/ui/charts.js"></script>
+  <script src="js/ui/controls.js"></script>
+  <script src="js/ui/forms.js"></script>
+  <script src="js/ui/stocks.js"></script>
+  <script src="js/ui/lists.js"></script>
+  <script src="js/ui/datacheck.js"></script>
+  <script src="js/pages/dashboard.js"></script>
+  <script src="js/pages/holdings.js"></script>
+  <script src="js/pages/performance.js"></script>
+  <script src="js/pages/realized.js"></script>
+  <script src="js/pages/dividends.js"></script>
+  <script src="js/pages/portfolio.js"></script>
+  <script src="js/pages/transactions.js"></script>
+  <script src="js/pages/expense-form.js"></script>
+  <script src="js/pages/expenses.js"></script>
+  <script src="js/pages/annual.js"></script>
+  <script src="js/pages/ai.js"></script>
+  <script src="js/pages/settings.js"></script>
+  <script src="js/pages/managed.js"></script>
   <script src="js/app.js"></script>
   <script src="js/tour.js"></script>
   <script type="module" src="js/main.js"></script>

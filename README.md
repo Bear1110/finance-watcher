@@ -16,7 +16,7 @@
 
 ```
 瀏覽器
- ├─ js/app.js            畫面與互動，透過 api('/api/...') 取資料
+ ├─ js/app.js、js/pages、js/ui  畫面與互動（啟動／各頁／共用），透過 api('/api/...') 取資料
  ├─ js/server/*.js       各功能的 handler；router.js 在瀏覽器裡回應 /api 路由（不走網路）
  │   └─ db.js            記憶體中的資料表 + localStorage，變更記為待同步
  ├─ js/cloud/            Google 登入（GIS token model）與試算表同步

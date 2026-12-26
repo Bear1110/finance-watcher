@@ -146,7 +146,7 @@ const STATUS_TEXT = {
 
 const SYNC_ICON = { synced: 'cloud-check', pending: 'cloud-up', syncing: 'cloud-sync' }; // the rest: cloud-off
 
-/** For the page (app.js 開始使用): signed in or not. */
+/** For the page (pages/dashboard.js 開始使用): signed in or not. */
 window.fwCloud = () => ({ email: sync.auth.getEmail() });
 
 function renderCloudStatus() {
@@ -277,7 +277,7 @@ Object.assign(window, {
 });
 
 window.localApiReady = Promise.resolve();
-window.calcInfo = calcInfo; // 算式欄位的即時結果（app.js initCalcInputs）跟存檔用同一個算法
+window.calcInfo = calcInfo; // 算式欄位的即時結果（ui/forms.js initCalcInputs）跟存檔用同一個算法
 
 document.getElementById('import-file')?.addEventListener('change', onImportFile);
 sync.onStatus(renderCloudStatus);

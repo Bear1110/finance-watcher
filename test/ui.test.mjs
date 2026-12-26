@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PAGE_SCRIPTS } from './sources.mjs';
 
-// DEVELOPMENT.md › UI 準則, checked over index.html and the HTML that js/app.js builds.
+// DEVELOPMENT.md › UI 準則, checked over index.html and the HTML that the page scripts build.
 const root = new URL('../', import.meta.url);
-const sources = ['index.html', 'js/app.js'].map((f) => [f, readFileSync(new URL(f, root), 'utf8')]);
+const sources = [['index.html', readFileSync(new URL('index.html', root), 'utf8')], ...PAGE_SCRIPTS];
 const lineOf = (src, i) => src.slice(0, i).split('\n').length;
 
 test('UI: a card header holds the title (with meta) and controls, no loose text', () => {
@@ -70,13 +71,14 @@ test('UI: tables are phone lists (.m-list) or grids that scroll sideways on purp
   }
 });
 
-test('app.js: no two top-level functions or consts share a name (a classic script: the later one silently replaces the first)', () => {
-  const src = readFileSync(new URL('js/app.js', root), 'utf8');
+test('no two top-level functions or consts share a name across the page scripts (classic scripts share one scope)', () => {
   const seen = new Map();
-  for (const m of src.matchAll(/^(?:async\s+)?(?:function\*?\s+|const\s+|let\s+)([A-Za-z_$][\w$]*)/gm)) {
-    const line = lineOf(src, m.index);
-    assert.ok(!seen.has(m[1]), `js/app.js:${line} ${m[1]} is already defined at line ${seen.get(m[1])}`);
-    seen.set(m[1], line);
+  for (const [file, src] of PAGE_SCRIPTS) {
+    for (const m of src.matchAll(/^(?:async\s+)?(?:function\*?\s+|class\s+|const\s+|let\s+)([A-Za-z_$][\w$]*)/gm)) {
+      const at = `${file}:${lineOf(src, m.index)}`;
+      assert.ok(!seen.has(m[1]), `${at} ${m[1]} is already defined at ${seen.get(m[1])}`);
+      seen.set(m[1], at);
+    }
   }
 });
 

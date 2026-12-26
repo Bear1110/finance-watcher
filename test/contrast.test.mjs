@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { PAGE_SCRIPTS } from './sources.mjs';
 
 const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
 const root = css.slice(css.indexOf(':root {'), css.indexOf('\n}', css.indexOf(':root {')));
@@ -48,12 +49,11 @@ test('網址列／啟動畫面的底色（theme-color）跟頁面底色 --bg-pri
   assert.equal(manifest.background_color.toLowerCase(), bg);
 });
 
-test('樣式表和 app.js 沒有寫死舊主題的顏色（改用 token、cssVar）', () => {
+test('樣式表和畫面程式沒有寫死舊主題的顏色（改用 token、cssVar）', () => {
   const body = css.slice(css.indexOf('\n}', css.indexOf(':root {')));
-  const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
   for (const old of ['#4e8cff', '#34d399', '#f87171', '#fbbf24', '#0f1724', '#1e2a3a', '#8a9ab5', 'color: #fff', '-rgb)']) {
     assert.ok(!body.toLowerCase().includes(old), `style.css 還有 ${old}`);
-    assert.ok(!app.toLowerCase().includes(old), `app.js 還有 ${old}`);
+    for (const [file, src] of PAGE_SCRIPTS) assert.ok(!src.toLowerCase().includes(old), `${file} 還有 ${old}`);
   }
 });
 

@@ -1839,7 +1839,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 
 /* Tap tooltips (initTapTips): info text with a title is tappable. cursor:pointer also matters on
    iOS, which only sends taps to elements that look clickable. */
-[title]:not(button):not(a):not(input):not(select):not(textarea) { cursor: pointer; } /* ≈ TIP_CONTROLS in app.js */
+[title]:not(button):not(a):not(input):not(select):not(textarea) { cursor: pointer; } /* ≈ TIP_CONTROLS in ui/controls.js */
 
 #tip-bubble {
   position: fixed;
@@ -2351,7 +2351,7 @@ div > .inline-edit:only-child { padding-left: 0; }
 
 /* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
 .tx-row:focus-visible, .tab-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; } /* inside a clipping box */
-/* 選取刪除 (ListSelect in app.js): the boxes and the bar only while the card is .selecting */
+/* 選取刪除 (ListSelect in ui/lists.js): the boxes and the bar only while the card is .selecting */
 .card:not(.selecting) .sel-col,
 .card:not(.selecting) .sel-box,
 .card:not(.selecting) .select-bar { display: none; }
@@ -2371,7 +2371,7 @@ div > .inline-edit:only-child { padding-left: 0; }
 .select-bar .inline-check { margin-bottom: 0; }
 .select-bar .select-delete { margin-left: auto; }
 
-/* A stock: code, then its name small and gray ("2330 台積電"; stockHTML in app.js) */
+/* A stock: code, then its name small and gray ("2330 台積電"; stockHTML in ui/stocks.js) */
 .sym-name {
   display: inline-block;
   max-width: 10em;
@@ -2445,7 +2445,7 @@ div > .inline-edit:only-child { padding-left: 0; }
 }
 
 /* Phones: list tables (.m-list) become one block per row instead of a sideways-scrolling table.
-   Cells carry their header as data-label and a role as data-m (labelListTable in app.js):
+   Cells carry their header as data-label and a role as data-m (labelListTable in ui/lists.js):
    top = first line, end = the number on its right, wide = its own line, act = buttons, hide = not shown. */
 @media (max-width: 599px) {
   .table-wrap:has(> .m-list) { overflow-x: visible; }

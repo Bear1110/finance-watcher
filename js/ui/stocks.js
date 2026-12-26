@@ -1,0 +1,105 @@
+// 股票共用：名稱、市場、交易標籤、更新報價。
+
+// ---- Stock names next to symbols ("2330 台積電"; js/server/names.js looks them up and caches them) ----
+let _stockNames = {}; // symbol -> name
+const _namesAsked = new Set(); // shown symbols that had no name (looked up once per visit)
+
+/** Yahoo's .TW / .TWO suffixes mean 台股. */
+const isTW = (s) => /\.TWO?$/.test(s);
+
+/** 台股 code without the .TW / .TWO suffix (2330.TW → 2330); other symbols unchanged. */
+const symCode = (s) => String(s || '').replace(/\.TWO?\b/g, '');
+
+/**
+ * Startup: the cached names before the first tab draws, then the user's own symbols that are
+ * missing or old are looked up in the background (the tab redraws if any name changed).
+ */
+async function loadStockNames() {
+  try {
+    _stockNames = await api('/api/stocks/names');
+  } catch (e) { return; }
+  api('/api/stocks/names?refresh=1').then(setStockNames, () => {});
+}
+
+/**
+ * New names from the server. Only the names on screen are filled in (stockHTML's data-sym spans):
+ * reloading the tab would refetch everything and wipe what the user is typing in a form.
+ */
+function setStockNames(names, symbols = Object.keys(names)) {
+  const changed = new Set(symbols.filter(s => (names[s] || '') !== (_stockNames[s] || '')));
+  _stockNames = names;
+  if (!changed.size) return;
+  document.querySelectorAll('[data-sym]').forEach(el => {
+    if (changed.has(el.dataset.sym)) el.innerHTML = stockInner(el.dataset.sym);
+  });
+}
+
+/**
+ * The name of a symbol ('' until known); an unknown one is looked up (in one batch with others).
+ * `fallback`: a name already at hand (Yahoo's, for ETF holdings) — 台股 still get the Chinese one.
+ */
+function stockName(sym, fallback = '') {
+  if (_stockNames[sym]) return _stockNames[sym];
+  if (sym && !_namesAsked.has(sym) && (!fallback || isTW(sym))) {
+    _namesAsked.add(sym);
+    requestStockNames();
+  }
+  return fallback;
+}
+
+const requestStockNames = debounce(() => {
+  const syms = [..._namesAsked].filter(s => !_stockNames[s]);
+  api(`/api/stocks/names?symbols=${encodeURIComponent(syms.join(','))}`)
+    .then(names => setStockNames(names, syms), () => {}); // names are extra: the code alone still works
+}, 50);
+
+/** "2330 台積電" as plain text (toasts, titles, summaries); escape it where it goes into HTML. */
+const stockText = (sym) => [symCode(sym), stockName(sym)].filter(Boolean).join(' ');
+
+/** The code, then the name small and gray (tables and lists). */
+function stockHTML(sym) {
+  return `<span data-sym="${escapeAttr(sym || '')}">${stockInner(sym)}</span>`; // setStockNames fills the name in later
+}
+
+function stockInner(sym) {
+  const n = stockName(sym);
+  return `${escapeHtml(symCode(sym) || '--')}${n ? ` <span class="sym-name" title="${escapeAttr(n)}">${escapeHtml(n)}</span>` : ''}`;
+}
+
+/**
+ * 更新報價 (淨資產卡片, 持倉): quotes and the USD rate fetched again, then `reload` re-reads the page.
+ * `reload` returns what it read (with missing_quotes), or nothing when it failed (it toasts that itself).
+ * On failure the last good numbers stay (the ones without a quote are marked as estimates).
+ */
+function refreshQuotes(btn, reload) {
+  return withBusy(btn, async () => {
+    try {
+      await api('/api/stocks/refresh', { method: 'POST' });
+      const fx = await refreshUSDTWDRate(); // null: the rate didn't update (the old one stays)
+      invalidatePerf();
+      const data = await reload(); // undefined: it failed and already said so
+      if (!data) return;
+      const missing = data.missing_quotes?.length;
+      const notes = [missing && `${missing} 檔沒抓到報價，先用上次收盤或成本估`, !fx && '匯率沒更新到，沿用上次的'].filter(Boolean);
+      showToast(notes.length ? `已更新，${notes.join('；')}` : '報價已更新', notes.length ? 'info' : 'success');
+    } catch (err) {
+      showToast('更新失敗，畫面保留上次成功的資料：' + err.message, 'error');
+    }
+  });
+}
+
+/** A trade's 買／賣 tag; 配股 and 匯入持倉 (js/server/stocks.js txnJSON flags) are named as such. */
+function txTagHTML(t) {
+  const label = t.transfer ? '匯入持倉' : t.bonus ? '配股' : t.action === 'BUY' ? '買' : '賣';
+  return `<span class="${t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${label}</span>`;
+}
+
+const fmtYield = (v) => (v > 0 ? `${fmtNum(v, 2)}%` : '--'); // 0: no dividends in the last 12 months
+
+/** A stock that opens 個股 when tapped (持倉, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股比重). */
+function symLinkHTML(sym, bold = false) {
+  const inner = bold ? `<strong>${stockHTML(sym)}</strong>` : stockHTML(sym);
+  return `<button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(sym)}')" title="看這檔的交易紀錄">${inner}</button>`;
+}
+
+const MARKET_LABEL = { TW: '台股', US: '美股' };

@@ -1,4 +1,4 @@
-// In-browser API router: app.js calls api('/api/...'), and handle()
+// In-browser API router: the page scripts call api('/api/...'), and handle()
 // dispatches to the registered handler instead of the network.
 
 import { HttpError } from './util.js';
