@@ -209,6 +209,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 - 清單要一次刪多筆（交易紀錄、收支明細）用 `ui/lists.js` 的 `ListSelect`：標題列放紅框「選取刪除」按鈕（選取中變實心藍「完成」），清單上方放空的 `<div class="select-bar">`（「全選列出的 N 筆」＋「刪除 N 筆」由它產生），每列有 `data-sel` 和 `.sel-box`，點一列的動作交給它的 `open`（不要在列上寫 onclick）；只刪目前列出的，刪除前用 `confirm` 說明會刪什麼。
 - 表格在手機（< 600px）預設左右滑動。一列一筆的清單（交易、股利、快照…）加 `class="m-list"`：手機上每列變成一塊，欄位名稱自動從表頭抓（`ui/lists.js` 的 `labelListTable`，不用改產生列的程式）。在表頭 `<th>` 標 `data-m` 決定位置：`top` 第一行、`end` 第一行右邊的主要數字、`wide` 自己一行（備註）、`act` 按鈕、`hide` 手機不顯示；沒標的是下方有小標的欄位，名稱太長用 `data-short`。本來就是矩陣的（績效的各期間比較、滾動一年）標 `class="scroll-grid"`；持倉表是例外，手機上有自己的三行版面（`.holdings-table`），其餘細節點開個股看（`test/ui.test.mjs` 會擋兩者都沒標的新表格）。
 - **少用下拉選單**：固定的少數選項（5 個以內、名稱短，例如市場、買賣、幣別、比較大盤）直接顯示成一排按鈕：在 `<select>` 加 `data-segmented` 即可（照常用 `onchange`、`.value`；按鈕字太長就給 `<option data-short="短名">`；程式重建選項後呼叫 `segmentSelect(sel)`）。會隨資料增加的清單（年份篩選）用 `data-segmented="6"`：前 6 個是按鈕，其餘收進「更多 ▾」（`data-more` 改文字，例如「更早」）。選項很多又沒有常用的幾個（幣別清單、分類）、或像收支頁那樣有前後箭頭的月份／年份，才用下拉；真的要保留下拉就加 `data-keep-select`。圖表的檢視切換（期間、市場）沿用 `.chart-type-toggle` 按鈕組。
+- **一排按鈕要不要拉滿**：手機（< 600px）上自己佔一行的（包在 `.chart-controls`）和表單欄位裡的（`.form-group`）拉滿，跟卡片、輸入框對齊；和標題或按鈕同一行的（`.header-actions`、`.card-header`）維持原寬。電腦一律不拉滿。樣式已經共用，放對容器就好，不要各頁自己寫。
 
 ### 版面
 

@@ -160,7 +160,7 @@ const BENCH_COLORS = ['#c3cede', THEME['lt-1'], THEME['lt-3']];
 
 /** One line of a lineChart. */
 const chartLine = (label, data, color, width, dash, hidden = false) => ({
-  label, data, borderColor: color, backgroundColor: 'transparent', hidden,
+  label, data, borderColor: color, backgroundColor: color, hidden, // the background is the tooltip's color box
   borderWidth: width, borderDash: dash || [], pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 8, tension: 0,
 });
 

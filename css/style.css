@@ -1018,6 +1018,13 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 /* <select data-segmented> shown as buttons (segmentSelect): in a form, sized like the inputs */
 .seg-select { width: fit-content; max-width: 100%; flex-wrap: wrap; }
 .form-group .seg-select .chart-type-btn { padding: 8px 14px; font-size: 0.85rem; }
+/* Phone: options on a line of their own (.chart-controls) or in a form fill the width, so they line up with the
+   cards and fields around them. Beside a title or a button (.header-actions, .card-header) they keep their size. */
+@media (max-width: 599px) {
+  .chart-controls :is(.chart-type-toggle, .chart-type-btn), .perf-bench { flex: 1 0 auto; }
+  .form-group .seg-select { width: 100%; }
+  .form-group .seg-select .chart-type-btn { flex: 1 0 auto; }
+}
 
 .dash-stats-5 {
   grid-template-columns: repeat(5, minmax(0, 1fr));
