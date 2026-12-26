@@ -10,7 +10,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body } from './util.js';
+import { badRequest, body, saveSettingSet, settingSet } from './util.js';
 import { noteTags } from './expenses.js';
 
 const LOOKBACK = 4;
@@ -66,17 +66,8 @@ export function missingRecurring(records, today, dismissed = new Set()) {
   return out.sort((a, b) => a.day - b.day || b.amount - a.amount);
 }
 
-function dismissedSet() {
-  try {
-    const a = JSON.parse(db.getSetting(DISMISSED) || '[]');
-    return new Set(Array.isArray(a) ? a.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
 /** This month's monthly items not recorded yet (and not dismissed): the 收支 page's list, 總覽's reminder. */
-export const recurringToRecord = (records = db.all('expenses'), today = db.today()) => missingRecurring(records, today, dismissedSet());
+export const recurringToRecord = (records = db.all('expenses'), today = db.today()) => missingRecurring(records, today, settingSet(DISMISSED));
 
 route('GET', '/api/expenses/recurring', () => recurringToRecord());
 
@@ -85,7 +76,7 @@ route('POST', '/api/expenses/recurring/dismiss', (req) => {
   const key = String(body(req)?.key || '');
   if (!key) throw badRequest('沒有項目');
   const month = db.today().slice(0, 7);
-  const kept = [...dismissedSet()].filter((k) => k.endsWith(`@${month}`));
-  db.setSetting(DISMISSED, JSON.stringify([...new Set([...kept, `${key}@${month}`])]));
+  const kept = [...settingSet(DISMISSED)].filter((k) => k.endsWith(`@${month}`));
+  saveSettingSet(DISMISSED, new Set([...kept, `${key}@${month}`]));
   return { ok: true };
 });

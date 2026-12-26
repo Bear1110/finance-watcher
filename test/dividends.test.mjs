@@ -62,7 +62,7 @@ test('dividendSuggestions: per-symbol errors listed, missing market source throw
     stock_transactions: [{ id: 1, symbol: 'X', market: 'US', currency: 'USD', action: 'BUY', shares: 1, price: 1, date: '2026-01-01' }],
   });
   const r = await dividendSuggestions({ fetchHistory: async () => { throw new Error('boom'); } });
-  assert.deepEqual(r, { suggestions: [], errors: ['X: boom'] });
+  assert.deepEqual(r, { suggestions: [], errors: ['X: boom'], skipped: 0 });
   await assert.rejects(
     dividendSuggestions({ fetchHistory: async () => { throw new MarketUnavailableError(); } }),
     MarketUnavailableError);
@@ -169,13 +169,33 @@ test('forecastDividends: this year\'s early ex-date is last year\'s payout, not 
   assert.deepEqual(f.items.map((it) => [it.ex_date, it.status, it.shares]), [['2026-12-10', 'pending', 1000]]);
 });
 
-test('forecastDividends: an imported record (dated on its ex-date) is no pay lag; an unrecorded payout stays past its estimated date', () => {
+test('forecastDividends: an imported record (dated on its ex-date) is no pay lag; past its estimated date a payout is no longer coming', () => {
   const run = (exDate) => forecastDividends({
     holdings: [], history: new Map(),
     pending: [{ symbol: '2884.TW', market: 'TW', currency: 'TWD', ex_date: exDate, per_share: 1, shares: 1000 }],
     recorded: [{ symbol: '2884.TW', ex_date: '2025-07-10', date: '2025-07-10' }], today: '2026-12-25', usWithholding: 0.3, rate: 30,
   }).items.map((it) => [it.pay_date, it.days]);
   assert.deepEqual(run('2026-12-10'), [['2027-01-09', 15]]); // the 30-day default, not 0
-  assert.deepEqual(run('2026-11-20'), [['2026-12-20', -5]]);
-  assert.deepEqual(run('2026-10-20'), []); // over OVERDUE_DAYS past 11-19
+  assert.deepEqual(run('2026-11-20'), []); // paid about 12-20: one to record
+});
+
+test('dividendSuggestions: due by the estimated payment date; skipped ones are counted, not listed, until put back', async () => {
+  db._reset({
+    stock_transactions: [{ id: 1, symbol: '2884.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 1000, price: 30, date: '2025-01-01' }],
+  });
+  const evs = { cash: [{ ex_date: '2026-09-01', per_share: 1 }, { ex_date: '2026-12-10', per_share: 1 }], splits: [{ ex_date: '2026-09-01', ratio: 1.03 }] };
+  const run = () => dividendSuggestions({ today: '2026-12-25', fetchHistory: async () => evs });
+  const rows = (r) => r.suggestions.map((s) => [s.ex_date, s.kind, s.pay_date, s.due, s.shares]);
+  const before = await run();
+  assert.deepEqual(rows(before), [
+    ['2026-12-10', 'cash', '2027-01-09', false, 1030],
+    ['2026-09-01', 'cash', '2026-10-01', true, 1000],
+    ['2026-09-01', 'stock', '2026-10-01', true, 1000],
+  ]);
+  await handle('/api/dividend-skips', { method: 'POST', body: JSON.stringify(before.suggestions.filter((s) => s.kind === 'stock').map((s) => s.key)) });
+  const after = await run();
+  assert.equal(after.skipped, 1);
+  assert.deepEqual(rows(after).map((r) => [r[0], r[1], r[4]]), [['2026-12-10', 'cash', 1000], ['2026-09-01', 'cash', 1000]]); // its shares don't count either
+  await handle('/api/dividend-skips', { method: 'DELETE' });
+  assert.deepEqual(rows(await run()), rows(before));
 });

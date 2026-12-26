@@ -127,13 +127,13 @@ export async function check() {
       const { suggestions: sugg, errors: errs } = result;
       const missing = [];
       for (const s of sugg) {
-        if (s.ex_date >= origin) {
+        if (s.due && s.ex_date >= origin) {
           missing.push(`${s.ex_date} ${s.symbol} 每股 ${fmtNum(s.per_share)} × ${fmtNum(s.shares)} 股`);
         }
       }
       if (missing.length > 0) {
         checks.push({ level: 'warn', title: `績效期間內約有 ${missing.length} 筆股利沒有記錄`,
-          detail: '依 Yahoo 除息資料 × 當時持股估算。少記股利會讓績效、XIRR 偏低。可到股利頁「從 Yahoo 查詢股利」匯入。',
+          detail: '依 Yahoo 除息資料 × 當時持股估算。少記股利會讓績效、XIRR 偏低。可到股利頁的「待記錄的股利」勾選記下。',
           items: capItems(missing), action: 'dividends' });
       } else if (errs.length === 0) {
         checks.push({ level: 'ok', title: '績效期間內的股利都有記錄' });

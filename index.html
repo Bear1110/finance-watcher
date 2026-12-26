@@ -514,27 +514,44 @@
         </div>
       </div>
 
-      <!-- Dividends Sub-tab -->
+      <!-- Dividends Sub-tab: how much, what to record (Yahoo first, by hand in a dialog), what's coming, the records -->
       <div id="subtab-dividends" class="subtab-content">
+        <div class="dash-stats">
+          <div class="stat-card">
+            <div class="stat-label">今年已領</div>
+            <div class="stat-value" id="div-ytd">--</div>
+            <div class="stat-sub" id="div-ytd-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">近 12 個月</div>
+            <div class="stat-value" id="div-ttm">--</div>
+            <div class="stat-sub" id="div-ttm-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">下一筆入帳</div>
+            <div class="stat-value" id="div-next">--</div>
+            <div class="stat-sub" id="div-next-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="所有股利紀錄的實收金額，美金依現行匯率換算台幣。">累計 ⓘ</div>
+            <div class="stat-value" id="div-all">--</div>
+            <div class="stat-sub" id="div-all-sub"></div>
+          </div>
+        </div>
         <div class="card">
           <div class="card-header">
-            <h3>記錄股利</h3>
+            <h3 title="用你的買賣紀錄 × Yahoo 的除權息資料，找出還沒記的股利。&#10;記下的日期是除權息日（實際入帳通常晚數週，之後可以編輯）。&#10;台股配股會記成成本 0 的買入，不足一股的部分券商發現金，不列入。&#10;美股預扣 30%、台股單筆 ≥ NT$20,000 扣 2.11% 補充保費都是估計，請對照券商入帳金額。&#10;股利是現金收入，不會併入收支紀錄，避免重複計算。">待記錄的股利 ⓘ <small class="card-meta" id="div-todo-count"></small></h3>
             <div class="header-actions">
-              <button type="button" class="btn btn-outline btn-sm" id="div-suggest-btn" onclick="loadDividendSuggestions()">從 Yahoo 查詢股利</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openDividendModal()">手動新增</button>
             </div>
           </div>
-          <p class="form-hint card-hint">股利是現金收入，不會併入收支紀錄，避免重複計算。</p>
-          <div id="div-suggest" style="display:none">
-            <p class="form-hint card-hint">依你的買賣紀錄與 Yahoo 的除權息資料估算。日期為<strong>除權息日</strong>（實際入帳通常晚數週，匯入後可編輯）；台股配股會記成交易紀錄裡成本 0 的買入，不足一股的部分券商發現金，不列入；美股預扣 30%、台股單筆 ≥ NT$20,000 扣 2.11% 補充保費皆為估計，請對照券商入帳金額。ETF 只有股利所得和利息所得的部分要扣，匯入後可以在下方「股利紀錄」請 AI 查。</p>
-            <p class="form-hint card-hint">
-              <label>起算日（早於此日的除息不列出）：<input type="date" id="div-suggest-since" class="input-sm" onchange="renderDividendSuggestions()"></label>
-              若某檔的持股數明顯偏高，通常是「匯入持倉」的買入日期不是實際買進日，可到「交易」修正日期，或在這裡設起算日。
-            </p>
+          <p class="form-hint card-hint" id="div-todo-hint">正在跟 Yahoo 的除息資料比對…</p>
+          <div id="div-todo" hidden>
             <div class="table-wrap">
               <table class="m-list">
                 <thead>
                   <tr>
-                    <th data-m="top"><input type="checkbox" id="div-suggest-all" checked onchange="toggleAllSuggestions(this.checked)"></th>
+                    <th data-m="top"><input type="checkbox" id="div-suggest-all" aria-label="全選" onchange="toggleAllSuggestions(this.checked)"></th>
                     <th data-m="top">除權息日</th>
                     <th data-m="top">股票</th>
                     <th>配發</th>
@@ -543,81 +560,36 @@
                     <th>預估扣稅</th>
                   </tr>
                 </thead>
-                <tbody id="div-suggest-body"></tbody>
+                <tbody id="div-suggest-body" onchange="markSuggestionsPicked()"></tbody>
               </table>
             </div>
-            <div class="form-actions" style="margin:12px 0 4px">
-              <button type="button" class="btn btn-primary btn-sm" onclick="withBusy(this, importDividendSuggestions)">匯入選取項目</button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('div-suggest').style.display='none'">關閉</button>
+            <div class="form-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="div-skip-btn" title="不想記的（例如開始記帳之前的）不再列出，之後可以放回來" onclick="withBusy(this, skipDividendSuggestions)">略過選取的</button>
+              <button type="button" class="btn btn-primary btn-sm" id="div-import-btn" onclick="withBusy(this, importDividendSuggestions)">記下選取的</button>
             </div>
-          </div>
-          <form id="div-form" class="form-grid" onsubmit="return guardSubmit(event, submitDividend)">
-            <div class="form-group">
-              <label>股票代號</label>
-              <input type="text" name="symbol" required placeholder="e.g. 0056.TW" oninput="updateDividendCurrency()">
-            </div>
-            <div class="form-group">
-              <label>市場</label>
-              <select name="market" onchange="updateDividendCurrency()" data-segmented aria-label="市場">
-                <option value="" data-short="自動">自動（依代號判斷）</option>
-                <option value="TW" data-short="台股">台股 (NT$)</option>
-                <option value="US" data-short="美股">美股 (US$)</option>
-              </select>
-            </div>
-            <div class="form-group">
-              <label>實收金額 (<span class="div-cur">NT$</span>)</label>
-              <input data-calc name="amount" required>
-            </div>
-            <div class="form-group">
-              <label>已扣稅費 (<span class="div-cur">NT$</span>，補充保費、美股預扣稅等，僅供參考)</label>
-              <input data-calc name="withheld" value="0">
-            </div>
-            <div class="form-group">
-              <label>入帳日期</label>
-              <input type="date" name="date" required>
-            </div>
-            <div class="form-group">
-              <label>除息日（選填，算單次殖利率用）</label>
-              <input type="date" name="ex_date">
-            </div>
-            <div class="form-group form-group-wide" id="div-ex-near" hidden></div>
-            <div class="form-group form-group-wide">
-              <label>備註</label>
-              <input type="text" name="note" placeholder="選填">
-            </div>
-            <div class="form-group">
-              <button type="submit" class="btn btn-primary">新增股利</button>
-            </div>
-          </form>
-        </div>
-        <div class="realized-stats">
-          <div class="stat-card">
-            <div class="stat-label">股利合計 (TWD)</div>
-            <div class="stat-value" id="div-total">--</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">筆數</div>
-            <div class="stat-value" id="div-count">--</div>
+            <p class="form-hint chart-note">某檔的持股數明顯偏高時，通常是「匯入持倉」的買入日期不是實際買進日，可到「交易」修正日期。</p>
           </div>
         </div>
-        <div class="card" id="div-fc-card" hidden>
-          <div class="card-header">
-            <h3 title="未來 12 個月會入帳的股利，由近到遠。已公告的除息日照公告（Yahoo 除息資料）；還沒公告的照過去一年的時間推估。&#10;入帳日 = 除息日 + 這檔過去的入帳天數（沒有紀錄時台股約 30 天、美股約 14 天）。&#10;已扣美股預扣稅、台股單筆 ≥ NT$20,000 的補充保費（ETF 依最近一次查到的配息組成）；美金依現行匯率換算。&#10;還沒公告的金額是去年同期的每股配息 × 現在的股數，每年會變，只當參考。">接下來的股利 ⓘ</h3>
+        <div class="grid-2" id="div-grid">
+          <div class="card" id="div-fc-card" hidden>
+            <div class="card-header">
+              <h3 title="未來 12 個月會入帳的股利，由近到遠。已公告的除息日照公告（Yahoo 除息資料）；還沒公告的照過去一年的時間推估。&#10;入帳日 = 除息日 + 這檔過去的入帳天數（沒有紀錄時台股約 30 天、美股約 14 天）。&#10;已扣美股預扣稅、台股單筆 ≥ NT$20,000 的補充保費（ETF 依最近一次查到的配息組成）；美金依現行匯率換算。&#10;還沒公告的金額是去年同期的每股配息 × 現在的股數，每年會變，只當參考。">接下來的股利 ⓘ</h3>
+            </div>
+            <p class="form-hint card-hint" id="div-fc-hint">載入中…</p>
+            <div id="div-fc-rows"></div>
           </div>
-          <p class="form-hint card-hint" id="div-fc-hint">載入中…</p>
-          <div id="div-fc-rows"></div>
-        </div>
-        <div class="card" id="div-sources-card" hidden>
-          <div class="card-header">
-            <h3 title="每年實收的股利拆成各檔股票（美金依現行匯率換算台幣）。&#10;股利變多時，可以看出是哪幾檔帶來的：加碼、配息提高，或是某檔 ETF 的配息政策改變。">股利來源 ⓘ</h3>
+          <div class="card" id="div-sources-card" hidden>
+            <div class="card-header">
+              <h3 title="每年實收的股利拆成各檔股票（美金依現行匯率換算台幣）。&#10;股利變多時，可以看出是哪幾檔帶來的：加碼、配息提高，或是某檔 ETF 的配息政策改變。">股利來源 ⓘ</h3>
+            </div>
+            <p class="form-hint card-hint" id="div-sources-hint"></p>
+            <div id="div-sources-legend" class="chart-legend lt-legend"></div>
+            <div id="div-sources-rows"></div>
           </div>
-          <p class="form-hint card-hint" id="div-sources-hint"></p>
-          <div id="div-sources-legend" class="chart-legend lt-legend"></div>
-          <div id="div-sources-rows"></div>
         </div>
         <div class="card">
           <div class="card-header">
-            <h3>股利紀錄</h3>
+            <h3>股利紀錄 <small class="card-meta" id="div-count"></small></h3>
             <div class="header-actions">
               <select id="div-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderDividends()"></select>
               <button type="button" class="btn btn-outline btn-sm" id="div-mix-btn" onclick="openMixModal()" hidden><span class="i" data-icon="sparkles"></span>AI 查 ETF 組成</button>
@@ -1440,6 +1412,55 @@
         <button type="button" class="btn btn-buy" onclick="tradeFromStockModal('BUY')">買</button>
         <button type="button" class="btn btn-sell" onclick="tradeFromStockModal('SELL')">賣</button>
       </div>
+    </div>
+  </dialog>
+
+  <!-- 股利: add one by hand / edit one -->
+  <dialog id="modal-dividend" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="div-modal-title">手動新增股利</h3>
+        <button type="button" class="modal-close" onclick="closeModal('modal-dividend')" aria-label="關閉">&times;</button>
+      </div>
+      <form id="div-form" onsubmit="return guardSubmit(event, submitDividend)">
+        <div class="form-group">
+          <label>股票代號</label>
+          <input type="text" name="symbol" required placeholder="例如 0056.TW、VOO" autocapitalize="characters" oninput="updateDividendCurrency()">
+        </div>
+        <div class="form-group">
+          <label>市場</label>
+          <select name="market" onchange="updateDividendCurrency()" data-segmented aria-label="市場">
+            <option value="" data-short="自動">自動（依代號判斷）</option>
+            <option value="TW" data-short="台股">台股 (NT$)</option>
+            <option value="US" data-short="美股">美股 (US$)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>入帳日期</label>
+          <input type="date" name="date" required>
+        </div>
+        <div class="form-group">
+          <label>實收金額（<span class="div-cur">NT$</span>）</label>
+          <input data-calc name="amount" required>
+        </div>
+        <div class="form-group">
+          <label>已扣稅費（<span class="div-cur">NT$</span>，補充保費、美股預扣稅等）</label>
+          <input data-calc name="withheld" value="0">
+        </div>
+        <div class="form-group">
+          <label>除息日（選填，算單次殖利率用）</label>
+          <input type="date" name="ex_date">
+        </div>
+        <div class="form-group" id="div-ex-near" hidden></div>
+        <div class="form-group">
+          <label>備註</label>
+          <input type="text" name="note" placeholder="選填">
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn btn-outline" onclick="closeModal('modal-dividend')">取消</button>
+          <button type="submit" class="btn btn-primary">儲存</button>
+        </div>
+      </form>
     </div>
   </dialog>
 

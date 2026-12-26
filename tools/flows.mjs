@@ -321,7 +321,7 @@ await flow('股利頁接下來的股利（離線）', async (page) => {
   const text = await page.locator('#div-fc-card').innerText();
   const hint = await page.locator('#div-fc-hint').innerText();
   return [
-    [await page.locator('#div-fc-card').isVisible() && /查不到除息資料|暫時無法估算/.test(hint), `取不到 Yahoo 時說明原因（${hint}）`],
+    [await page.locator('#div-fc-card').isVisible() && /查不到除息資料/.test(hint), `取不到 Yahoo 時說明原因（${hint}）`],
     [!/undefined|NaN/.test(text), '沒有 undefined／NaN'],
   ];
 });
@@ -340,6 +340,40 @@ await flow('股利頁接下來的股利是時間軸', async (page) => {
   return [
     [/約 \d+\/\d+\s+\d+ 天後[\s\S]*已除息[\s\S]*已公告[\s\S]*[上中下]旬[\s\S]*參考 NT\$/.test(text), '由近到遠：已除息、已公告、照去年推估'],
     [!/undefined|NaN/.test(text), '沒有 undefined／NaN'],
+  ];
+});
+
+await flow('待記錄的股利：自動比對、略過、放回來、記下', async (page) => {
+  const sec = (n) => Math.floor(Date.now() / 864e5 + n) * 86400 + 3600;
+  await page.context().route((u) => u.href.includes('/v8/finance/chart/') && u.href.includes('events=div'), (route) => {
+    const days = decodeURIComponent(route.request().url()).includes('2330.TW') ? [-150, -60, -5] : [];
+    const dividends = Object.fromEntries(days.map((n) => [sec(n), { amount: 5, date: sec(n) }]));
+    route.fulfill({ contentType: 'application/json', body: JSON.stringify({ chart: { result: [{ events: { dividends } }] } }) });
+  });
+  await page.evaluate(() => goToTab('stocks', 'dividends'));
+  const rows = page.locator('#div-suggest-body tr');
+  const hint = page.locator('#div-todo-hint');
+  await rows.first().waitFor({ timeout: 15000 });
+  const listed = await rows.count();
+  const records = await page.locator('#div-body tr').count();
+  await rows.nth(1).locator('input').uncheck();
+  await page.locator('#div-skip-btn').click();
+  await hint.locator('button', { hasText: '放回來' }).waitFor({ timeout: 5000 });
+  const skipped = await rows.count();
+  await hint.locator('button', { hasText: '放回來' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#div-suggest-body tr').length === 2, null, { timeout: 5000 });
+  await rows.nth(1).locator('input').uncheck();
+  await hint.locator('button', { hasText: '已經收到了' }).click();
+  const kept = await page.locator('.div-suggest-cb:checked').count();
+  await rows.nth(1).locator('input').check();
+  const all = [await rows.count(), await page.locator('.div-suggest-cb:checked').count()];
+  await page.locator('#div-import-btn').click();
+  await page.waitForFunction((n) => document.querySelectorAll('#div-body tr').length === n, records + 2, { timeout: 5000 });
+  return [
+    [listed === 2 && skipped === 1, `開頁就列出該入帳的 2 筆，略過後剩 1 筆（${listed}、${skipped}）`],
+    [kept === 1, '重畫清單時保留自己取消的勾選'],
+    [all.join() === '3,2', `等入帳的要自己打開，預設不勾（${all}）`],
+    [await page.waitForFunction(() => /都記好了/.test(document.getElementById('div-todo-hint').textContent), null, { timeout: 5000 }).then(() => true, () => false), '記下後只剩一行「都記好了」'],
   ];
 });
 
@@ -362,11 +396,11 @@ await flow('股利紀錄的單次殖利率，對不到的可以補除息日', as
   await row.locator('button', { hasText: '補除息日' }).click({ timeout: 15000 });
   await page.locator('#div-ex-near button', { hasText: exDates[1] }).click();
   await page.locator('#div-form button[type=submit]').click();
+  await page.locator('#modal-dividend').waitFor({ state: 'hidden', timeout: 5000 });
   await row.locator('[title]', { hasText: '1.25%' }).click({ timeout: 15000 });
   const tip = await page.locator('#tip-bubble').innerText();
   return [
     [/每股 5\.00 ÷ .* 400\.00/.test(tip) && tip.includes(exDates[1]), '補上後顯示單次殖利率，點了看得到算式'],
-    [await page.locator('#div-ex-near').isHidden(), '存好後收起除息日選項'],
   ];
 });
 

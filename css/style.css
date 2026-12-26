@@ -434,17 +434,6 @@ tfoot td {
 }
 
 /* --- Forms --- */
-.form-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 0.75rem 1rem;
-  align-items: end;
-}
-
-.form-group-wide {
-  grid-column: 1 / -1;
-}
-
 .form-group {
   display: flex;
   flex-direction: column;
@@ -886,13 +875,6 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   }
 }
 
-.realized-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
 /* Small heading over a row of stat cards (已實現損益: 損益 / 交易品質) */
 .stats-group-label {
   font-size: 0.8rem;
@@ -902,7 +884,6 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   margin: 4px 0 10px;
 }
 
-.realized-stats .stat-card,
 .dash-stats .stat-card {
   background: var(--bg-card);
   border-radius: 12px;
@@ -939,14 +920,12 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   flex-shrink: 0;
 }
 
-.realized-stats .stat-label,
 .dash-stats .stat-label {
   font-size: 0.85rem;
   color: var(--text-secondary);
   margin-bottom: 8px;
 }
 
-.realized-stats .stat-value,
 .dash-stats .stat-value {
   font-size: 1.4rem;
   font-weight: 600;
@@ -1044,8 +1023,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
-.dash-stats .stat-sub,
-.realized-stats .stat-sub {
+.dash-stats .stat-sub {
   margin-top: 6px;
   font-size: 0.78rem;
   color: var(--text-muted);
@@ -1208,9 +1186,6 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   }
   #app-content {
     padding: 1rem;
-  }
-  .form-grid {
-    grid-template-columns: 1fr 1fr;
   }
 }
 
@@ -1453,7 +1428,6 @@ body { overflow-x: clip; }
     min-width: 0;
     max-width: 100%;
   }
-  .form-grid { grid-template-columns: 1fr; }
 
   /* --- Control strips scroll sideways instead of wrapping off-screen --- */
   .sub-tabs,
@@ -1504,14 +1478,11 @@ body { overflow-x: clip; }
   .hero-card { padding: 16px; border-radius: 12px; }
   .hero-value { font-size: 1.8rem; }
   .hero-label { letter-spacing: 1px; }
-  .dash-stats,
-  .realized-stats {
+  .dash-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
-  .realized-stats .stat-card,
   .dash-stats .stat-card { padding: 12px; min-width: 0; }
-  .realized-stats .stat-value,
   .dash-stats .stat-value { font-size: 1.15rem; overflow-wrap: anywhere; }
 
   /* --- Charts: one per row, fixed heights (every chart sets maintainAspectRatio: false) --- */
@@ -2338,6 +2309,8 @@ body[data-tab="expenses"] .fab { display: flex; }
 .cat-set-row.is-hidden .cat-set-name { color: var(--text-muted); }
 .cat-set-merge { display: inline-flex; align-items: center; gap: 6px; }
 .inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
+#div-grid { row-gap: 0; } /* the cards bring their own margin */
+#div-grid:has(> .card[hidden]) { grid-template-columns: 1fr; } /* only one of the two has something to show */
 #div-ex-near .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 div > .inline-edit:only-child { padding-left: 0; }
 .runway-edit { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px; }

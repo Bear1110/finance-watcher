@@ -41,6 +41,17 @@ export function settingFloat(key, def, valid = () => true) {
   return Number.isFinite(v) && valid(v) ? v : def;
 }
 
+/** A synced setting holding a JSON list, as a Set of strings (empty when missing or broken). */
+export function settingSet(key) {
+  try {
+    const a = JSON.parse(getSetting(key) || '[]');
+    return new Set(Array.isArray(a) ? a.map(String) : []);
+  } catch {
+    return new Set();
+  }
+}
+export const saveSettingSet = (key, set) => setSetting(key, set.size ? JSON.stringify([...set]) : '');
+
 export const storedUSDTWDRate = () => settingFloat('usd_twd_rate', 32.0, (v) => v > 0);
 
 /** The user's Taiwan brokerage fee discount (設定), 1 = no discount. */

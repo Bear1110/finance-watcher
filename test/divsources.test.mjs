@@ -15,6 +15,9 @@ test('dividendSources: per year by stock, what moved the total, last-12-month co
   const [y26, y25] = r.years;
   assert.equal(y25.total, 10_000 + 30_000 + 3_200);
   assert.equal(y25.change, null);
+  assert.deepEqual(r.ytd, { total: 305_050, change: 305_050 - 43_200 }); // up to 11-07, both years
+  assert.deepEqual(r.all, { total: 348_250, count: 10, since: '2025' });
+  assert.equal(dividendSources(rows, 32, '2026-07-25').ytd.change, 305_050 - 40_000);
   assert.equal(y26.change, 305_050 - 43_200);
   assert.deepEqual(y26.drivers.map((x) => x.symbol), ['00881', '0056', 'AAPL']);
   assert.equal(y26.drivers[0].delta, 270_000);

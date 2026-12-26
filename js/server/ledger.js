@@ -83,7 +83,7 @@ function anyUncovered(sorted, promoted) {
 
 /**
  * A history SELL (fixed realized_pl, no lots) was saved that way because no BUY covered it then.
- * Once BUYs that cover it are recorded (配股 from 從 Yahoo 查詢股利, a back-filled buy), its shares
+ * Once BUYs that cover it are recorded (配股 from 待記錄的股利, a back-filled buy), its shares
  * would otherwise stay in holdings forever — so let it consume lots (lots_consumed 1), keeping its
  * stored realized_pl like any pl_manual SELL. Skipped when that would leave another SELL uncovered
  * (the shares came from trades never recorded) or when a 匯入持倉 is dated on or before it (that

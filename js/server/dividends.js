@@ -8,7 +8,7 @@ import { isTwEtf } from './lots.js';
 import { amountField } from './amount.js';
 import { addDate, addDays, isDateOnly } from './twr_calc.js';
 import {
-  HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, settingFloat,
+  HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet,
   storedUSDTWDRate, toTWD,
 } from './util.js';
 
@@ -175,11 +175,17 @@ export function dividendSources(rows, rate, today) {
   const cutoff = yearAgo(today);
   const ttm = sourceParts(sumBy(rows.filter((d) => d.date >= cutoff && d.date <= today), (d) => d.symbol, twd));
   const ttmTotal = ttm.reduce((a, p) => a + p.amount, 0);
+  const between = (from, to) => rows.reduce((a, d) => (d.date >= from && d.date <= to ? a + twd(d) : a), 0);
+  const year = today.slice(0, 4);
+  const ytd = between(`${year}-01-01`, today);
   return {
+    // `change` from last year up to the same day, null without records from last year
+    ytd: { total: ytd, change: byYear.has(String(year - 1)) ? ytd - between(`${year - 1}-01-01`, cutoff) : null },
+    all: { total: rows.reduce((a, d) => a + twd(d), 0), count: rows.length, since: yearsAsc[0]?.[0] || '' },
     years: years.reverse(),
     symbols,
     has_other: years.some((y) => y.parts.some((p) => p.symbol === OTHER_SOURCE)),
-    ttm: { total: ttmTotal, parts: ttm, top_share: ttmTotal > 0 ? ttm[0].amount / ttmTotal * 100 : null },
+    ttm: { total: ttmTotal, monthly: ttmTotal / 12, parts: ttm, top_share: ttmTotal > 0 ? ttm[0].amount / ttmTotal * 100 : null },
   };
 }
 
@@ -320,12 +326,29 @@ export async function pool(fns, n) {
   return out;
 }
 
+/** Payouts the user chose not to record (setting, a JSON list of payoutKey): not suggested, not waited for. */
+const SKIPPED = 'dividends_skipped';
+const payoutKey = (p) => `${p.symbol}|${p.ex_date}|${p.kind}`;
+
+route('POST', '/api/dividend-skips', (req) => {
+  const keys = body(req);
+  if (!Array.isArray(keys)) throw badRequest('invalid JSON: expected an array');
+  saveSettingSet(SKIPPED, new Set([...settingSet(SKIPPED), ...keys]));
+  return { status: 'ok' };
+});
+
+route('DELETE', '/api/dividend-skips', () => {
+  db.setSetting(SKIPPED, '');
+  return { status: 'ok' };
+});
+
 /**
  * Estimates unrecorded dividends from Yahoo events × shares held before each ex-date, newest first.
  * 台股 also gets 配股 rows (kind 'stock': whole new shares, fractions are paid in cash) and cash amounts
  * restored from Yahoo's split-adjusted figures; a suggested 配股 counts toward later ex-dates even before
- * it is imported. Returns { suggestions, errors } where errors lists symbols Yahoo failed for. Throws
- * MarketUnavailableError when no market source is configured.
+ * it is imported. Returns { suggestions, errors, skipped }: each with its estimated `pay_date` (`due`: not
+ * after today), errors lists symbols Yahoo failed for, skipped counts the ones the user doesn't want listed.
+ * Throws MarketUnavailableError when no market source is configured.
  *
  * opts.fetchHistory(symbol, sinceDate) → { cash, splits } and opts.today ('YYYY-MM-DD') are
  * injectable for tests.
@@ -370,6 +393,13 @@ export async function dividendSuggestions(opts = {}) {
 
   const suggestions = [];
   const errors = [];
+  const skips = settingSet(SKIPPED);
+  let skipped = 0;
+  const lags = payLags(existing, new Map(results.filter((r) => !r.err).map((r) => [r.symbol, r.evs])));
+  const suggest = (s) => {
+    const pay_date = payDate(lags, s, s.ex_date);
+    suggestions.push({ ...s, key: payoutKey(s), pay_date, due: pay_date <= today });
+  };
   for (const res of results) {
     if (res.err) {
       errors.push(`${res.symbol}: ${res.err.message || res.err}`);
@@ -380,8 +410,8 @@ export async function dividendSuggestions(opts = {}) {
     // Entitled shares = bought before the ex-date and not sold before it; suggested 配股 join the history.
     const hist = [...events.get(res.symbol)];
     const timeline = [
-      ...(res.evs.cash || []).map((ev) => ({ ...ev, kind: 'cash' })),
-      ...splits.map((ev) => ({ ...ev, kind: 'stock' })),
+      ...(res.evs.cash || []).map((ev) => ({ ...ev, symbol: res.symbol, kind: 'cash' })),
+      ...splits.map((ev) => ({ ...ev, symbol: res.symbol, kind: 'stock' })),
     ].filter((ev) => ev.ex_date <= today).sort((a, b) => cmp(a.ex_date, b.ex_date));
     for (const ev of timeline) {
       const shares = sharesBefore(hist, ev.ex_date);
@@ -389,18 +419,20 @@ export async function dividendSuggestions(opts = {}) {
       if (ev.kind === 'stock') {
         const add = Math.floor(shares * (ev.ratio - 1) + 1e-6);
         if (add < 1 || stockDividendRecorded(counted, res.symbol, ev.ex_date)) continue;
+        if (skips.has(payoutKey(ev))) { skipped++; continue; }
         hist.push({ date: ev.ex_date, action: 'BUY', shares: add });
-        suggestions.push({
+        suggest({
           kind: 'stock', symbol: res.symbol, market, currency, ex_date: ev.ex_date,
           per_thousand: round4((ev.ratio - 1) * 1000), shares, new_shares: add,
         });
         continue;
       }
       if (dividendAlreadyRecorded(existing, res.symbol, ev.ex_date)) continue;
+      if (skips.has(payoutKey(ev))) { skipped++; continue; }
       // Yahoo divides a dividend by every later split; undo that for the 配股 we count as shares.
       const perShare = Math.round(ev.per_share * bonusFactor(splits, market, ev.ex_date) * 1e6) / 1e6;
       const est = estimateDividend({ symbol: res.symbol, market, currency }, shares * perShare, usWithholding, mixOf({ symbol: res.symbol, ex_date: ev.ex_date }));
-      suggestions.push({
+      suggest({
         kind: 'cash', symbol: res.symbol, market, currency, ex_date: ev.ex_date,
         per_share: perShare, shares,
         ...est,
@@ -409,15 +441,13 @@ export async function dividendSuggestions(opts = {}) {
   }
   suggestions.sort((a, b) => cmp(b.ex_date, a.ex_date) || cmp(a.symbol, b.symbol) || cmp(a.kind, b.kind));
   errors.sort(cmp);
-  return { suggestions, errors };
+  return { suggestions, errors, skipped };
 }
 
 // ---------------------------------------------------------------- 接下來的股利（未來 12 個月）
 
 /** Days from ex-date to payment when a stock has no record saying otherwise. */
 export const DEFAULT_PAY_LAG = { TW: 30, US: 14 };
-/** Days an unrecorded payout stays listed after its payment date, which is only an estimate. */
-const OVERDUE_DAYS = 30;
 
 /**
  * The usual days from ex-date to payment per symbol: the median over its records, each matched to
@@ -434,11 +464,14 @@ function payLags(recorded, history) {
   return new Map([...lags].map(([sym, ns]) => [sym, ns.sort((a, b) => a - b)[Math.floor(ns.length / 2)]]));
 }
 
+/** When a payout of a stock ({ symbol, market }) should arrive. */
+const payDate = (lags, { symbol, market }, exDate) => addDays(exDate, lags.get(symbol) ?? DEFAULT_PAY_LAG[market]);
+
 /**
  * 接下來的股利: every payout expected up to a year from today, net of the estimated withholding, dated
  * the stock's usual days after its ex-date:
- * - 待入帳: `pending`, the unrecorded cash payouts 建議匯入 found (shares held on the ex-date), kept past
- *   the estimated payment date (`days` ≤ 0) for OVERDUE_DAYS or until recorded
+ * - 待入帳: `pending`, the unrecorded cash payouts 建議匯入 found (shares held on the ex-date); from the
+ *   estimated payment date on it is one to record (`due`), not one to come
  * - 已公告: an announced ex-date, with the shares held now
  * - each payout of the last year repeated a year later with the shares held now (Yahoo's per-share
  *   amounts are in today's shares after splits and 配股), unless a real ex-date is within half the
@@ -453,8 +486,8 @@ export function forecastDividends({ holdings, history, pending, recorded, today,
   const unsure = new Set(); // ETFs whose premium isn't deducted: 組成 never looked up
   const items = [];
   const add = (h, ex_date, per_share, shares, status) => {
-    const pay_date = addDays(ex_date, lags.get(h.symbol) ?? DEFAULT_PAY_LAG[h.market]);
-    if (pay_date > until || pay_date < addDays(today, -OVERDUE_DAYS)) return;
+    const pay_date = payDate(lags, h, ex_date);
+    if (pay_date <= today || pay_date > until) return;
     const est = estimateDividend(h, shares * per_share, usWithholding, mixOf({ symbol: h.symbol, ex_date }));
     if (est.unsure) unsure.add(h.symbol);
     items.push({
@@ -484,6 +517,7 @@ export function forecastDividends({ holdings, history, pending, recorded, today,
   return { items, none: none.sort(cmp), unsure: [...unsure].sort(cmp) };
 }
 
+/** 待記錄的股利 and 接下來的股利: both come out of the same comparison with Yahoo. */
 route('GET', '/api/dividends/forecast', async () => {
   const today = db.today();
   // 建議匯入's Yahoo history (the same cache) and its unrecorded cash payouts: the ones still to be paid
@@ -493,23 +527,12 @@ route('GET', '/api/dividends/forecast', async () => {
     history.set(sym, evs);
     return evs;
   };
-  const { suggestions, errors } = await dividendSuggestions({ fetchHistory, today });
+  const { suggestions, errors, skipped } = await dividendSuggestions({ fetchHistory, today });
   return {
     ...forecastDividends({
       holdings: db.where('stock_holdings', (h) => h.shares > 0), history, pending: suggestions.filter((s) => s.kind === 'cash'),
       recorded: queryDividends(''), today, usWithholding: usWithholdingRate(), rate: storedUSDTWDRate(), mixOf: payoutMixes({ latest: true }),
     }),
-    errors,
+    suggestions, errors, skipped,
   };
-});
-
-route('GET', '/api/dividends/suggestions', async () => {
-  try {
-    return await dividendSuggestions();
-  } catch (e) {
-    if (e instanceof MarketUnavailableError) {
-      throw new HttpError(503, '無法取得除息資料：這個網站沒有設定 Yahoo 行情代理（js/config.js 的 DEFAULT_YAHOO_PROXY），無法估算股利。');
-    }
-    throw e;
-  }
 });

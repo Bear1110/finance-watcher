@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body, cmp, isDate, storedUSDTWDRate, toTWD } from './util.js';
+import { badRequest, body, cmp, isDate, saveSettingSet, settingSet, storedUSDTWDRate, toTWD } from './util.js';
 import { fetchFxRate } from './market.js';
 import { amountField, EXPENSE_CURRENCIES } from './amount.js';
 
@@ -172,18 +172,9 @@ export const noteTags = (note) => [...String(note || '').matchAll(TAG_RE)].map((
 // synced setting, so every device stops suggesting them. The records keep their tags.
 const HIDDEN_TAGS = 'hidden_tags';
 
-export function hiddenTags() {
-  try {
-    const a = JSON.parse(db.getSetting(HIDDEN_TAGS) || '[]');
-    return new Set(Array.isArray(a) ? a.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
+export const hiddenTags = () => settingSet(HIDDEN_TAGS);
 
-function setHiddenTags(set) {
-  db.setSetting(HIDDEN_TAGS, set.size ? JSON.stringify([...set]) : '');
-}
+const setHiddenTags = (set) => saveSettingSet(HIDDEN_TAGS, set);
 
 /** A new record with a hidden tag means it's in use again: suggest it again. Every create path calls this. */
 export function unhideNoteTags(note) {
@@ -209,18 +200,9 @@ function hideTag(req) {
 const HIDDEN_CATEGORIES = 'hidden_categories';
 const catKey = (type, name) => `${type === 'income' ? 'income' : 'expense'}:${name}`;
 
-export function hiddenCategories() {
-  try {
-    const a = JSON.parse(db.getSetting(HIDDEN_CATEGORIES) || '[]');
-    return new Set(Array.isArray(a) ? a.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
+export const hiddenCategories = () => settingSet(HIDDEN_CATEGORIES);
 
-function setHiddenCategories(set) {
-  db.setSetting(HIDDEN_CATEGORIES, set.size ? JSON.stringify([...set]) : '');
-}
+const setHiddenCategories = (set) => saveSettingSet(HIDDEN_CATEGORIES, set);
 
 export function unhideCategory(type, name) {
   const hidden = hiddenCategories();
