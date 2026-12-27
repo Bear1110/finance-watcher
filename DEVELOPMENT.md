@@ -2,7 +2,7 @@
 
 ## 程式結構
 
-畫面（`index.html`、`js/ui/`、`js/pages/`、`js/app.js`、`css/style.css`）一律呼叫 `api('/api/...')` 取資料。
+畫面（`index.html`、`js/ui/`、`js/pages/`、`js/app.js`、`css/`）一律呼叫 `api('/api/...')` 取資料。
 `api()` 不走網路，而是交給 `js/server/router.js`，由瀏覽器裡的 handler 回應：
 
 畫面程式是一般 script（不是 module），共用同一個範圍，所以 `index.html` 的 `onclick` 直接叫得到，名稱也不能重複（測試會擋）：
@@ -12,8 +12,11 @@
 | `js/ui/*.js` | 兩頁以上會用的東西：`core.js`（格式、跳脫、訊息、`api()`、圖示）、`controls.js`（按鈕式選單、ⓘ 說明、視窗）、`forms.js`（金額算式、防連按）、`lists.js`（手機清單、選取刪除、復原）、`stocks.js`（股票名稱、持股和交易的一列）、`trade-form.js`（記交易的視窗）、`charts.js`、`datacheck.js`（資料檢查） |
 | `js/pages/*.js` | 一頁一個檔（`holdings.js` 持倉、`expenses.js` 收支…，檔頭寫負責什麼）。只有這一頁用的放這裡，第二頁也要用時移到 `js/ui/` |
 | `js/app.js` | 網址與換頁、啟動；最後載入 |
+| `css/*.css` | 兩頁以上會用的樣式：`base.css`（顏色 `:root`、整頁預設）、`layout.css`（導覽列、底部分頁、訊息、新手導覽）、`components.css`（卡片、數字卡片、圖表、長條、摺疊等共用元件）、`forms.css`（按鈕、輸入框、視窗、圖示）、`lists.css`（表格、手機清單、選取刪除）、`touch.css`（手機按鈕大小，一定最後載入） |
+| `css/pages/*.css` | 只有那一頁用的樣式。手機版（`@media (max-width: 599px)`）寫在同一個檔、放在電腦版後面 |
+| `css/legal.css` | 隱私權政策、服務條款（只多載入 `base.css`） |
 
-新增檔案時：加進 `index.html`（`ui` → `pages` → `app.js`）和 `sw.js` 的 `SHELL`（測試會擋漏掉的）。
+新增檔案時：加進 `index.html`（JS：`ui` → `pages` → `app.js`；CSS：共用 → `pages` → `touch.css`；測試會擋漏掉的）。
 
 | 模組（js/server） | 負責 |
 | --- | --- |
@@ -137,7 +140,8 @@ Yahoo Finance 沒有 CORS，瀏覽器不能直接呼叫。`market.js` 的請求�
 ## 本機開發
 
 ```sh
-python -m http.server 8000   # ES modules 必須透過 HTTP 載入
+npm ci                       # 只有 esbuild（合併壓縮用，測試也會跑一次）
+python -m http.server 8000   # ES modules 必須透過 HTTP 載入；直接開原始檔，不用先建置
 node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利估算、收支統計與跟過去比、AI 匯入、配色對比）
 ```
 
@@ -147,14 +151,12 @@ node --test                  # 單元測試（FIFO、TWR、代管帳戶、股利
 export PLAYWRIGHT=<playwright-core 的 index.js> BROWSER=<chrome 執行檔>
 node tools/flows.mjs .               # 容易出事的流程：未登入、讀取失敗、連按儲存、刪除後復原、打字確認、網址與上一頁、捲動位置、鍵盤…（有失敗就非 0 結束）
 node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖，同時查左右捲動／超出螢幕、手機上小於 44px 的按鈕
+node tools/updates.mjs               # 建置後的網站：離線打開、有新版時換過去（改 sw.js、js/update.js、tools/build.mjs 要跑）
+# 前兩個也可以對建置後的網站跑：npm run build，再把 . 換成 dist
 # 改版前後對照：git worktree add /tmp/fw-old <舊 commit>，再對那個資料夾跑一次 shots（前綴 before）
 ```
 
-`sw.js` 的 `SHELL`（預先快取的檔案清單）有增減時把 `VERSION` 加一，例如新增或刪除 `js/` 底下的檔案、換圖示檔名。
-
 網址（`https://bear1110.github.io/finance-watcher/`）寫死在：`index.html` 的 canonical 與 `og:*`、`worker/yahoo-proxy.js` 的 `ALLOWED_ORIGINS`、Google Cloud 的 OAuth 已授權來源。換網域或 repo 名稱時要一起改。
-
-更新提示（「有新版本可用」）見 `js/update.js` 開頭說明，不用手動改版本號。
 
 新手導覽：步驟在 `js/tour.js` 的 `TOUR_STEPS`，要框住的元素在 `index.html` 用 `data-tour` 標記。改版面時保留這些屬性，否則該步會改成畫面中央、沒有框。
 
@@ -169,7 +171,14 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 
 ## 部署
 
-推到 GitHub 後，在倉庫 Settings → Pages 選擇從 `main` 分支根目錄發布。
+推到 `main` 後，GitHub Actions（`.github/workflows/site.yml`）會跑測試、用 `tools/build.mjs` 產生網站、發布到 GitHub Pages；**測試沒過就不發布**，線上維持原本的版本。倉庫 Settings → Pages 的 Source 要選「GitHub Actions」。
+
+`tools/build.mjs` 把畫面程式接成 `app.js`、`js/main.js` 和它用到的模組合成 `main.js`、CSS 合成 `app.css`，並把這一版的內容雜湊寫進 `index.html`（`data-build`）和 `sw.js`。不用手動改版本號；沒有改到網站內容的 push（文件、測試）雜湊不變，使用者也不會收到更新。
+
+使用者打開時直接用裝置上存好的版本，新版在背景下載：
+
+- `sw.js`：整套檔案一起存、一起換；新版裝好先等著，不會新舊檔案混用。
+- `js/update.js`：決定什麼時候換。剛打開還沒碰畫面就自動換；已經在用就顯示提醒條，不打斷正在填的內容。
 
 ## UI 準則
 
@@ -193,7 +202,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 ### 數字、顏色、圖表、表單
 
 - 數字卡片：`.dash-stats` 網格 + `.stat-card`（`.stat-label` / `.stat-value` / `.stat-sub`），用 `setStat(id, html, sub)` 寫入。一排 4 張；分組時上方加 `.stats-group-label`。
-- **配色**：`css/style.css` 的 `:root` 是唯一的顏色來源（Warm Minimal 深色）：三層底色 `--bg-primary`（頁面）／`--bg-card`（卡片）／`--bg-input`（輸入框、hover），用底色深淺分層、少用框線陰影。文字色在三層上都要 ≥ 4.5:1，`test/contrast.test.mjs` 會擋；換色也要同步 `theme-color`（index、privacy、terms、manifest，同一個測試會擋）。半透明底用 `color-mix(in srgb, var(--x) 10%, transparent)`（舊瀏覽器的備援在 `:root` 下面的 `@supports`）。`:root` 有 `color-scheme: dark`：日期選擇器的圖示和彈出的日曆、下拉選單、捲軸才會是深色（拿掉的話日曆圖示會變成黑色、在深色欄位上看不到；測試會擋）。圖表不能用 `var()`：讀 `THEME`（載入時讀一次）或 `cssVar('--x')`，不要在 js 寫死色碼。
+- **配色**：`css/base.css` 的 `:root` 是唯一的顏色來源（Warm Minimal 深色）：三層底色 `--bg-primary`（頁面）／`--bg-card`（卡片）／`--bg-input`（輸入框、hover），用底色深淺分層、少用框線陰影。文字色在三層上都要 ≥ 4.5:1，`test/contrast.test.mjs` 會擋；換色也要同步 `theme-color`（index、privacy、terms、manifest，同一個測試會擋）。半透明底用 `color-mix(in srgb, var(--x) 10%, transparent)`（舊瀏覽器的備援在 `:root` 下面的 `@supports`）。`:root` 有 `color-scheme: dark`：日期選擇器的圖示和彈出的日曆、下拉選單、捲軸才會是深色（拿掉的話日曆圖示會變成黑色、在深色欄位上看不到；測試會擋）。圖表不能用 `var()`：讀 `THEME`（載入時讀一次）或 `cssVar('--x')`，不要在 js 寫死色碼。
 - 成功／警告／危險（`--green` / `--yellow` / `--red`）**不能是唯一的訊號**：配 ✓ ⚠ 圖示、+/−、或文字。實心綠／紅按鈕上的字用 `--on-status-fill`（深色；白字在上面不到 3:1）。
 - 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。不要寫 `background: var(--accent)`（`test/ui.test.mjs` 會擋）。
 - 金額與百分比用 `fmtTWD` / `fmtPL` / `fmtPct` / `fmtWan`（隱私模式自動遮蔽），正負色用 `plSpan(v, fmt)` / `plClass(v)`，不要自己 `toLocaleString`。
@@ -215,7 +224,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 ### 版面
 
 - **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`、`#import`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。
-- **手機（`pointer: coarse`）可以點的東西至少 44×44px**：規則在 `style.css` 檔尾（放最後，元件自己的 min-width 才蓋不掉）；句子或表格裡的按鈕用負的上下 margin，點擊範圍夠大但不撐高那一行；要一起分寬度的一排（底部分頁、快照月份）在那裡設 `min-width: 0`。`tools/shots.mjs` 會列出還不到 44px 的。
+- **手機（`pointer: coarse`）可以點的東西至少 44×44px**：規則在 `css/touch.css`（最後載入，元件自己的 min-width 才蓋不掉）；句子或表格裡的按鈕用負的上下 margin，點擊範圍夠大但不撐高那一行；要一起分寬度的一排（底部分頁、快照月份）在那裡設 `min-width: 0`。`tools/shots.mjs` 會列出還不到 44px 的。
 - 鍵盤：全站一致的焦點框 `--focus-outline`（不要 `outline: none`；在會裁切的框裡用負的 `outline-offset`）。
 - 資料新不新要看得到：淨資產卡片底部的資料狀態（`renderDataStatus`）分開寫各市場報價、匯率各自上次成功的時間，缺報價或匯率太舊變 ⚠；雲端同步看右上角，不重複。只有讀取失敗會放到總覽最上面：保留上次的數字並說明是幾點的資料，不要清成 0。「沒有資料」和「真的是 0」要分開（收支圖沒紀錄的月份不畫，server 給 `no_data`）。
 - 每頁最重要的數字要在手機第一個畫面就看得到：提醒一次只攤開一則（其他收在「還有 N 項提醒」），教學說明用 `<details>` 預設收起。

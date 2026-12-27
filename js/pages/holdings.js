@@ -12,7 +12,7 @@ function quoteURL(s) {
   return `https://www.google.com/search?q=${encodeURIComponent(`${code} 股價`)}`;
 }
 
-/** One holding. Phones show the name, price, value and P&L on three short lines (.holdings-table in style.css); the rest is in the 個股 window. */
+/** One holding. Phones show the name, price, value and P&L on three short lines (.holdings-table in css/); the rest is in the 個股 window. */
 function renderHoldingRow(s) {
   return `
     <tr data-symbol="${escapeAttr(s.symbol)}">

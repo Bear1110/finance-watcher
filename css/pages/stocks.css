@@ -1,0 +1,74 @@
+.rpl-controls { margin-bottom: 16px; }
+/* 每年損益: year, bar, amount; what it's made of under the bar */
+#rpl-years { --cat-cols: 3rem minmax(0, 1fr) auto; }
+.rpl-year { font-variant-numeric: tabular-nums; }
+.rpl-year > :nth-child(3) { text-align: right; }
+.rpl-year-parts { grid-column: 2 / -1; font-size: 0.8rem; color: var(--text-secondary); }
+
+/* 績效: the period, market and benchmark picked for the whole page */
+.perf-bar { margin-bottom: 8px; }
+.perf-bench { display: inline-flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--text-secondary); }
+.perf-risk { margin: 14px 0 0; padding-top: 14px; border-top: 1px solid var(--divider); }
+@media (min-width: 600px) { .perf-risk { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.perf-table td:first-child { color: var(--text-secondary); }
+.perf-table tr[data-pick] { cursor: pointer; }
+.perf-table tr.active td:first-child { color: var(--accent); font-weight: 600; }
+
+/* 月報酬: a row of 13 cells a year; phones: the year on its own line, then 4 months a line */
+.hm-year { display: grid; grid-template-columns: 1.3fr repeat(12, minmax(0, 1fr)); gap: 3px; }
+.hm-year + .hm-year { margin-top: 3px; }
+.hm-cell { padding: 6px 2px; border-radius: 4px; text-align: center; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.hm-cell small { display: block; font-size: 0.68rem; color: var(--text-secondary); }
+.hm-total { font-weight: 600; }
+@media (max-width: 900px) {
+  .hm-year { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hm-year + .hm-year { margin-top: 14px; }
+  .hm-total { grid-column: 1 / -1; display: flex; justify-content: space-between; padding: 6px 10px; }
+  .hm-total small { font-size: inherit; color: inherit; }
+}
+@media (max-width: 599px) {
+  .perf-risk > :first-child { grid-column: 1 / -1; } /* its dates are long */
+  /* five short columns fit the phone without scrolling */
+  .perf-table :is(th, td) { padding-inline: 4px; }
+  .perf-table .cell-sub { font-size: 0.68rem; }
+
+  /* Six short 股票 sections: share the width evenly instead of bunching left; 大字體 has no room for the icons */
+  #tab-stocks .sub-tab-btn { flex: 1 1 0; padding-inline: 0.25rem; }
+  html.font-l #tab-stocks .sub-tab-btn .i { display: none; }
+}
+
+/* 個股 window */
+.stock-modal-sub { font-size: 0.95rem; color: var(--text-heading); margin-bottom: 0.5rem; }
+#modal-stock .btn-buy { margin-left: auto; } /* 買／賣 on the right, Google 財經 on the left */
+
+/* --- 股利 › 接下來的股利: a timeline, date | dot on the line | payout (hollow dot = not announced yet) --- */
+.fc-line { list-style: none; margin: 0; padding: 0; max-width: 42rem; }
+.fc-item { display: grid; grid-template-columns: 6rem 1fr; }
+.fc-when { padding-bottom: 1.1rem; font-variant-numeric: tabular-nums; }
+.fc-when strong, .fc-when span { display: block; }
+.fc-when strong { color: var(--text-heading); }
+.fc-when span { font-size: 0.8rem; color: var(--text-secondary); }
+.fc-what { position: relative; min-width: 0; padding: 0 0 1.1rem 1.25rem; border-left: 2px solid var(--border-color); }
+.fc-what::before {
+  content: '';
+  position: absolute;
+  left: -7px;
+  top: 0.35rem;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 6px solid var(--accent);
+}
+.fc-guess .fc-what::before { border: 2px solid var(--text-muted); background: var(--bg-card); }
+.fc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; }
+.fc-guess .pf-weight { font-weight: 400; font-size: 0.85rem; color: var(--text-secondary); }
+.fc-year { margin-left: 6rem; padding: 0 0 0.8rem 1.25rem; border-left: 2px solid var(--border-color); font-size: 0.8rem; color: var(--text-secondary); }
+#div-ex-near .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.perf-guide > summary { cursor: pointer; list-style-position: inside; }
+.perf-guide > summary h3 { display: inline; font-size: 1rem; color: var(--text-heading); }
+.perf-guide[open] > summary { margin-bottom: 8px; }
+.perf-guide ul { margin: 0 0 8px; padding-left: 1.1rem; line-height: 1.7; font-size: 0.9rem; color: var(--text-secondary); }
+.perf-guide b { color: var(--text-primary); }
+.perf-guide .form-hint { margin: 0; }

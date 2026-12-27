@@ -94,12 +94,13 @@ async function syncOnce() {
       localChanged ||= m.localChanged;
     }
     await s.writeTables(token, writes);
+    db.settlePending();
     state.lastSync = new Date();
     try { localStorage.setItem(LAST_SYNC_KEY, state.lastSync.toISOString()); } catch { /* ignore */ }
     setStatus(db.hasPending() ? 'pending' : 'synced');
     return localChanged;
   } catch (e) {
-    db.restorePending(taken);
+    db.restorePending();
     if (e instanceof ApiError && e.status === 401) {
       auth.invalidateToken();
       setStatus('expired');

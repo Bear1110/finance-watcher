@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PAGE_SCRIPTS } from './sources.mjs';
+import { PAGE_SCRIPTS, STYLES } from './sources.mjs';
 
 // DEVELOPMENT.md › UI 準則, checked over index.html and the HTML that the page scripts build.
 const root = new URL('../', import.meta.url);
@@ -52,9 +52,8 @@ test('UI: hints use form-hint with card-hint / chart-note, no inline margins or 
 });
 
 test('UI: bright blue only for small things; big blue areas use the calm blue (--accent-fill / --accent-tint)', () => {
-  const css = readFileSync(new URL('css/style.css', root), 'utf8');
-  for (const m of css.matchAll(/(background(?:-color)?|accent-color)\s*:\s*var\(--accent(?:-hover)?\)/g)) {
-    assert.fail(`css/style.css:${lineOf(css, m.index)} ${m[0]}: use var(--accent-fill) (solid, white text) or var(--accent-tint) (primary button)`);
+  for (const [file, css] of STYLES) for (const m of css.matchAll(/(background(?:-color)?|accent-color)\s*:\s*var\(--accent(?:-hover)?\)/g)) {
+    assert.fail(`${file}:${lineOf(css, m.index)} ${m[0]}: use var(--accent-fill) (solid, white text) or var(--accent-tint) (primary button)`);
   }
   for (const [file, src] of sources) {
     const m = src.match(/background(?:-color)?\s*:\s*var\(--accent(?:-hover)?\)/);

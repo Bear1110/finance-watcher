@@ -106,7 +106,7 @@ const txCells = (t) => ({
     : `${plSpan(t.realized_pl, v => fmtPLCur(v, t.currency))}${t.return_pct == null ? '' : ` <small>${plSpan(t.return_pct, fmtPct)}</small>`}`,
 });
 
-/** One trade's cells, date to note (交易: without the year, its header says it; 代管帳戶). Phones: stock and amount, then date, shares and P&L, then the note (.tx-table in style.css). */
+/** One trade's cells, date to note (交易: without the year, its header says it; 代管帳戶). Phones: stock and amount, then date, shares and P&L, then the note (.tx-table in css/lists.css). */
 function txRowCells(t, date = shortDate(t.date)) {
   const fees = (t.fee || 0) + (t.tax || 0);
   const c = txCells(t);

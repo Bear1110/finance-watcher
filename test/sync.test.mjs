@@ -37,10 +37,32 @@ test('edits made while a sync is in flight stay local and pending', () => {
 test('failed sync puts taken keys back', () => {
   db._reset({ expenses: [exp(1, 100)] });
   db.update('expenses', 1, { amount: 5 });
-  const taken = db.takePending();
+  db.takePending();
   assert.equal(db.hasPending(), false);
-  db.restorePending(taken);
+  db.restorePending();
   assert.equal(db.pendingCount(), 1);
+});
+
+test('closing the page mid-sync keeps the edits pending; a finished sync clears them', () => {
+  const mem = new Map();
+  globalThis.window = { localStorage: { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v), removeItem: (k) => mem.delete(k) } };
+  try {
+    db._reset({ expenses: [exp(1, 100), exp(2, 200)] });
+    db.update('expenses', 1, { amount: 5 });
+    db.update('expenses', 2, { amount: 6 });
+    db.takePending();
+    db.remove('expenses', 2); // after the sync took its edit
+    db.saveNow();
+    db.load(); // the page opens again before the sheet answered
+    assert.deepEqual(Object.fromEntries(Object.entries(db.takePending().expenses).map(([k, v]) => [k, [...v]])), { up: ['1'], del: ['2'] });
+    db.settlePending();
+    db.saveNow();
+    db.load();
+    assert.equal(db.hasPending(), false);
+  } finally {
+    delete globalThis.window;
+    db._reset({});
+  }
 });
 
 test('settings merge by key and holdings by symbol', () => {

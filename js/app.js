@@ -151,7 +151,7 @@ function onTabActivated(tab) {
 // ============================================================
 
 /**
- * js/main.js (the data layer) failed to load — almost always a page opened while a deploy was
+ * js/main.js (the data layer) failed to load — e.g. a page opened while a deploy was
  * landing, with files from two versions. Say so with a reload button instead of loading forever.
  */
 function showLoadFailure() {
@@ -159,15 +159,23 @@ function showLoadFailure() {
   const box = document.createElement('div');
   box.className = 'load-failure';
   box.setAttribute('role', 'alert');
-  box.innerHTML = '<p>⚠️ 網站剛更新，有部分檔案沒有載入完成</p><button type="button" class="btn btn-primary" onclick="location.reload()">重新整理</button>';
+  box.innerHTML = '<p>⚠️ 網站剛更新，有部分檔案沒有載入完成</p><button type="button" class="btn btn-primary" onclick="reloadClean()">重新整理</button>';
   document.body.appendChild(box);
+}
+
+/** Drops the copy sw.js keeps on this device, so the reload gets every file from the server. Not in js/update.js: that's part of what failed to load. */
+async function reloadClean() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    await reg?.unregister();
+    for (const k of await caches.keys()) if (k.startsWith('finance-watcher-')) await caches.delete(k);
+  } catch (e) { console.warn(e); }
+  location.reload();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   // Module scripts run before DOMContentLoaded, so no LocalAPI here means main.js failed.
-  // No togglePrivacy means a cached index.html older than this file: it doesn't carry the saved
-  // privacy mode, so drawing now could show amounts the user chose to hide.
-  if (!window.LocalAPI || typeof window.togglePrivacy !== 'function') return showLoadFailure();
+  if (!window.LocalAPI) return showLoadFailure();
   appStarted = true;
   initDisplay();
   applyIcons();

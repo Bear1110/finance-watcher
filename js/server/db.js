@@ -105,6 +105,7 @@ export const SYNCED_TABLES = Object.keys(SCHEMA).filter((t) => SCHEMA[t].synced)
 
 let tables = {};
 let pending = {}; // table -> { up: Set(key), del: Set(key) }
+let uploading = {}; // same shape: what the running sync took. Saved with pending until the sheet has it, so closing the page mid-sync loses nothing
 const listeners = new Set();
 
 function storage() {
@@ -169,6 +170,7 @@ function emptyTables() {
 export function load() {
   tables = emptyTables();
   pending = {};
+  uploading = {};
   const ls = storage();
   if (!ls) return;
   try { ls.removeItem(RETIRED_LOCAL_SETTINGS_KEY); } catch { /* ignore */ }
@@ -211,7 +213,7 @@ export function saveNow() {
     if (dirty.has('data')) ls.setItem(STORAGE_KEY, JSON.stringify(tablesWhere(true)));
     if (dirty.has('pending')) {
       const p = {};
-      for (const [name, v] of Object.entries(pending)) {
+      for (const [name, v] of Object.entries(withKeys(pending, uploading))) {
         if (v.up.size || v.del.size) p[name] = { up: [...v.up], del: [...v.del] };
       }
       ls.setItem(PENDING_KEY, JSON.stringify(p));
@@ -416,20 +418,34 @@ export function allSettings() {
 
 /** Take the set of changed keys (moves them out of pending). */
 export function takePending() {
-  const p = pending;
+  uploading = pending;
   pending = {};
+  return uploading;
+}
+
+/** The sync wrote everything it took. */
+export function settlePending() {
+  uploading = {};
   scheduleSave('pending');
-  return p;
 }
 
 /** Put keys back after a failed sync. */
-export function restorePending(p) {
-  for (const [name, v] of Object.entries(p)) {
-    const cur = (pending[name] ||= { up: new Set(), del: new Set() });
-    for (const k of v.up) if (!cur.del.has(k)) cur.up.add(k);
-    for (const k of v.del) if (!cur.up.has(k)) cur.del.add(k);
-  }
+export function restorePending() {
+  pending = withKeys(pending, uploading);
+  uploading = {};
   scheduleSave('pending');
+}
+
+/** `later` plus the keys of `earlier`; for a key in both, `later` says what happened to it. */
+function withKeys(later, earlier) {
+  const out = {};
+  for (const name of new Set([...Object.keys(earlier), ...Object.keys(later)])) {
+    const { up = [], del = [] } = later[name] ?? {};
+    const cur = (out[name] = { up: new Set(up), del: new Set(del) });
+    for (const k of earlier[name]?.up ?? []) if (!cur.del.has(k)) cur.up.add(k);
+    for (const k of earlier[name]?.del ?? []) if (!cur.up.has(k)) cur.del.add(k);
+  }
+  return out;
 }
 
 export function hasPending() {
@@ -491,6 +507,7 @@ export function clearLocal() {
   try { storage()?.removeItem('fw.gettingStartedHidden'); } catch { /* ignore */ } // empty again: 開始使用 may show again
   tables = emptyTables();
   pending = {};
+  uploading = {};
   scheduleSave('data', 'cache', 'pending');
   saveNow();
 }
@@ -499,5 +516,6 @@ export function clearLocal() {
 export function _reset(data = {}) {
   tables = emptyTables();
   pending = {};
+  uploading = {};
   for (const [k, v] of Object.entries(data)) tables[k] = v.map((r) => normalizeRow(k, r));
 }

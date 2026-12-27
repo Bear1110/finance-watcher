@@ -36,8 +36,8 @@ export async function launch() {
  * A browser context whose first page load gets the fake data (later reloads keep whatever the page
  * saved). `data` defaults to buildFixture(); pass { db: {}, cache: {} } for a brand-new user.
  */
-export async function seededContext(browser, base, { width = 390, height = 844, touch = true, data = buildFixture() } = {}) {
-  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: touch && width < 600, hasTouch: touch, locale: 'zh-TW', serviceWorkers: 'block' });
+export async function seededContext(browser, base, { width = 390, height = 844, touch = true, data = buildFixture(), serviceWorkers = 'block' } = {}) {
+  const ctx = await browser.newContext({ viewport: { width, height }, isMobile: touch && width < 600, hasTouch: touch, locale: 'zh-TW', serviceWorkers });
   await ctx.route((url) => !url.href.startsWith(base) && !url.hostname.endsWith('jsdelivr.net'), (route) => route.abort());
   await ctx.addInitScript((f) => {
     if (sessionStorage.getItem('seeded')) return;

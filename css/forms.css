@@ -1,0 +1,528 @@
+/* --- Forms --- */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.form-group label {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+input, select, textarea {
+  font-family: var(--font);
+  font-size: 0.9rem;
+  padding: 0.55rem 0.75rem;
+  background: var(--bg-input);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  outline: none;
+  transition: border-color var(--transition), box-shadow var(--transition);
+  width: 100%;
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-subtle);
+}
+
+input::placeholder, textarea::placeholder {
+  color: var(--text-muted);
+}
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.input-sm {
+  width: 140px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.form-hint {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+select option {
+  background: var(--bg-card);
+  color: var(--text-primary);
+}
+
+/* --- Buttons --- */
+.btn {
+  font-family: var(--font);
+  font-size: 0.9rem;
+  font-weight: 500;
+  padding: 0.55rem 1.2rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: all var(--transition);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.btn-primary {
+  background: var(--accent-tint);
+  color: var(--accent-on-tint);
+}
+
+@media (hover: hover) {
+  .btn-primary:hover {
+    background: var(--accent-tint-hover);
+  }
+}
+
+.btn-outline {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+@media (hover: hover) {
+  .btn-outline:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+
+/* Outlined red: same box as the filled buttons, but clearly not the red 賣 */
+.btn-danger {
+  background: transparent;
+  color: var(--red);
+  border: 1px solid var(--red);
+}
+
+@media (hover: hover) {
+  .btn-danger:hover {
+    background: var(--red-bg);
+  }
+}
+
+.btn-buy {
+  background: var(--up);
+  color: var(--on-status-fill);
+  border: 1px solid transparent; /* same box size as outlined buttons */
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .btn-buy:hover {
+    filter: brightness(0.9);
+  }
+}
+
+.btn-sell {
+  background: var(--down);
+  color: var(--on-status-fill);
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .btn-sell:hover {
+    filter: brightness(0.9);
+  }
+}
+
+.btn-sm {
+  font-size: 0.82rem;
+  padding: 0.35rem 0.8rem;
+}
+
+/* Icon-only row actions (rowBtn): square, same height as text buttons */
+.btn-icon { padding: 0.35rem; line-height: 0; }
+.btn-icon svg { width: 16px; height: 16px; }
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* --- Modal --- */
+/* A <dialog> covering the viewport: it is the dimmed backdrop, its .modal child is the box */
+dialog.modal-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: rgba(0,0,0,0.6);
+  backdrop-filter: blur(4px);
+  align-items: center;
+  justify-content: center;
+  animation: fadeIn 0.15s ease;
+}
+dialog.modal-overlay[open] { display: flex; }
+dialog.modal-overlay::backdrop { background: transparent; }
+/* The page behind doesn't scroll while a dialog is open */
+body:has(dialog.modal-overlay[open]) { overflow: hidden; }
+
+.modal:focus { outline: none; } /* focusFirstField focuses the dialog itself on touch */
+.modal {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  --modal-pad: 1.5rem; /* --modal-pad: the dialog's padding; the sticky header / save row bleed to the edges with it */
+  padding: var(--modal-pad);
+  width: 95%;
+  max-width: 480px;
+  max-height: 90vh;
+  overflow-y: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+/* Long forms: the save row stays at the bottom of the dialog (phones only change its spacing) */
+.modal .form-actions {
+  position: sticky;
+  z-index: 2;
+  bottom: calc(-1 * var(--modal-pad));
+  margin: 1.25rem calc(-1 * var(--modal-pad)) calc(-1 * var(--modal-pad));
+  padding: 0.85rem var(--modal-pad);
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-color);
+}
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+.modal-header h3 {
+  font-size: 1.1rem;
+  color: var(--text-heading);
+}
+
+.modal-close {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 1.4rem;
+  cursor: pointer;
+  transition: color var(--transition);
+  line-height: 1;
+}
+
+@media (hover: hover) { .modal-close:hover { color: var(--text-primary); } }
+
+/* Header save button: phones only (see the full-screen sheet below) */
+.modal-header-save { display: none; }
+
+/* Stacked fields in dialogs (phones override this in the full-screen sheet) */
+.modal .form-group { margin-bottom: 0.85rem; }
+
+/* --- Transaction result box --- */
+.tx-result-box {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.tx-result-box.success {
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1px solid color-mix(in srgb, var(--green) 20%, transparent);
+}
+
+.tx-result-box.info {
+  background: var(--accent-subtle);
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+/* --- Choice chips (關於你) --- */
+.chip-btn {
+  padding: 8px 20px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.2s;
+}
+
+@media (hover: hover) {
+  .chip-btn:hover {
+    border-color: var(--accent);
+    color: var(--text-primary);
+  }
+}
+
+.chart-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.chart-type-toggle {
+  display: flex;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+.chart-type-btn {
+  padding: 4px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.78rem;
+  transition: all 0.2s;
+}
+
+@media (hover: hover) {
+  .chart-type-btn:hover:not(.active) {
+    color: var(--text-primary);
+  }
+}
+
+/* 「更多 ▾」 of a folded segmented select: an invisible native select over the button, so a tap opens the system list */
+.seg-more { position: relative; display: inline-flex; align-items: center; white-space: nowrap; }
+.seg-more select { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.seg-more:focus-within { outline: var(--focus-outline); outline-offset: -2px; }
+
+/* <select data-segmented> shown as buttons (segmentSelect): in a form, sized like the inputs */
+.seg-select { width: fit-content; max-width: 100%; flex-wrap: wrap; }
+.form-group .seg-select .chart-type-btn { padding: 8px 14px; font-size: 0.85rem; }
+/* Phone: options on a line of their own (.chart-controls) or in a form fill the width, so they line up with the
+   cards and fields around them. Beside a title or a button (.header-actions, .card-header) they keep their size. */
+@media (max-width: 599px) {
+  .chart-controls :is(.chart-type-toggle, .chart-type-btn), .perf-bench { flex: 1 0 auto; }
+  .form-group .seg-select { width: 100%; }
+  .form-group .seg-select .chart-type-btn { flex: 1 0 auto; }
+}
+
+/* The picked button of every toggle group (font size, chips, segmented/chart toggles): one solid calm
+   blue. After their :hover rules, which set a bright border at the same specificity. */
+:is(.chip-btn, .chart-type-btn).active {
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
+  border-color: var(--accent-fill);
+}
+
+/* One checkbox with one sentence (a list of options uses .llm-check) */
+.inline-check { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; color: var(--text-primary); cursor: pointer; }
+.inline-check input[type=checkbox] { width: auto !important; flex: none; margin: 0; }
+
+.llm-checkboxes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.llm-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  transition: background 0.2s;
+}
+/* Options with a line on what each one covers, side by side where they fit */
+.check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; }
+.check-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.check-text strong { font-weight: 500; }
+.check-text small { font-size: 0.78rem; color: var(--text-secondary); }
+
+@media (hover: hover) {
+  .llm-check:hover {
+    background: var(--bg-card-hover);
+  }
+}
+
+.llm-check input:is([type="checkbox"], [type="radio"]) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent-fill);
+  cursor: pointer;
+}
+
+.type-toggle {
+  display: flex;
+  gap: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+.type-btn {
+  flex: 1;
+  padding: 8px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 0.9rem;
+  transition: all 0.2s;
+}
+
+.type-btn[data-type="expense"].active {
+  background: var(--red);
+  color: var(--on-status-fill);
+}
+
+.type-btn[data-type="income"].active {
+  background: var(--green);
+  color: var(--on-status-fill);
+}
+
+@media (max-width: 599px) {
+  /* --- Inputs: 16px stops iOS from zooming in on focus --- */
+  input, select, textarea, .input-sm {
+    font-size: 16px;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  /* --- Control strips scroll sideways instead of wrapping off-screen --- */
+  .sub-tabs,
+  .chart-type-toggle,
+  .type-toggle {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+  .sub-tabs::-webkit-scrollbar,
+  .chart-type-toggle::-webkit-scrollbar,
+  .type-toggle::-webkit-scrollbar { display: none; }
+  .sub-tab-btn,
+  .chart-type-btn,
+  .chip-btn,
+  .type-btn,
+  .chart-controls > select { flex-shrink: 0; white-space: nowrap; }
+
+  /* --- Modals: full-screen sheet, actions pinned to the bottom --- */
+  dialog.modal-overlay { align-items: stretch; }
+  .modal {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    border: none;
+    border-radius: 0;
+    --modal-pad: 1rem;
+    padding: calc(var(--modal-pad) + env(safe-area-inset-top)) var(--modal-pad) 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .modal > form { flex: 1 0 auto; display: flex; flex-direction: column; }
+  /* Header stays on top while the form scrolls under the on-screen keyboard */
+  .modal-header {
+    position: sticky;
+    top: calc(-1 * var(--modal-pad) - env(safe-area-inset-top));
+    z-index: 3;
+    margin: calc(-1 * var(--modal-pad) - env(safe-area-inset-top)) calc(-1 * var(--modal-pad)) 1rem;
+    padding: calc(0.75rem + env(safe-area-inset-top)) var(--modal-pad) 0.75rem;
+    background: var(--bg-card);
+    border-bottom: 1px solid var(--border-color);
+    gap: 0.75rem;
+  }
+  .modal-header h3 { flex: 1; }
+  .modal-header-save { display: inline-flex; }
+  .modal-close { order: -1; } /* ✕ | title | 儲存 */
+  .modal-footer-save { display: none; }
+  .modal .form-actions {
+    bottom: 0;
+    margin: auto calc(-1 * var(--modal-pad)) 0;
+    padding: 0.75rem var(--modal-pad) calc(0.75rem + env(safe-area-inset-bottom));
+    flex-wrap: nowrap;
+  }
+  .modal .form-actions .btn { flex: 1; justify-content: center; }
+}
+
+.filter-chip {
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+/* selected look, shared by the 收支 filter chip and the dialog's category chips */
+.filter-chip,
+.cat-chip.active { border-color: var(--accent); background: var(--accent-subtle); color: var(--accent); }
+
+.chart-note { margin: 8px 0 0; }
+
+/* Inline line icons (applyIcons): text-sized, before a label */
+.i { display: inline-flex; align-items: center; margin-right: 6px; vertical-align: -0.15em; }
+.i svg { width: 1em; height: 1em; }
+.card-header h3 .i { color: var(--accent); }
+.danger-zone h3 .i { color: var(--red); }
+.sub-tab-btn .i { opacity: 0.8; }
+
+/* --- 收支 dialog: category chips (one tap; the chosen type's categories, most used first) --- */
+.cat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-chip {
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  background: none;
+  color: var(--text-primary);
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+@media (hover: hover) { .cat-chip:hover { border-color: var(--accent); } } /* touch: a tap leaves :hover on, which looks picked */
+.cat-chip.active { font-weight: 600; } /* colors: shared with .filter-chip */
+.tag-chips { margin-top: 8px; }
+/* A suggested tag with its ✕ (不再推薦): one pill, the ✕ a separate button on the right */
+.tag-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--border-color); border-radius: 999px; }
+@media (hover: hover) { .tag-chip:hover { border-color: var(--accent); } }
+.tag-chip .cat-chip { border: none; padding-right: 4px; }
+.tag-hide {
+  display: flex; align-items: center; justify-content: center;
+  min-width: 30px; padding: 0 8px 0 2px; border: none; border-radius: 0 999px 999px 0;
+  background: none; color: var(--text-secondary); cursor: pointer;
+}
+@media (hover: hover) { .tag-hide:hover { color: var(--red); } }
+.tag-hide svg { width: 14px; height: 14px; }
+/* a typed sum's result under the field (initCalcInputs) */
+.calc-out { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; color: var(--accent); }
+.calc-out.calc-err { color: var(--red); }
+/* ＋ − × ÷ for the phone number pad, which has no operators; a mouse + keyboard doesn't need them */
+.calc-ops, .calc-out { flex-basis: 100%; } /* own line in a row of fields (其他資產) */
+.calc-ops { display: none; gap: 6px; margin-top: 6px; }
+.calc-ops .btn { min-width: 44px; font-size: 1rem; }
+.calc-ops .calc-save { margin-left: auto; padding-inline: 16px; }
+/* phones: the number pad has no operators, so ＋−×÷ show while the field has focus */
+@media not ((hover: hover) and (pointer: fine)) { .calc-ops.open { display: flex; } }
+
+/* 危險操作確認（confirmTyped） */
+.danger-body { margin-bottom: 16px; line-height: 1.6; }
+.danger-list { margin: 0; padding-left: 20px; }
+.danger-list li + li { margin-top: 4px; }

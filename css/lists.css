@@ -1,0 +1,176 @@
+/* --- Market group headers --- */
+/* Second line inside a table cell (e.g. avg cost under shares, % under amount) */
+.cell-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.8em;
+  opacity: 0.85;
+}
+
+.market-group-header td {
+  background: var(--accent-subtle);
+  font-weight: 600;
+  font-size: 0.95rem;
+  padding: 10px 16px;
+  border-bottom: 2px solid var(--border-color);
+}
+
+/* The symbol opens its 個股 window (openStockModal): looks like the plain symbol, underline on hover */
+.sym-link { color: inherit; background: none; border: none; padding: 0; font: inherit; text-align: left; cursor: pointer; max-width: 100%; }
+@media (hover: hover) { .sym-link:hover { color: var(--accent); text-decoration: underline; } }
+
+/* Search box above a list (收支明細, 交易紀錄) */
+.list-search { margin-bottom: 8px; }
+.list-search input { width: 100%; }
+/* the box with 選取刪除 beside it */
+.list-search-row { display: flex; align-items: center; gap: 8px; }
+.list-search-row .search-field { flex: 1; min-width: 0; }
+/* Our own ✕ (the browser's is tiny, has no pointer, and differs per browser); hidden while empty */
+.search-field { position: relative; }
+.search-field input { padding-right: 40px; }
+.search-field input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.search-clear {
+  position: absolute; top: 50%; right: 4px; transform: translateY(-50%);
+  display: flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border: none; border-radius: 50%;
+  background: none; color: var(--text-muted); cursor: pointer;
+  transition: color var(--transition);
+}
+.search-clear .i { margin: 0; }
+@media (hover: hover) { .search-clear:hover { color: var(--text-primary); } } /* same look as the dialogs' ✕ (.modal-close) */
+.search-clear svg { width: 16px; height: 16px; }
+.search-field input:placeholder-shown + .search-clear { display: none; }
+/* a filter chip, then the totals; nothing to say: no line */
+.list-search-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); }
+.list-search-summary:not(:has(> :not([hidden], :empty))) { display: none; }
+.dash-cols .tx-table :is(th, td) { padding-inline: 6px; }
+.dash-cols .tx-table .sym-name { max-width: 6em; }
+
+/* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
+.tx-row:focus-visible, .tab-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; } /* inside a clipping box */
+/* 交易紀錄: a header per year. Phones: two short lines a trade and the note, the fee is in the edit window */
+.tx-amount { margin: -4px 0 14px; }
+.tx-amount:empty { display: none; }
+.tx-year { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-variant-numeric: tabular-nums; }
+.tx-year small { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
+@media (max-width: 599px) {
+  .tx-table.m-list .tx-row {
+    display: grid; gap: 4px 0;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "sel sym sym amt" "sel date qty pl" "sel note note note";
+  }
+  .tx-table.m-list tr::after { content: none; }
+  .tx-table .tx-row.selected { background: var(--red-bg); }
+  .tx-table .tx-row.selected td { background: none; }
+  .tx-table.m-list td[data-m] { margin: 0; }
+  .tx-table td[data-m="sel"] { grid-area: sel; align-self: center; padding-right: 10px; }
+  .tx-table td[data-m="sym"] { grid-area: sym; font-size: 0.95rem; }
+  .tx-table td[data-m="amt"] { grid-area: amt; font-size: 0.95rem; font-weight: 600; }
+  .tx-table td[data-m="date"] { grid-area: date; padding-right: 10px; }
+  .tx-table td[data-m="qty"] { grid-area: qty; }
+  .tx-table td[data-m="pl"] { grid-area: pl; }
+  .tx-table td:is([data-m="amt"], [data-m="pl"]) { text-align: right; padding-left: 10px; }
+  .tx-table td:is([data-m="date"], [data-m="qty"], [data-m="note"]) { color: var(--text-secondary); }
+  .tx-table td[data-m="note"] { grid-area: note; }
+  .tx-table td[data-m="fee"] { display: none; }
+  .tx-table .market-group-header td { padding: 8px 10px; background: var(--accent-subtle); }
+}
+/* 選取刪除 (ListSelect in ui/lists.js): the boxes and the bar only while the card is .selecting */
+.card:not(.selecting) .sel-col,
+.card:not(.selecting) .sel-box,
+.card:not(.selecting) .select-bar { display: none; }
+.sel-col { width: 2.2em; }
+.sel-box {
+  display: inline-block; width: 16px; height: 16px; flex: none;
+  border: 1.5px solid var(--text-secondary); border-radius: 3px; vertical-align: middle;
+}
+.selected .sel-box { background: var(--accent-fill); border-color: var(--accent-fill); }
+.selected .sel-box::after {
+  content: ''; display: block; width: 4px; height: 8px; margin: 1px 0 0 4.5px;
+  border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.tx-row.selected td { background: var(--red-bg); }
+.selecting .exp-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+.select-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
+.select-bar .inline-check { margin-bottom: 0; }
+.select-bar .select-delete { margin-left: auto; }
+
+/* A stock: code, then its name small and gray ("2330 台積電"; stockHTML in ui/stocks.js) */
+.sym-name {
+  display: inline-block;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-size: 0.85em;
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* a row that opens the 個股 window (持倉, 損益) */
+tr[data-symbol] { cursor: pointer; }
+
+/* 持倉: a row opens the 個股 window. Phones: three short lines a stock, name | value,
+   price and today | P&L, shares and 均價 | P&L %; the .h-wide details are in the window. */
+.mg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 20px; font-variant-numeric: tabular-nums; }
+.mg-row strong ~ span { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
+@media (max-width: 599px) {
+  .holdings-table thead { display: none; }
+  .holdings-table, .holdings-table :is(tbody, tr, td) { display: block; }
+  .holdings-table tr[data-symbol] {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "sym mv" "px pl" "sh pl";
+    gap: 3px 12px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .holdings-table tr[data-symbol]:last-child { border-bottom: none; }
+  .holdings-table tr[data-symbol] td { padding: 0; border: none; background: none; }
+  .holdings-table tr[data-symbol] .h-wide { display: none; }
+  .holdings-table .c-sym { grid-area: sym; font-size: 0.95rem; }
+  .holdings-table .c-px { grid-area: px; }
+  .holdings-table .c-sh { grid-area: sh; color: var(--text-secondary); }
+  .holdings-table .c-mv { grid-area: mv; text-align: right; font-size: 0.95rem; font-weight: 600; }
+  .holdings-table .c-pl { grid-area: pl; text-align: right; }
+  .holdings-table :is(.c-px, .c-sh) .cell-sub { display: inline; margin-left: 8px; font-size: inherit; }
+  .holdings-table .c-pl .cell-sub { margin-top: 3px; font-size: inherit; }
+  .holdings-table .market-group-header td { padding: 8px 10px; }
+  .mg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .mg-row > :nth-child(even) { text-align: right; }
+}
+
+/* Phones: list tables (.m-list) become one block per row instead of a sideways-scrolling table.
+   Cells carry their header as data-label and a role as data-m (labelListTable in ui/lists.js):
+   top = first line, end = the number on its right, wide = its own line, act = buttons, hide = not shown. */
+@media (max-width: 599px) {
+  .table-wrap:has(> .m-list) { overflow-x: visible; }
+  .m-list, .m-list :is(tbody, tfoot) { display: block; }
+  .m-list thead { display: none; }
+  .m-list tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 16px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--divider);
+  }
+  .m-list tbody tr:last-child { border-bottom: none; }
+  .m-list tfoot tr { border-top: 1px solid var(--border-color); border-bottom: none; }
+  .m-list tr::after { content: ''; order: 2; flex-basis: 100%; height: 0; } /* ends the first line */
+  .m-list td { order: 3; padding: 0; border: none; background: none; white-space: normal; font-size: 0.85rem; }
+  .m-list td:empty, .m-list td[data-m="hide"] { display: none; }
+  .m-list td:is([data-label]:not([data-m]), [data-m="wide"])::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+  }
+  .m-list td[data-m="top"] { order: 0; font-size: 0.9rem; }
+  .m-list td:is([data-m="end"], [data-m="act"]) { margin-left: auto; }
+  .m-list td[data-m="end"] { order: 1; text-align: right; font-weight: 600; }
+  .m-list td[data-m="end-act"] { order: 1; margin-left: 8px; } /* short rows: the button fits on the first line, after `end` */
+  .m-list td[data-m="wide"] { flex-basis: 100%; }
+  .m-list td[colspan]:not([data-m]) { order: 0; flex-basis: 100%; }
+}

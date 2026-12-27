@@ -1,7 +1,7 @@
 // 清單共用：手機版面、點一列打開、選取刪除、復原。
 
 /**
- * Phone list layout for tables marked .m-list (style.css): each body/foot cell gets its column header as
+ * Phone list layout for tables marked .m-list (css/lists.css): each body/foot cell gets its column header as
  * data-label and the header's data-m role (top: first line, end: the number on the right, wide: own
  * line, act: buttons, hide: not on phones). Renderers stay plain <tr>s; labelListTables runs whenever
  * rows change (initListTables).

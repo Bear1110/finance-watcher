@@ -1,6 +1,6 @@
 // 圖表共用：顏色、座標軸。
 
-/** A color token from css/style.css :root (charts can't use var()): one place to change the theme. */
+/** A color token from css/base.css :root (charts can't use var()): one place to change the theme. */
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 /** The chart colors, read once (the stylesheet is loaded before this script). */
 const THEME = Object.fromEntries(['accent', 'green', 'yellow', 'text-secondary', 'divider', 'lt-1', 'lt-3', 'lt-5'].map(k => [k, cssVar(`--${k}`)]));

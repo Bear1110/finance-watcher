@@ -1,126 +1,67 @@
-// Service worker：快取網站本身的檔案，讓「加到主畫面」與離線開啟可用。
+// Service worker：把網站自己的檔案存在裝置上，打開時直接用存好的（不等網路），離線也能開。
 // Google 的 API、登入、Yahoo 代理一律不經快取。
-// 採「網路優先」，一般部署會自動拿到新版；SHELL 清單有增減時請把 VERSION 加一。
+// 只在發布的網站使用：@BUILD@ 由 tools/build.mjs 換成這一版的內容雜湊，內容一變 sw.js 就跟著變，
+// 瀏覽器發現後在背景下載整套新檔，裝好先「等著」。舊版照常服務開著的頁面，直到頁面說可以換
+// （js/update.js），所以不會有一半新、一半舊的檔案。
 
-const VERSION = 'v25'; // 網站版本見 js/version.js
-const CACHE = `finance-watcher-${VERSION}`;
+const BUILD = '@BUILD@';
+const PREFIX = 'finance-watcher-';
+const CACHE = PREFIX + BUILD;
 const SHELL = [
   './',
-  'index.html',
-  'css/style.css',
-  'js/ui/core.js',
-  'js/ui/charts.js',
-  'js/ui/controls.js',
-  'js/ui/forms.js',
-  'js/ui/stocks.js',
-  'js/ui/trade-form.js',
-  'js/ui/lists.js',
-  'js/ui/datacheck.js',
-  'js/ui/ai-links.js',
-  'js/pages/dashboard.js',
-  'js/pages/snapshots.js',
-  'js/pages/holdings.js',
-  'js/pages/performance.js',
-  'js/pages/realized.js',
-  'js/pages/dividends.js',
-  'js/pages/portfolio.js',
-  'js/pages/transactions.js',
-  'js/pages/expense-form.js',
-  'js/pages/expenses.js',
-  'js/pages/expense-recent.js',
-  'js/pages/expense-insights.js',
-  'js/pages/annual.js',
-  'js/pages/annual-tax.js',
-  'js/pages/ai.js',
-  'js/pages/profile.js',
-  'js/pages/ai-import.js',
-  'js/pages/settings.js',
-  'js/pages/other-assets.js',
-  'js/pages/categories.js',
-  'js/pages/backup.js',
-  'js/pages/managed.js',
-  'js/app.js',
-  'js/tour.js',
-  'js/main.js',
-  'js/config.js',
-  'js/version.js',
-  'js/update.js',
-  'js/tabbar.js',
-  'js/cloud/auth.js',
-  'js/cloud/sheets.js',
-  'js/cloud/sync.js',
-  'js/server/aiimport.js',
-  'js/server/assets.js',
-  'js/server/backup.js',
-  'js/server/datacheck.js',
-  'js/server/db.js',
-  'js/server/dividends.js',
-  'js/server/divyield.js',
-  'js/server/etfmix.js',
-  'js/server/expenses.js',
-  'js/server/ledger.js',
-  'js/server/llm.js',
-  'js/server/annual.js',
-  'js/server/annual_prompt.js',
-  'js/server/annual_tax.js',
-  'js/server/incometax.js',
-  'js/server/lookthrough.js',
-  'js/server/lots.js',
-  'js/server/managed.js',
-  'js/server/managed_history.js',
-  'js/server/names.js',
-  'js/server/market.js',
-  'js/server/other_assets.js',
-  'js/server/overview.js',
-  'js/server/performance.js',
-  'js/server/profile.js',
-  'js/server/portfolio.js',
-  'js/server/router.js',
-  'js/server/settings.js',
-  'js/server/spending.js',
-  'js/server/recurring.js',
-  'js/server/stocks.js',
-  'js/server/twr.js',
-  'js/server/twr_calc.js',
-  'js/server/util.js',
-  'js/server/amount.js',
+  `app.css?v=${BUILD}`,
+  `app.js?v=${BUILD}`,
+  `main.js?v=${BUILD}`,
   'manifest.webmanifest',
   // 只放頁面上會顯示的圖示；安裝用的 192／512／maskable／apple-touch 由瀏覽器自己抓
   'icons/favicon-32.png',
   'icons/logo-64.png',
 ];
+const VERSIONED = /^\.\/$|\?v=/; // 檔案內容裡有版本的（tools/build.mjs 寫進去的）
 
-self.addEventListener('install', (event) => {
-  // 安裝時略過 HTTP 快取（cache: 'reload'），避免把舊檔存進新版本的快取
-  const fresh = SHELL.map((u) => new Request(u, { cache: 'reload' }));
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(fresh)).then(() => self.skipWaiting()));
-});
+/** 下載整套檔案，全部確定是這一版才存。 */
+async function store() {
+  // cache: 'reload'：略過瀏覽器的 HTTP 快取
+  const files = await Promise.all(SHELL.map(async (u) => [u, await fetch(u, { cache: 'reload' })]));
+  // 剛發布時主機可能還在給舊檔（它不看 ?v=）：有一個不是就放棄，下次檢查再裝
+  for (const [u, res] of files) {
+    if (!res.ok) throw new Error(`${u}：${res.status}`);
+    if (VERSIONED.test(u) && !(await res.clone().text()).includes(BUILD)) throw new Error(`${u} 還是舊版，稍後再更新`);
+  }
+  const cache = await caches.open(CACHE);
+  await Promise.all(files.map(([u, res]) => cache.put(u, res)));
+}
+
+self.addEventListener('install', (event) => event.waitUntil(store()));
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys() // 同一個網域還有別的網站，只刪自己的
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
-// 同源檔案：先用網路（拿到最新版並更新快取），失敗才用快取。
-// 頁面與程式檔一律向伺服器確認（no-cache：沒變只回 304），避免新舊檔案混用。
-const MUST_MATCH = /(?:\/|\.html|\.js|\.css)$/;
+// js/update.js：'build' 問這個 worker 是哪一版；'activate' 可以換掉舊版了
+self.addEventListener('message', (event) => {
+  if (event.data === 'build') event.ports[0].postMessage(BUILD);
+  else if (event.data === 'activate') self.skipWaiting();
+});
+
+// 存好的檔案直接給；沒存的（隱私權政策、安裝用圖示…）走網路
+async function respond(event) {
+  const { request } = event;
+  const home = new URL('./', self.location).pathname;
+  const { pathname } = new URL(request.url);
+  const isHome = request.mode === 'navigate' && (pathname === home || pathname === `${home}index.html`);
+  const saved = await caches.match(isHome ? './' : request, { cacheName: CACHE });
+  if (saved) return saved;
+  // 存好的被清掉了（同網域的其他網站、瀏覽器空間不足）：這次走網路，順便存回來
+  if (isHome) event.waitUntil(store().catch(() => {}));
+  return fetch(request);
+}
+
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  let request = event.request;
-  if (MUST_MATCH.test(url.pathname)) {
-    request = request.mode === 'navigate' ? new Request(url, { cache: 'no-cache' }) : new Request(request, { cache: 'no-cache' });
-  }
-  event.respondWith(
-    fetch(request)
-      .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(event.request, copy));
-        return res;
-      })
-      .catch(() => caches.match(event.request, { ignoreSearch: true })),
-  );
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
+  event.respondWith(respond(event));
 });

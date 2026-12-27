@@ -115,7 +115,7 @@ document.addEventListener('reset', (e) => setTimeout(() => e.target.querySelecto
 // Tapping an element that has one (and isn't itself a control) shows its text in a bubble.
 // ============================================================
 
-// Keep in step with the [title] cursor rule in style.css
+// Keep in step with the [title] cursor rule in css/
 const TIP_CONTROLS = 'button, a, input, select, textarea, label, [onclick]';
 
 /**

@@ -1,11 +1,11 @@
 // 設計 token 的文字顏色要過 WCAG AA（一般字 4.5:1）：在頁面底色、卡片、輸入框（三層底色）上都要。
-// 改 css/style.css 的 :root（換主題色）時這裡會擋。
+// 改 css/base.css 的 :root（換主題色）時這裡會擋。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { PAGE_SCRIPTS } from './sources.mjs';
+import { PAGE_SCRIPTS, STYLES } from './sources.mjs';
 
-const css = readFileSync(new URL('../css/style.css', import.meta.url), 'utf8');
+const css = readFileSync(new URL('../css/base.css', import.meta.url), 'utf8');
 const root = css.slice(css.indexOf(':root {'), css.indexOf('\n}', css.indexOf(':root {')));
 const token = (name) => {
   const m = root.match(new RegExp(`--${name}:\\s*(#[0-9a-f]{6})\\b`, 'i'));
@@ -50,9 +50,8 @@ test('網址列／啟動畫面的底色（theme-color）跟頁面底色 --bg-pri
 });
 
 test('樣式表和畫面程式沒有寫死舊主題的顏色（改用 token、cssVar）', () => {
-  const body = css.slice(css.indexOf('\n}', css.indexOf(':root {')));
   for (const old of ['#4e8cff', '#34d399', '#f87171', '#fbbf24', '#0f1724', '#1e2a3a', '#8a9ab5', 'color: #fff', '-rgb)']) {
-    assert.ok(!body.toLowerCase().includes(old), `style.css 還有 ${old}`);
+    for (const [file, src] of STYLES) assert.ok(!src.replace(root, '').toLowerCase().includes(old), `${file} 還有 ${old}`);
     for (const [file, src] of PAGE_SCRIPTS) assert.ok(!src.toLowerCase().includes(old), `${file} 還有 ${old}`);
   }
 });

@@ -42,7 +42,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/style.css">
+  <!-- 順序有意義：共用的在前、各頁在後、touch.css（手機按鈕大小）最後。發布時 tools/build.mjs 會合併成一檔 -->
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/forms.css">
+  <link rel="stylesheet" href="css/lists.css">
+  <link rel="stylesheet" href="css/pages/dashboard.css">
+  <link rel="stylesheet" href="css/pages/stocks.css">
+  <link rel="stylesheet" href="css/pages/expenses.css">
+  <link rel="stylesheet" href="css/pages/annual.css">
+  <link rel="stylesheet" href="css/pages/settings.css">
+  <link rel="stylesheet" href="css/pages/ai.css">
+  <link rel="stylesheet" href="css/touch.css">
   <script>
     // 眼睛（隱藏金額）要在其他程式載入前就能按，才能在數字出來前先決定要不要顯示：
     // 狀態放在 <html data-privacy>（圖示由 CSS 跟著換），app.js 載入後照這個狀態畫數字。
@@ -99,7 +111,7 @@
   <!-- Main Content -->
   <main id="app-content">
     <!-- 網站有新版本但正在填東西時（js/update.js）；其他網站同一種提醒條 -->
-    <div id="update-banner" class="banner" hidden><span>網站有新版本。</span><button type="button" class="btn btn-primary btn-sm" onclick="reloadApp()">重新整理</button></div>
+    <div id="update-banner" class="banner" hidden><span>網站有新版本。</span><button type="button" class="btn btn-primary btn-sm" onclick="withBusy(this, reloadApp)">重新整理</button></div>
 
     <!-- ==================== DASHBOARD TAB ==================== -->
     <section id="tab-dashboard" class="tab-content active">
@@ -1273,7 +1285,7 @@
         </div>
         <div class="settings-row">
           <div><strong>版本</strong> <span id="settings-version" class="text-muted">--</span><p class="form-hint">畫面怪怪的時候，重新載入會拿到最新版。</p></div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="reloadApp()">重新載入</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="withBusy(this, reloadApp)">重新載入</button>
         </div>
         <div class="settings-row">
           <div><strong>使用導覽</strong><p class="form-hint">重新看一次總覽、股票、收支的重點介紹。</p></div>
@@ -1804,7 +1816,7 @@
   <!-- Floating add button, shown only on the 收支 tab (body[data-tab]) -->
   <button type="button" class="fab" data-tour="add-expense" onclick="openExpenseModal()" aria-label="新增收支紀錄" title="新增收支紀錄"><span data-icon="plus"></span></button>
 
-  <!-- 一般 script、照順序載入：共用工具（ui）→ 各頁（pages）→ app.js 啟動。新檔也要加進 sw.js 的 SHELL -->
+  <!-- 一般 script、照順序載入：共用工具（ui）→ 各頁（pages）→ app.js 啟動。發布時合併成一檔（tools/build.mjs） -->
   <script src="js/ui/core.js"></script>
   <script src="js/ui/charts.js"></script>
   <script src="js/ui/controls.js"></script>

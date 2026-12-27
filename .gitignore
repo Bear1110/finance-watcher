@@ -3,6 +3,9 @@ Thumbs.db
 node_modules/
 .vscode/
 
+# tools/build.mjs 的輸出
+dist/
+
 # 個人財務資料匯出／備份，絕不 commit
 finance-watcher-backup*.json
 *.db

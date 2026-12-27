@@ -5,7 +5,7 @@ import * as db from './server/db.js';
 import { route, handle } from './server/router.js';
 import { calcInfo } from './server/amount.js';
 import { VERSION } from './version.js';
-import { watchForUpdate } from './update.js';
+import { updateNow, watchForUpdate } from './update.js';
 import { initTabbar } from './tabbar.js';
 import * as sync from './cloud/sync.js';
 
@@ -165,10 +165,15 @@ function fwRefresh() {
   renderCloudStatus();
 }
 
+const updateUI = {
+  ask: () => { document.getElementById('update-banner').hidden = false; },
+  save: db.saveNow, // flush the 50 ms debounced save first
+};
+
 Object.assign(window, {
   LocalAPI: { handle }, fwDataEpoch: db.dataEpoch,
   fwRefresh, renderCloudStatus, cloudSignIn, cloudSyncNow, cloudSignOut,
-  onSyncPillClick, clearLocalData, reloadApp,
+  onSyncPillClick, clearLocalData, reloadApp: () => updateNow(updateUI), // 提醒條的「重新整理」、設定頁的「重新載入」
   EXPENSE_CATEGORIES, EXPENSE_CURRENCIES,
   expenseListSummary, expensePeriod, recentDays, txnListSummary, txnYears, tradeAmount, // 搜尋結果、選的月份、最近 7 天、每年買賣的合計：頁面篩選，加總在 js/server
   addQuestion, // AI 分析：想問的問題接在提示詞後面
@@ -186,18 +191,7 @@ db.onChange(() => renderCloudStatus());
 sync.initSync();
 initTabbar(); // 手機底部分頁列：往下滑縮成左下角小圓（js/tabbar.js，來源：reze-helper）
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('sw.js').catch((e) => console.warn('sw register failed', e));
+const { build } = document.documentElement.dataset; // 只有發布的網站有（tools/build.mjs）；本機直接開原始檔不用 service worker
+if (build && 'serviceWorker' in navigator) {
+  watchForUpdate({ build, ...updateUI }).catch((e) => console.warn('sw register failed', e));
 }
-
-// 網站有新部署（App 從背景回到前景時檢查）：主畫面 App 沒有重新整理鈕，所以沒在填表單就直接
-// 載入新版；有對話框開著時改成提示，不打斷輸入。
-function reloadApp() {
-  db.saveNow(); // flush the 50 ms debounced save first
-  location.reload();
-}
-// 沒在填東西就直接換新版；正在填（開著視窗、欄位打了字）就在頁面最上面放提醒條
-watchForUpdate({
-  ask: () => { document.getElementById('update-banner').hidden = false; },
-  save: () => db.saveNow(),
-});
