@@ -17,7 +17,7 @@ function insightTip(ins) {
     : '跟去年同一段日期比（今年還沒過完時只比到今天）。\n'
       + '工作收入＝薪資＋獎金；股利這類不一定每年都有的收入不算。\n'
       + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不拿來比，另外列出。\n'
-      + '全年預估＝今年已經花的（含 #標籤）＋剩下的天數照今年平均每天花的（不含 #標籤）。';
+      + '全年預估＝今年已經花的＋已先記的未來支出（都含 #標籤）＋剩下的天數照今年平均每天花的（不含 #標籤）。';
 }
 const ymText = (ym) => `${ym.slice(0, 4)}/${Number(ym.slice(5, 7))}`;
 const insightCat = (c) => `<strong>${escapeHtml(catDisplay(c.category))}</strong>`;
@@ -82,7 +82,7 @@ function yearInsights(ins) {
   if (t.work_change != null) line += `；工作收入 ${changePct(t.work_change)}`;
   out.push({ level: 'info', html: line });
   if (t.projected_change != null) {
-    out.push({ level: 'info', html: `${t.tagged ? '含 #標籤，' : ''}全年預估 ${fmtTWD(t.projected)}：已花 ${fmtTWD(t.expense)}，剩下 ${ins.days.left} 天約 ${fmtTWD(t.projected_rest)}；去年全年 ${fmtTWD(t.prev_year)}（${changePct(t.projected_change)}）` });
+    out.push({ level: 'info', html: `${t.tagged ? '含 #標籤，' : ''}全年預估 ${fmtTWD(t.projected)}：已花 ${fmtTWD(t.expense)}，${t.planned ? `已先記的未來支出 ${fmtTWD(t.planned)}，` : ''}剩下 ${ins.days.left} 天約 ${fmtTWD(t.projected_rest)}；去年全年 ${fmtTWD(t.prev_year)}（${changePct(t.projected_change)}）` });
   }
   if (t.creep) out.push({ level: 'warn', html: `支出增加得比工作收入快（${changePct(t.plain_change)} 對 ${changePct(t.work_change)}）` });
   const bigger = (a, b) => Math.abs(b.plain - b.prev) - Math.abs(a.plain - a.prev);

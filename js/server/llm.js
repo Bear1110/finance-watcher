@@ -293,7 +293,7 @@ function expensesSection(data) {
     if (yr.prev.partial) sb += `去年這段期間沒有記滿（紀錄從 ${yr.prev.first} 才開始），比較只供參考。\n`;
     sb += `支出 NT$ ${money(t.plain)}（去年同期 ${money(t.prev_plain)}，${pct(t.plain_change)}）；工作收入 NT$ ${money(t.work)}（去年同期 ${money(t.prev_work)}，${pct(t.work_change)}）\n`;
     if (t.creep) sb += '→ 支出成長明顯比工作收入快。\n';
-    if (t.projected_change != null) sb += `照今年的速度，全年支出約 NT$ ${money(t.projected)}（含 #標籤；已花 ${money(t.expense)}，剩下 ${yr.days.left} 天約 ${money(t.projected_rest)}；去年全年 ${money(t.prev_year)}，${pct(t.projected_change)}）\n`;
+    if (t.projected_change != null) sb += `照今年的速度，全年支出約 NT$ ${money(t.projected)}（含 #標籤；已花 ${money(t.expense)}，${t.planned ? `已先記的未來支出 ${money(t.planned)}，` : ''}剩下 ${yr.days.left} 天約 ${money(t.projected_rest)}；去年全年 ${money(t.prev_year)}，${pct(t.projected_change)}）\n`;
     sb += `「明顯變動」＝增減 ${RULES.move_pct}% 以上且超過 NT$${money(RULES.move_min)}；增加時註明主要是次數變多還是每筆變貴。\n`;
     if (yr.prev.counts_comparable === false) sb += '注意：兩段期間記的筆數差很多（例如有些月份整月記成一筆），筆數與每筆平均不能拿來比較。\n';
     sb += '| 分類 | 今年至今 | 筆數 | 每筆平均 | 去年同期 | 筆數 | 每筆平均 | 變化 | 明顯變動 |\n|---|---|---|---|---|---|---|---|---|\n';

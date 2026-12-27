@@ -194,6 +194,10 @@ test('year: no "why" when one year was recorded as a record a month; pace for th
   assert.equal(trip.projected, r.totals.projected + 40000);
   assert.equal(trip.prev_year, 8400 + 50000 + 7000);
   assert.deepEqual([r.totals.tagged, trip.tagged], [false, true]);
+  // recorded ahead for later this year: counted once, and not in the pace; next year's isn't
+  const ahead = spendingInsights([...records, rec('2026-12-01', 30000, '保險'), rec('2027-01-01', 500, '保險')], { year: 2026, month: 0, today: '2026-04-01' }).totals;
+  assert.deepEqual([r.totals.planned, ahead.planned, ahead.expense], [0, 30000, r.totals.expense]);
+  assert.equal(ahead.projected, r.totals.expense + 30000 + r.totals.projected_rest);
   assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-12-31' }).totals.projected, undefined); // nothing left to estimate
   assert.equal(r.totals.vague.category, '其他支出');
   assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-02-01' }).totals.projected, undefined); // too early in the year
