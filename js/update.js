@@ -2,7 +2,8 @@
 // - 這次打開（或回到前景）之後還沒碰過畫面，也沒在填東西：直接重新整理成新版。
 // - 已經在用：呼叫 ask() 顯示提醒條，等使用者按「重新整理」；沒按的話，下次從背景回來再看一次。
 // 頁面和 service worker 各自帶著建置時的版本（data-build、sw.js 的 BUILD），不一樣才算有新版；不用手動改版本號。
-// isBusy 跟 reze-helper/template/js/update.js 相同，改了要一起同步；其餘是這個網站自己的（那邊沒有建置，用首頁的 ETag 判斷）。
+// 有建置的網站（finance-watcher、headack、bpack）共用這一份；沒有的用 reze-helper/template/js/update.js（看首頁的 ETag）。
+// isBusy 兩份相同。改了要一起同步。
 
 // 打字的欄位才算（勾選、日期／月份這類選擇器重選一次就好，日曆的月份切換也是這種）
 const TEXT_FIELDS = 'textarea, input:not([type=hidden], [type=checkbox], [type=radio], [type=search], [type=button], [type=submit], [type=reset], [type=date], [type=month], [type=week], [type=time], [type=datetime-local], [type=range], [type=color], [type=file])';
@@ -29,7 +30,7 @@ function buildOf(worker) {
 
 /**
  * 註冊 service worker 並開始留意新版。
- * build：這個頁面的版本。ask：顯示「網站有新版本 → 重新整理」。save：重新整理前先把還沒寫進 localStorage 的修改存好。
+ * build：這個頁面的版本。ask：顯示「網站有新版本 → 重新整理」。save：重新整理前要先做完的事，可以是 Promise（把修改寫進 localStorage、等進行中的同步結束）。
  */
 export async function watchForUpdate({ build, ask, save }) {
   const sw = navigator.serviceWorker;
@@ -38,7 +39,12 @@ export async function watchForUpdate({ build, ask, save }) {
   for (const type of ['pointerdown', 'keydown', 'wheel']) addEventListener(type, () => { touched = true; }, { capture: true, passive: true });
 
   const inUse = () => touched || isBusy();
-  const reload = () => { if (inUse()) ask(); else { save(); location.reload(); } };
+  const reload = async () => {
+    if (inUse()) return ask();
+    await save();
+    if (inUse()) return ask(); // 等的時候開始用了
+    location.reload();
+  };
 
   // 換上之後才重新整理，拿到的才是新版
   sw.addEventListener('controllerchange', async () => {
@@ -73,14 +79,17 @@ export async function watchForUpdate({ build, ask, save }) {
   offer();
 }
 
-/** 使用者按了「重新整理」：先看有沒有新版，有就換上（最多等 10 秒，離線時馬上放棄），再重新整理。 */
+/** 使用者按了「重新整理」：先看有沒有新版，有就換上，再重新整理。最多等 10 秒，離線時馬上放棄。 */
 export async function updateNow({ ask, save }) {
   const wasBusy = isBusy();
   const sw = navigator.serviceWorker;
   const reg = await sw?.getRegistration();
-  if (reg) await Promise.race([takeNew(sw, reg).catch(() => {}), new Promise((resolve) => setTimeout(resolve, 10_000))]);
+  const ready = (async () => {
+    if (reg) await takeNew(sw, reg).catch(() => {});
+    await save();
+  })();
+  await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 10_000))]);
   if (!wasBusy && isBusy()) return ask(); // 等的時候又開始填東西
-  save();
   location.reload();
 }
 
