@@ -45,7 +45,7 @@ async function valueHistory(req) {
     ...accountMoves(id).filter((m) => isDate(m.date)).map((m) => ({ date: m.date, currency: m.currency, amount: moveCash(m) })),
   ];
   const today = db.today();
-  const first = [...flows.map((f) => f.date), (acc.created_at || '').slice(0, 10)].filter(isDate).sort()[0] || today;
+  const first = [...flows.map((f) => f.date), db.dateOfSQL(acc.created_at)].filter(isDate).sort()[0] || today;
   const days = [];
   for (let d = first; d <= today; d = addDays(d, 1)) days.push(d);
 

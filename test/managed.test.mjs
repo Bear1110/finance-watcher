@@ -203,3 +203,9 @@ test('settings are saved and included in the backup', async () => {
   assert.equal(bk.format, 'finance-watcher-backup');
   assert.ok(bk.tables.settings.some((r) => r.key === 'usd_twd_rate' && r.value === '31.5'));
 });
+
+test('an account is as old as the local date it was made, not the UTC one', () => {
+  const at = new Date(2026, 4, 2, 0, 30); // half past midnight here
+  assert.equal(db.dateOfSQL(at.toISOString().slice(0, 19).replace('T', ' ')), '2026-05-02');
+  assert.equal(db.dateOfSQL(''), '');
+});

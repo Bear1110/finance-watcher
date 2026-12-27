@@ -127,6 +127,12 @@ export function today(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** The local calendar date of a nowSQL() time ('' when there is none): 00:00–08:00 in Taiwan is still the day before in UTC. */
+export function dateOfSQL(s) {
+  const d = new Date(`${String(s || '').replace(' ', 'T')}Z`);
+  return Number.isNaN(d.getTime()) ? '' : today(d);
+}
+
 /** Coerce a value to a column type, applying the table default for missing values. */
 export function coerce(type, v, def) {
   if (v === undefined || v === null || v === '') {
