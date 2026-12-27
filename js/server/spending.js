@@ -1,7 +1,8 @@
 // 跟過去的自己比: each category against the user's own history — the usual monthly range (the last
 // 12 months), months above it, last year's same period, the years so far. Records with a #標籤 (a trip,
-// a project) are one-offs: they never count toward「平常」and every comparison leaves them out; the
-// period's tagged spending is listed on its own. The 收支 page, 總覽's alerts and the AI prompt all use this.
+// a project) are one-offs: they never count toward「平常」and every comparison leaves them out
+// (except the whole-year estimate: it builds on everything already spent); the period's tagged
+// spending is listed on its own. The 收支 page, 總覽's alerts and the AI prompt all use this.
 
 import * as db from './db.js';
 import { route } from './router.js';
@@ -196,7 +197,7 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
     }
   }
   // how far into the period today is (the page says「已過 23／31 天」, the year is projected from it)
-  const days = inProgress ? { done: daysBetween(from, today) + 1, total: daysBetween(from, end) + 1 } : null;
+  const days = inProgress ? { done: daysBetween(from, today) + 1, left: daysBetween(today, end), total: daysBetween(from, end) + 1 } : null;
 
   // Every category of the period, plus last year's (one dropped is the biggest decrease) and the usual
   // ones (a run up to last month still shows before this month has a record)
@@ -270,12 +271,15 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
     totals.prev_work_saving_rate = savingRate(totals.prev_work, totals.prev_expense);
     // lifestyle creep: spending grows clearly faster than the pay that funds it
     totals.creep = totals.plain_change > 0 && totals.work_change != null && totals.plain_change - totals.work_change >= CREEP_PTS;
-    // at this year's pace, against last year's whole year: only once there is enough of this year to
-    // go on (one January bill × 365 says nothing) and when last year was recorded from its start
-    if (days && days.done >= MIN_PACE_DAYS && days.done < days.total && first <= `${year - 1}-01-31`) {
-      totals.projected_rest = (totals.plain / days.done) * (days.total - days.done);
+    // some of the spending compared here has a #標籤: the page says which numbers include it
+    const lastYear = totalsOf(sumByCategory(inRange(recs, `${year - 1}-01-01`, `${year - 1}-12-31`)));
+    totals.tagged = totals.expense !== totals.plain || lastYear.expense !== lastYear.plain;
+    // the whole year: only once there is enough of this year to go on (one January bill × 365 says
+    // nothing) and when last year was recorded from its start
+    if (days && days.done >= MIN_PACE_DAYS && days.left && first <= `${year - 1}-01-31`) {
+      totals.projected_rest = (totals.plain / days.done) * days.left;
       totals.projected = totals.expense + totals.projected_rest; // never below what is already spent
-      totals.prev_year = recs.reduce((s, e) => s + (e.date.startsWith(`${year - 1}-`) && isExpense(e) ? e.amount_twd : 0), 0);
+      totals.prev_year = lastYear.expense;
       totals.projected_change = pctChange(totals.projected, totals.prev_year);
     }
   }

@@ -101,7 +101,7 @@ test('year in progress: same days of last year; partial when records began after
   const r = spendingInsights(records, { year: 2026, month: 0, today: '2026-06-30' });
   assert.equal(r.to, '2026-06-30');
   assert.deepEqual(r.prev, { from: '2025-01-01', to: '2025-06-30', partial: true, first: '2025-03-01', empty: false, counts_comparable: false });
-  assert.deepEqual(r.days, { done: 181, total: 365 });
+  assert.deepEqual(r.days, { done: 181, left: 184, total: 365 });
   const shop = r.categories.find((c) => c.category === '購物');
   assert.equal(shop.amount, 12000);
   assert.equal(shop.plain, 8000);
@@ -193,6 +193,7 @@ test('year: no "why" when one year was recorded as a record a month; pace for th
   const trip = spendingInsights([...records, rec('2026-02-01', 40000, '娛樂', 'expense', '#旅行'), rec('2025-10-01', 7000, '娛樂', 'expense', '#旅行')], { year: 2026, month: 0, today: '2026-04-01' }).totals;
   assert.equal(trip.projected, r.totals.projected + 40000);
   assert.equal(trip.prev_year, 8400 + 50000 + 7000);
+  assert.deepEqual([r.totals.tagged, trip.tagged], [false, true]);
   assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-12-31' }).totals.projected, undefined); // nothing left to estimate
   assert.equal(r.totals.vague.category, '其他支出');
   assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-02-01' }).totals.projected, undefined); // too early in the year

@@ -78,11 +78,11 @@ function yearInsights(ins) {
   }
   const out = [];
   if (ins.prev.partial) out.push({ level: 'info', html: `${ins.year - 1} 年從 ${mdText(ins.prev.first)} 才開始記，比較只供參考` });
-  let line = `支出${ins.tags.length ? '（不含 #標籤）' : ''} ${fmtTWD(t.plain)}，去年同期 ${fmtTWD(t.prev_plain)}（${changePct(t.plain_change)}）`;
+  let line = `支出${t.tagged ? '（不含 #標籤）' : ''} ${fmtTWD(t.plain)}，去年同期 ${fmtTWD(t.prev_plain)}（${changePct(t.plain_change)}）`;
   if (t.work_change != null) line += `；工作收入 ${changePct(t.work_change)}`;
   out.push({ level: 'info', html: line });
   if (t.projected_change != null) {
-    out.push({ level: 'info', html: `含 #標籤，全年預估 ${fmtTWD(t.projected)}：已花 ${fmtTWD(t.expense)}，剩下 ${ins.days.total - ins.days.done} 天約 ${fmtTWD(t.projected_rest)}；去年全年 ${fmtTWD(t.prev_year)}（${changePct(t.projected_change)}）` });
+    out.push({ level: 'info', html: `${t.tagged ? '含 #標籤，' : ''}全年預估 ${fmtTWD(t.projected)}：已花 ${fmtTWD(t.expense)}，剩下 ${ins.days.left} 天約 ${fmtTWD(t.projected_rest)}；去年全年 ${fmtTWD(t.prev_year)}（${changePct(t.projected_change)}）` });
   }
   if (t.creep) out.push({ level: 'warn', html: `支出增加得比工作收入快（${changePct(t.plain_change)} 對 ${changePct(t.work_change)}）` });
   const bigger = (a, b) => Math.abs(b.plain - b.prev) - Math.abs(a.plain - a.prev);
