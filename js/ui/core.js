@@ -52,6 +52,12 @@ function sharePct(pct) {
   return `${pct.toFixed(0)}%`;
 }
 
+/** A 儲蓄率 % (or null without income) as text. */
+const rateText = (v) => (v == null ? '--' : `${v.toFixed(1)}%`);
+
+/** +52% / −8% / 持平: a change rounded to whole percent. */
+const changePct = (v) => (v == null ? '--' : Math.abs(v) < 0.5 ? '持平' : `${v > 0 ? '+' : '−'}${Math.abs(v).toFixed(0)}%`);
+
 /** Get CSS class for positive/negative */
 function plClass(n) {
   if (n == null || isNaN(n) || n === 0) return '';

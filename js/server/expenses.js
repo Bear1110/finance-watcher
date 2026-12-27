@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body, cmp, isDate, saveSettingSet, settingSet, storedUSDTWDRate, toTWD } from './util.js';
+import { badRequest, body, cmp, daysInMonth, isDate, monthBack, saveSettingSet, settingSet, storedUSDTWDRate, toTWD, ymd } from './util.js';
 import { fetchFxRate } from './market.js';
 import { amountField, EXPENSE_CURRENCIES } from './amount.js';
 
@@ -65,6 +65,21 @@ export function recentDays(records, to, n = 7) {
     const { count, income, expense } = expenseListSummary(records);
     return { date, count, income, expense, records };
   });
+}
+
+/**
+ * This month up to today against the same days of last month (a month in progress isn't compared with
+ * a whole one): { month, from, to, income, expense, prev: { from, to, income, expense } }, TWD.
+ * records: rows with { type, date, amount_twd }. 收支's summary and 總覽 › 本月收支 use it.
+ */
+export function monthToDate(records, today) {
+  const [y, m, d] = today.split('-').map(Number);
+  const [py, pm] = monthBack(today, 1);
+  const sums = (from, to) => {
+    const { income, expense } = expenseListSummary(records.filter((e) => e.date >= from && e.date <= to));
+    return { from, to, income, expense };
+  };
+  return { month: m, ...sums(ymd(y, m, 1), today), prev: sums(ymd(py, pm, 1), ymd(py, pm, Math.min(d, daysInMonth(py, pm)))) };
 }
 
 export const expenseJSON = (e) => ({
@@ -298,11 +313,7 @@ function yearParam(req) {
  */
 function monthlyActuals(year) {
   const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, count: 0, byCategory: { income: {}, expense: {} } }));
-  months.first = '';
-  months.last = ''; // the year's first / last record (planned ones ahead included: they're in the totals)
   for (const e of db.where('expenses', (e) => e.date.startsWith(`${year}-`))) {
-    if (!months.first || e.date < months.first) months.first = e.date;
-    if (e.date > months.last) months.last = e.date;
     const m = Number(e.date.slice(5, 7));
     if (!(m >= 1 && m <= 12)) continue;
     const type = e.type === 'income' ? 'income' : 'expense';
@@ -325,8 +336,8 @@ function firstYear() {
 
 /**
  * Per-month income/expense and category sums for the 收支 page charts. no_data: a month with no record
- * at all, past or ahead (the chart leaves it out instead of drawing 0). coverage: the year's first and
- * last record ({ from, to } or null), what the totals are based on.
+ * at all, past or ahead (the chart leaves it out instead of drawing 0). to_date:
+ * monthToDate, this year only.
  */
 function getStats(req) {
   const year = yearParam(req);
@@ -339,8 +350,11 @@ function getStats(req) {
     no_data: !a.count, // a month ahead with planned records is drawn (they're in the totals too)
   }));
   const dec = monthlyActuals(year - 1)[11];
-  const coverage = actuals.first ? { from: actuals.first, to: actuals.last } : null;
-  return { year, months, coverage, prev_december: { income: dec.income, expense: dec.expense }, first_year: firstYear() };
+  const today = db.today();
+  const recent = `${year - 1}-12-01`; // January is compared with last December
+  const to_date = today.startsWith(`${year}-`)
+    ? monthToDate(db.where('expenses', (e) => e.date >= recent && e.date <= today).map(expenseJSON), today) : null;
+  return { year, months, prev_december: { income: dec.income, expense: dec.expense }, to_date, first_year: firstYear() };
 }
 
 route('GET', '/api/expenses', list);

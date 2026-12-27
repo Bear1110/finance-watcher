@@ -159,7 +159,7 @@
       </div>
 
       <!-- Two columns on a computer: what to record on the left, the stocks on the right -->
-      <div class="grid-2 cards-2 dash-cols">
+      <div class="grid-2 cards-2 cards-top dash-cols">
         <div>
           <!-- 每月快照: a stamp card, one stamp per month, and every snapshot folded under it (pages/snapshots.js) -->
           <div class="card" data-tour="snapshots">
@@ -279,7 +279,7 @@
           </div>
           <div class="list-search" id="holdings-search-wrap" hidden>
             <div class="search-field"><input type="search" id="holdings-search" placeholder="搜尋代號或名稱" aria-label="搜尋持股" oninput="onHoldingsSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
-            <div class="list-search-summary" id="holdings-search-summary" hidden></div>
+            <div class="list-search-summary"><span id="holdings-search-summary"></span></div>
           </div>
           <div class="table-wrap">
             <table class="holdings-table scroll-grid">
@@ -661,7 +661,7 @@
           </div>
         </div>
 
-        <div class="grid-2 cards-2" id="pf-cards">
+        <div class="grid-2 cards-2 cards-top" id="pf-cards">
           <div class="card">
             <div class="card-header">
               <h3>持股分布</h3>
@@ -693,16 +693,26 @@
 
     <!-- ==================== EXPENSES TAB ==================== -->
     <section id="tab-expenses" class="tab-content">
-      <!-- 最近 7 天：放在月份切換上面（跟選的月份無關），換月份時這張卡和下面的內容都不會跳 -->
-      <div class="card" id="exp-recent-card">
-        <div class="card-header">
-          <h3 title="每個點是一筆紀錄，空心圈是那天還沒記帳；點一天看那天記了什麼">最近 7 天 ⓘ</h3>
-          <div class="header-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="exp-recent-add" onclick="openExpenseModal(_expRecentDay)"><span class="i" data-icon="plus"></span><span id="exp-recent-add-label">記今天</span></button>
+      <!-- Not tied to the month picked below: 最近 7 天, and what this month still lacks -->
+      <div class="grid-2 cards-2 cards-top">
+        <div class="card">
+          <div class="card-header">
+            <h3 title="每個點是一筆紀錄，空心圈是那天還沒記帳；點一天看那天記了什麼">最近 7 天 ⓘ</h3>
+            <div class="header-actions">
+              <button type="button" class="btn btn-primary btn-sm" onclick="openExpenseModal(_expRecentDay)"><span class="i" data-icon="plus"></span><span id="exp-recent-add-label">記今天</span></button>
+            </div>
           </div>
+          <div class="recent-days" id="exp-recent-days"></div>
+          <div class="recent-detail" id="exp-recent-detail"></div>
         </div>
-        <div class="recent-days" id="exp-recent-days"></div>
-        <div class="recent-detail" id="exp-recent-detail"></div>
+
+        <!-- 固定收支 this month doesn't have yet (renderRecurring): one tap opens the dialog filled in -->
+        <div class="card" id="exp-recurring-card" hidden>
+          <div class="card-header">
+            <h3 title="最近 4 個月有 3 個月以上出現、上個月也有的同一筆（同分類、同金額），例如房租、訂閱、薪水。加了 #標籤 的紀錄不算。">每月固定 ⓘ <small class="card-meta" id="exp-recurring-meta"></small></h3>
+          </div>
+          <div id="exp-recurring-list"></div>
+        </div>
       </div>
 
       <!-- Period + summary -->
@@ -738,74 +748,68 @@
         </div>
       </div>
 
-      <!-- 跟過去的自己比 (spending.js): follows the period above -->
-      <!-- 固定收支 this month doesn't have yet (renderRecurring): one tap opens the dialog filled in -->
-      <div class="card" id="exp-recurring-card" hidden>
-        <div class="card-header">
-          <h3 title="最近 4 個月有 3 個月以上出現、上個月也有的同一筆（同分類、同金額），例如房租、訂閱、薪水。加了 #標籤 的紀錄不算。">每月固定 ⓘ <small class="card-meta" id="exp-recurring-meta"></small></h3>
-        </div>
-        <div id="exp-recurring-list"></div>
-      </div>
+      <!-- Two columns on a computer: the period's analysis, and its records right beside it -->
+      <div class="grid-2 cards-2 cards-top">
+        <div>
+          <!-- 跟過去的自己比 (spending.js) -->
+          <div class="card" id="exp-insight-card" hidden>
+            <div class="card-header">
+              <h3><span id="exp-insight-title"></span> <small class="card-meta" id="exp-insight-meta"></small></h3>
+            </div>
+            <ul class="insight-list" id="exp-insight-list"></ul>
+            <details class="fold insight-history" id="exp-history">
+              <summary>歷年分類支出</summary>
+              <div class="table-wrap" id="exp-history-table"></div>
+            </details>
+          </div>
 
-      <div class="card" id="exp-insight-card" hidden>
-        <div class="card-header">
-          <h3><span id="exp-insight-title"></span> <small class="card-meta" id="exp-insight-meta"></small></h3>
+          <div class="card">
+            <div class="card-header">
+              <h3 id="exp-cat-title">支出分類</h3>
+              <div class="chart-type-toggle">
+                <button type="button" class="chart-type-btn active" data-cat-type="expense" onclick="setCategoryType('expense')">支出</button>
+                <button type="button" class="chart-type-btn" data-cat-type="income" onclick="setCategoryType('income')">收入</button>
+              </div>
+            </div>
+            <div id="exp-cat-list" class="cat-rank"></div>
+            <p class="form-hint chart-note" id="exp-cat-note"></p>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3>每月收支</h3>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="legend-dot" style="background:var(--series-income)"></span>收入</span>
+                <span class="legend-item"><span class="legend-dot" style="background:var(--series-expense)"></span>支出</span>
+              </div>
+            </div>
+            <div class="chart-container"><canvas id="chart-exp-monthly" aria-label="每月收入與支出長條圖"></canvas></div>
+            <p class="form-hint chart-note" id="exp-monthly-note"></p>
+          </div>
         </div>
-        <ul class="insight-list" id="exp-insight-list"></ul>
-        <details class="fold insight-history" id="exp-history">
-          <summary>歷年分類支出</summary>
-          <div class="table-wrap" id="exp-history-table"></div>
-        </details>
-      </div>
 
-      <div class="grid-2" style="margin-bottom:20px">
-        <div class="card">
+        <!-- Records table -->
+        <div class="card" id="exp-card">
           <div class="card-header">
-            <h3 id="exp-cat-title">支出分類</h3>
-            <div class="chart-type-toggle">
-              <button type="button" class="chart-type-btn active" data-cat-type="expense" onclick="setCategoryType('expense')">支出</button>
-              <button type="button" class="chart-type-btn" data-cat-type="income" onclick="setCategoryType('income')">收入</button>
+            <h3>收支明細</h3>
+            <div class="header-actions">
+              <select id="exp-sort" data-segmented aria-label="排序" onchange="renderExpenseTable(expMonth())">
+                <option value="date">依日期</option>
+                <option value="amount">依金額</option>
+              </select>
+              <button class="btn btn-outline btn-sm" onclick="openAIImport('expenses')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
             </div>
           </div>
-          <div id="exp-cat-list" class="cat-rank"></div>
-          <p class="form-hint chart-note" id="exp-cat-note">點分類可篩選下方明細。</p>
-        </div>
-        <div class="card">
-          <div class="card-header">
-            <h3>每月收支</h3>
-            <div class="chart-legend">
-              <span class="legend-item"><span class="legend-dot" style="background:var(--series-income)"></span>收入</span>
-              <span class="legend-item"><span class="legend-dot" style="background:var(--series-expense)"></span>支出</span>
+          <div class="list-search">
+            <div class="list-search-row">
+              <div class="search-field"><input type="search" id="exp-search" placeholder="搜尋備註、#標籤、金額" aria-label="搜尋收支紀錄" oninput="onExpenseSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+              <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
             </div>
+            <div class="list-search-summary"><button type="button" id="exp-cat-chip" class="filter-chip" hidden onclick="setCategoryFilter(null)" title="看全部分類"></button><div id="exp-search-summary"></div></div>
           </div>
-          <div class="chart-container"><canvas id="chart-exp-monthly" aria-label="每月收入與支出長條圖"></canvas></div>
-          <p class="form-hint chart-note" id="exp-monthly-note">點長條可切換到該月份。</p>
-        </div>
-      </div>
-
-      <!-- Records table -->
-      <div class="card" id="exp-card">
-        <div class="card-header">
-          <h3>收支明細</h3>
-          <div class="header-actions">
-            <select id="exp-sort" data-segmented aria-label="排序" onchange="renderExpenseTable(expMonth())">
-              <option value="date">依日期</option>
-              <option value="amount">依金額</option>
-            </select>
-            <button type="button" id="exp-cat-chip" class="filter-chip" style="display:none" onclick="setCategoryFilter(null)" title="清除分類篩選"></button>
-            <button class="btn btn-outline btn-sm" onclick="openAIImport('expenses')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
+          <div class="select-bar"></div>
+          <div class="expense-list" id="expense-list">
+            <div class="empty-state">載入中...</div>
           </div>
-        </div>
-        <div class="list-search">
-          <div class="list-search-row">
-            <div class="search-field"><input type="search" id="exp-search" placeholder="搜尋備註、#標籤、金額（不限月份）" aria-label="搜尋收支紀錄" oninput="onExpenseSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
-            <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
-          </div>
-          <div class="list-search-summary" id="exp-search-summary" hidden></div>
-        </div>
-        <div class="select-bar"></div>
-        <div class="expense-list" id="expense-list">
-          <div class="empty-state">載入中...</div>
         </div>
       </div>
 
@@ -1855,6 +1859,8 @@
   <script src="js/pages/transactions.js"></script>
   <script src="js/pages/expense-form.js"></script>
   <script src="js/pages/expenses.js"></script>
+  <script src="js/pages/expense-recent.js"></script>
+  <script src="js/pages/expense-insights.js"></script>
   <script src="js/pages/annual.js"></script>
   <script src="js/pages/ai.js"></script>
   <script src="js/pages/settings.js"></script>

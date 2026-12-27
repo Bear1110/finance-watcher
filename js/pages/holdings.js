@@ -206,9 +206,7 @@ function renderHoldingsTable() {
   const list = words.length
     ? holdings.filter(s => words.every(w => [s.symbol, stockName(s.symbol), MARKET_LABEL[s.market]].join(' ').toLowerCase().includes(w)))
     : holdings;
-  const summary = document.getElementById('holdings-search-summary');
-  summary.hidden = !words.length;
-  summary.textContent = `找到 ${list.length} 檔`;
+  document.getElementById('holdings-search-summary').textContent = words.length ? `找到 ${list.length} 檔` : '';
 
   if (!list.length) {
     tbody.innerHTML = `<tr><td colspan="8" class="empty-state">${holdings.length ? '找不到符合的股票'

@@ -102,6 +102,13 @@ function onPrivacyChange() {
   if (appStarted) onTabActivated(document.body.dataset.tab || 'dashboard');
 }
 
+/** Phone left open overnight: when the page comes back, the pages about today and this month move to the new day. */
+document.addEventListener('visibilitychange', () => {
+  const tab = document.body.dataset.tab;
+  if (!document.hidden && appStarted && todayStr() !== _loadedDay && ['dashboard', 'expenses'].includes(tab)) onTabActivated(tab);
+});
+let _loadedDay = ''; // the day the page on screen was loaded
+
 /** What each 股票 sub-tab loads when it is shown (only the visible one loads). */
 const STOCKS_SUBTAB_LOADERS = {
   holdings: [loadHoldings],
@@ -114,6 +121,7 @@ const STOCKS_SUBTAB_LOADERS = {
 
 /** Loads the page's data; resolves once it is drawn (總覽, 收支, 股票; the others don't say). */
 function onTabActivated(tab) {
+  _loadedDay = todayStr();
   document.body.dataset.tab = tab; // CSS shows tab-specific controls (e.g. the 收支 + button)
   switch (tab) {
     case 'dashboard': return loadDashboard();

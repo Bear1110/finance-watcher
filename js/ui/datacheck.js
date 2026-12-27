@@ -37,13 +37,7 @@ const CHECK_ACTIONS = {
   portfolio: ['看分析', () => goToTab('stocks', 'portfolio')],
   expenses: ['去記帳', () => goToTab('expenses')],
   recurring: ['去記', async () => {
-    // the list only shows on this month's page: go there, not to the month last looked at
-    const t = todayStr();
-    document.getElementById('exp-year-filter').value = t.slice(0, 4);
-    document.getElementById('exp-month-filter').value = String(Number(t.slice(5, 7)));
-    _expAutoMonth = false;
     await goToTab('expenses');
-    await renderRecurring(expYear(), expMonth()); // its list comes from its own request
     document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start', behavior: 'instant' });
   }],
   settings: ['去設定', () => goToTab('settings')],

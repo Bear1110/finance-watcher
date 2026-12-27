@@ -25,7 +25,7 @@ import './server/dividends.js';
 import './server/divyield.js';
 import './server/etfmix.js';
 import './server/expenses.js';
-import './server/spending.js';
+import { expensePeriod } from './server/spending.js';
 import './server/recurring.js';
 import './server/llm.js';
 import './server/annual.js';
@@ -272,7 +272,7 @@ Object.assign(window, {
   fwRefresh, renderCloudStatus, cloudSignIn, cloudSyncNow, cloudSignOut,
   onSyncPillClick, downloadBackup, clearLocalData, reloadApp,
   EXPENSE_CATEGORIES, EXPENSE_CURRENCIES,
-  expenseListSummary, recentDays, txnListSummary, txnYears, tradeAmount, // 搜尋結果、最近 7 天、每年買賣的合計：頁面篩選，加總在 js/server
+  expenseListSummary, expensePeriod, recentDays, txnListSummary, txnYears, tradeAmount, // 搜尋結果、選的月份、最近 7 天、每年買賣的合計：頁面篩選，加總在 js/server
   TAG_RE, noteTags, // 收支 #標籤：明細、搜尋、記帳視窗跟存檔時用同一個規則
 });
 

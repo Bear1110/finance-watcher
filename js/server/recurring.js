@@ -10,7 +10,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body, saveSettingSet, settingSet } from './util.js';
+import { badRequest, body, daysInMonth, saveSettingSet, settingSet } from './util.js';
 import { noteTags } from './expenses.js';
 
 const LOOKBACK = 4;
@@ -22,7 +22,7 @@ const DISMISSED = 'recurring_dismissed'; // synced setting: JSON list of "key@YY
 const pad = (n) => String(n).padStart(2, '0');
 const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 const monthKey = (i) => `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
-const daysIn = (i) => new Date(Math.floor(i / 12), (i % 12) + 1, 0).getDate();
+const daysIn = (i) => daysInMonth(Math.floor(i / 12), (i % 12) + 1);
 
 export const itemKey = (e) => [e.type === 'income' ? 'income' : 'expense', e.category || '', e.currency || 'TWD', Math.round(e.amount * 100) / 100].join('|');
 
@@ -35,9 +35,9 @@ export function missingRecurring(records, today, dismissed = new Set()) {
   const from = cur - LOOKBACK;
   const items = new Map(); // key -> { perMonth: Map(month -> count), days: [], latest, thisMonth }
   for (const e of records) {
-    if (!e.date || !(e.amount > 0) || noteTags(e.note).length) continue;
+    if (!e.date || !(e.amount > 0)) continue;
     const m = monthIndex(e.date);
-    if (m < from || m > cur) continue;
+    if (m < from || m > cur || noteTags(e.note).length) continue;
     const key = itemKey(e);
     let it = items.get(key);
     if (!it) items.set(key, (it = { perMonth: new Map(), days: [], latest: null, thisMonth: false }));

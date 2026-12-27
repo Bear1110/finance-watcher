@@ -5,7 +5,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { daysBetween } from './util.js';
+import { daysBetween, daysInMonth, ymd } from './util.js';
 import { expenseTWD, noteTags } from './expenses.js';
 
 /** Income that pays for daily life (股利、其他收入 aren't counted on to come back every year). */
@@ -33,10 +33,43 @@ export const RULES = {
 const pad = (n) => String(n).padStart(2, '0');
 const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 const monthOf = (i) => `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
-const lastDay = (y, m) => `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`;
 export const pctChange = (cur, prev) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
 /** 儲蓄率 %: what is left of the income (null without income). */
 export const savingRate = (income, expense) => (income > 0 ? ((income - expense) / income) * 100 : null);
+
+/**
+ * What the 收支 page shows for one period of /api/expenses/stats (month 1–12, or 0 = the whole year):
+ * totals, 儲蓄率, each type's categories largest first { category, amount, share % }, and either what the
+ * month is compared with (`prev`: last month, or its same days while this month is still going) or the
+ * year's monthly `average` over the months with records.
+ */
+export function expensePeriod(stats, month) {
+  const months = month ? [stats.months[month - 1]] : stats.months;
+  const total = (type) => months.reduce((s, m) => s + m[type], 0);
+  const income = total('income');
+  const expense = total('expense');
+  const ranked = (type, all) => {
+    const sums = new Map();
+    for (const m of months) for (const [c, v] of Object.entries(m.by_category[type])) sums.set(c, (sums.get(c) || 0) + v);
+    return [...sums].sort((a, b) => b[1] - a[1]).map(([category, amount]) => ({ category, amount, share: amount / all * 100 }));
+  };
+  const out = { income, expense, net: income - expense, saving_rate: savingRate(income, expense),
+    categories: { income: ranked('income', income), expense: ranked('expense', expense) }, prev: null, average: null };
+  if (month) {
+    const same_days = stats.to_date?.month === month;
+    const cur = same_days ? stats.to_date : out;
+    const prev = same_days ? stats.to_date.prev : month > 1 ? stats.months[month - 2] : stats.prev_december;
+    if (prev.income || prev.expense) {
+      out.prev = { same_days, net: prev.income - prev.expense, saving_rate: savingRate(prev.income, prev.expense),
+        income_change: pctChange(cur.income, prev.income), expense_change: pctChange(cur.expense, prev.expense) };
+    }
+  } else {
+    const n = stats.months.filter((m) => !m.no_data).length;
+    if (n) out.average = { months: n, income: income / n, expense: expense / n, net: out.net / n };
+  }
+  return out;
+}
+
 const isTagged = (e) => e.tags.length > 0;
 /** How a category shows in text (the page has its own with an emoji). */
 export const catName = (c) => c || '未分類';
@@ -120,8 +153,8 @@ const earliest = (records) => records.reduce((mn, e) => (e.date < mn ? e.date : 
 export function spendingInsights(records, { year, month = 0, today, history = true }) {
   const recs = records.filter((e) => e.date);
   const first = earliest(recs);
-  const from = month ? `${year}-${pad(month)}-01` : `${year}-01-01`;
-  const end = month ? lastDay(year, month) : `${year}-12-31`;
+  const from = ymd(year, month || 1, 1);
+  const end = month ? ymd(year, month, daysInMonth(year, month)) : `${year}-12-31`;
   const inProgress = today >= from && today <= end;
   const to = !month && inProgress ? today : end; // this year: so far, against the same days last year
   const cur = inRange(recs, from, to);

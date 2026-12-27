@@ -186,15 +186,39 @@ test('選取刪除 then 復原: the same records come back with their own ids, o
   assert.equal(after.find((e) => e.id === 3).category, '飲料');
 });
 
-test('stats: months with no record are no_data (not drawn as 0), planned months ahead with records are drawn; coverage spans what the totals count', async () => {
+test('stats: months with no record are no_data (not drawn as 0), planned months ahead with records are drawn', async () => {
   const today = db.today();
   const year = Number(today.slice(0, 4));
   db.insert('expenses', { date: `${year}-12-31`, type: 'expense', category: '其他', amount: 100, currency: 'TWD' }); // planned
   const s = await handle(`/api/expenses/stats?year=${year}`, { method: 'GET' });
   for (const m of s.months) assert.equal(m.no_data, !(m.income || m.expense), `${m.month} 月`);
   assert.equal(s.months[11].no_data, false);
-  assert.equal(s.coverage.to, `${year}-12-31`);
   const empty = await handle('/api/expenses/stats?year=1990', { method: 'GET' });
-  assert.equal(empty.coverage, null);
   assert.ok(empty.months.every((m) => m.no_data));
+});
+
+test('monthToDate: this month so far against the same days of last month, never the whole of it', async () => {
+  const { monthToDate } = await import('../js/server/expenses.js');
+  const ex = (date, amount_twd, type = 'expense') => ({ date, amount_twd, type });
+  const t = monthToDate([ex('2026-03-02', 100), ex('2026-03-20', 999), ex('2026-02-10', 40), ex('2026-02-11', 500), ex('2026-02-05', 7, 'income')], '2026-03-10');
+  assert.deepEqual(t, { month: 3, from: '2026-03-01', to: '2026-03-10', income: 0, expense: 100, prev: { from: '2026-02-01', to: '2026-02-10', income: 7, expense: 40 } });
+  assert.equal(monthToDate([], '2026-01-31').prev.from, '2025-12-01');
+  assert.equal(monthToDate([], '2026-03-31').prev.to, '2026-02-28');
+});
+
+test('expensePeriod: totals, categories with their share, and what the period is compared with', async () => {
+  const { expensePeriod } = await import('../js/server/spending.js');
+  const month = (m, income, expense, cats = {}) => ({ month: m, income, expense, by_category: { income: {}, expense: cats }, no_data: !(income || expense) });
+  const stats = {
+    months: [month(1, 1000, 400, { 飲食: 300, 交通: 100 }), month(2, 2000, 600, { 飲食: 600 }), ...Array.from({ length: 10 }, (_, i) => month(i + 3, 0, 0))],
+    prev_december: { income: 500, expense: 800 },
+    to_date: { month: 2, income: 2000, expense: 150, prev: { income: 1000, expense: 100 } },
+  };
+  const jan = expensePeriod(stats, 1);
+  assert.deepEqual(jan.categories.expense, [{ category: '飲食', amount: 300, share: 75 }, { category: '交通', amount: 100, share: 25 }]);
+  assert.deepEqual([jan.net, jan.saving_rate, jan.prev.same_days, jan.prev.expense_change], [600, 60, false, -50]);
+  const feb = expensePeriod(stats, 2); // still going: what is planned ahead stays out of the comparison
+  assert.deepEqual([feb.expense, feb.prev.same_days, feb.prev.expense_change, feb.prev.net], [600, true, 50, 900]);
+  assert.equal(expensePeriod(stats, 4).prev, null);
+  assert.deepEqual(expensePeriod(stats, 0).average, { months: 2, income: 1500, expense: 500, net: 1000 });
 });

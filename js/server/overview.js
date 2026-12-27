@@ -2,7 +2,8 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { storedUSDTWDRate, toTWD, daysBetween, tradeCash } from './util.js';
+import { storedUSDTWDRate, toTWD, daysBetween, daysInMonth, monthBack, tradeCash, ymd } from './util.js';
+import { expenseListSummary, monthToDate } from './expenses.js';
 import { listSnapshots, afterSnapshot, carriedCash, netWorthOf } from './assets.js';
 import { listHoldings } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
@@ -50,16 +51,6 @@ export function yearlyGrowth(snaps, live, opts) {
   return out.reverse();
 }
 
-const pad = (n) => String(n).padStart(2, '0');
-const ymd = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
-const daysInMonth = (y, m) => new Date(y, m, 0).getDate(); // m is 1-based
-/** The month i months before today's: [y, m (1-based), 'YYYY-MM']. */
-function monthBack(today, i) {
-  const [y, m] = today.split('-').map(Number);
-  const d = new Date(y, m - 1 - i, 1);
-  const [my, mm] = [d.getFullYear(), d.getMonth() + 1];
-  return [my, mm, `${my}-${pad(mm)}`];
-}
 
 /**
  * The whole calendar month, including entries recorded ahead of time (planned), plus the top
@@ -68,15 +59,9 @@ function monthBack(today, i) {
  * expenses: rows with { type, category, date, amount_twd }.
  */
 export function monthSummary(expenses, today) {
-  const [y, m, d] = today.split('-').map(Number);
-  const [py, pm] = m === 1 ? [y - 1, 12] : [y, m - 1];
-  const from = ymd(y, m, 1);
+  const [y, m] = today.split('-').map(Number);
+  const { from, expense: toDate, prev } = monthToDate(expenses, today);
   const to = ymd(y, m, daysInMonth(y, m));
-  const prevFrom = ymd(py, pm, 1);
-  const prevTo = ymd(py, pm, Math.min(d, daysInMonth(py, pm)));
-  const sum = (lo, hi, type, list = expenses) => list
-    .filter((e) => e.type === type && e.date >= lo && e.date <= hi)
-    .reduce((s, e) => s + e.amount_twd, 0);
   const month = expenses.filter((e) => e.date >= from && e.date <= to);
   const byCat = new Map();
   for (const e of month) {
@@ -84,24 +69,21 @@ export function monthSummary(expenses, today) {
   }
   // the latest one up to today: a planned record dated next year doesn't mean 收支 is still kept
   const lastRecord = expenses.reduce((mx, e) => (e.date <= today && e.date > mx ? e.date : mx), '');
-  const expense = sum(from, to, 'expense', month);
-  const income = sum(from, to, 'income', month);
-  const toDate = sum(from, today, 'expense', month);
-  const prev = sum(prevFrom, prevTo, 'expense');
+  const { income, expense } = expenseListSummary(month);
   return {
-    from, to, today, prev_from: prevFrom, prev_to: prevTo,
+    from, to, today, prev_from: prev.from, prev_to: prev.to,
     expense, income,
     net: income - expense,
     saving_rate: savingRate(income, expense),
     expense_to_date: toDate,
     planned: expense - toDate, // recorded ahead, for the rest of the month
-    vs_prev_pct: pctChange(toDate, prev),
+    vs_prev_pct: pctChange(toDate, prev.expense),
     top: [...byCat].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([category, amount]) => ({ category, amount })),
     count: month.length,
     last_record: lastRecord,
     // 收支 is in use: something this month or last. Otherwise 總覽 leaves the card out (early in the
     // month it stays, so the card doesn't vanish on the 1st for someone who records every month)
-    in_use: lastRecord >= prevFrom || month.length > 0,
+    in_use: lastRecord >= prev.from || month.length > 0,
   };
 }
 

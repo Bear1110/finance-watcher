@@ -208,7 +208,7 @@ function renderPerfChart() {
     return at(vals).map(v => (v == null || !base ? null : (v / base - 1) * 100));
   };
   const [value, cost, unrealized, realized] = ['value', 'cost', 'unrealized', 'realized'].map(k => s[k][seg]);
-  let datasets, note = '', axis = { tick: v => fmtWan(v), tip: fmtPL };
+  let datasets, note = '', axis = { tick: wanTick, tip: fmtPL };
   if (mode === 'twr') {
     const bench = _perfData.benchmarks.find(b => b.symbol === perfPick('bench'));
     datasets = [

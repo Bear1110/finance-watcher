@@ -243,7 +243,7 @@ function renderManagedSnapshotChart(list) {
       scales: {
         x: CHART_AXIS,
         y: {
-          ticks: { ...CHART_AXIS.ticks, callback: v => fmt(v) },
+          ticks: { ...CHART_AXIS.ticks, callback: wanTick },
           grid: CHART_AXIS.grid,
         }
       }

@@ -90,6 +90,16 @@ export const tradeCash = (t) => (t.action === 'BUY'
   ? -(t.shares * t.price + (t.fee || 0))
   : t.shares * t.price - (t.fee || 0) - (t.tax || 0));
 
+export const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; // m is 1-based
+export const daysInMonth = (y, m) => new Date(y, m, 0).getDate(); // m is 1-based
+/** The month i months before today's: [y, m (1-based), 'YYYY-MM']. */
+export function monthBack(today, i) {
+  const [y, m] = today.split('-').map(Number);
+  const d = new Date(y, m - 1 - i, 1);
+  const [my, mm] = [d.getFullYear(), d.getMonth() + 1];
+  return [my, mm, ymd(my, mm, 1).slice(0, 7)];
+}
+
 /** 'YYYY-MM-DD HH:MM:SS' in local time. */
 export function fmtLocal(d) {
   const p = (n) => String(n).padStart(2, '0');

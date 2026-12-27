@@ -238,7 +238,7 @@ function renderMonth(m, f) {
     return;
   }
   const { vs_prev_pct: vs, planned, net } = m;
-  const pace = vs == null ? '上月同期沒有紀錄' : `到今天比上月同期 <span class="${plClass(-vs)}">${fmtPct(vs)}</span>`;
+  const pace = vs == null ? '上月同期沒有紀錄' : `到今天比上月同期 <span class="${plClass(-vs)}">${changePct(vs)}</span>`;
   const plannedLine = planned > 0 ? `<br>含 ${shortDate(m.today)} 之後預計 ${fmtTWD(planned)}` : '';
   const max = m.top.length ? m.top[0].amount : 0;
   body.innerHTML = `
@@ -246,7 +246,7 @@ function renderMonth(m, f) {
       <div><span>支出</span><strong>${fmtTWD(m.expense)}</strong>
         <small title="到今天為止 ${fmtTWD(m.expense_to_date)}，對比上月同期 ${m.prev_from}～${m.prev_to}">${pace}${plannedLine}</small></div>
       <div><span>收入</span><strong>${fmtTWD(m.income)}</strong>
-        <small>結餘 <span class="${plClass(net)}">${fmtPL(net)}</span>${m.saving_rate == null ? '' : ` · 儲蓄率 ${m.saving_rate.toFixed(0)}%`}</small></div>
+        <small>結餘 <span class="${plClass(net)}">${fmtPL(net)}</span>${m.saving_rate == null ? '' : ` · 儲蓄率 ${rateText(m.saving_rate)}`}</small></div>
     </div>
     ${m.top.length ? `<div class="month-top">${m.top.map(t => `<div class="month-cat">
       <span class="cat-name">${escapeHtml(t.category)}</span>
@@ -351,7 +351,7 @@ function renderNetWorthChart() {
       } } },
       scales: {
         x: { ticks: { ...CHART_AXIS.ticks, maxTicksLimit: 6, maxRotation: 0, callback(v) { return this.getLabelForValue(v).slice(0, 7); } }, grid: { display: false } },
-        y: { ticks: { ...CHART_AXIS.ticks, callback: v => (v < 0 ? '−' : '') + fmtWan(Math.abs(v)) }, grid: CHART_AXIS.grid },
+        y: { ticks: { ...CHART_AXIS.ticks, callback: wanTick }, grid: CHART_AXIS.grid },
       },
     },
   });

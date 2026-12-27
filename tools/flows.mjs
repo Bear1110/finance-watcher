@@ -674,6 +674,35 @@ await flow('持倉：排序、點一檔看細節', async (page) => {
   ];
 }, { width: 390, touch: true });
 
+await flow('收支頁：上月同期、點分類看明細、篩選', async (page) => {
+  await page.evaluate(() => goToTab('expenses'));
+  await page.waitForSelector('#exp-cat-list .cat-row');
+  const thisMonth = await page.locator('#exp-sum-expense-sub').innerText();
+  const recurring = page.locator('#exp-recurring-card');
+  const shown = await recurring.isVisible();
+  await page.locator('#exp-prev').click();
+  await page.waitForTimeout(400);
+  const lastMonth = await page.locator('#exp-sum-expense-sub').innerText();
+  const stillShown = await recurring.isVisible();
+  const all = await page.locator('#expense-list .exp-row').count();
+  const cat = page.locator('#exp-cat-list .cat-row').last();
+  const n = Number((await cat.locator('.cat-sub').innerText()).match(/(\d+) 筆/)[1]);
+  await cat.click();
+  await page.waitForTimeout(900);
+  const rows = await page.locator('#expense-list .exp-row').count();
+  const top = await page.locator('#exp-card').evaluate((el) => el.getBoundingClientRect().top);
+  const said = await page.locator('#exp-search-summary').innerText();
+  await page.locator('#exp-cat-chip').click();
+  const back = await page.locator('#expense-list .exp-row').count();
+  return [
+    [thisMonth.includes('上月同期') && !lastMonth.includes('同期') && lastMonth.includes('比上月'), `月中跟上月同期比，過完的月份跟上月比（${thisMonth}；${lastMonth}）`],
+    [shown && stillShown, '每月固定還沒記的，換月份也看得到'],
+    [rows === n && rows < all && top > -5 && top < 500, `點分類就捲到它的明細（${rows}／${all} 筆，卡片在 ${Math.round(top)}px）`],
+    [said.includes(`${n} 筆`), `篩選時看得到合計（${said}）`],
+    [back === all && !(await page.locator('#exp-cat-chip').isVisible()), '按掉篩選回到全部'],
+  ];
+}, { width: 390, touch: true });
+
 await flow('每月固定提醒', async (page) => {
   // the fixture's 房租 comes on the 1st every month and this month has none yet
   const alerts = await page.locator('#dash-alerts').textContent(); // folded ones too

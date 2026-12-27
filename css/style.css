@@ -325,12 +325,12 @@ a { color: var(--accent); text-decoration: none; }
 /* --- Grid Layout --- */
 .grid-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.25rem;
 }
 
 @media (max-width: 900px) {
-  .grid-2 { grid-template-columns: 1fr; }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* --- Charts --- */
@@ -1167,7 +1167,8 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 
 .rpl-controls { margin-bottom: 16px; }
 /* 每年損益: year, bar, amount; what it's made of under the bar */
-.cat-row.rpl-year { grid-template-columns: 2.6em minmax(0, 1fr) minmax(5.5em, auto); font-variant-numeric: tabular-nums; }
+#rpl-years { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+.rpl-year { font-variant-numeric: tabular-nums; }
 .rpl-year > :nth-child(3) { text-align: right; }
 .rpl-year-parts { grid-column: 2 / -1; font-size: 0.8rem; color: var(--text-secondary); }
 
@@ -1453,7 +1454,7 @@ body { overflow-x: clip; }
   .dash-stats .stat-value { font-size: 1.15rem; overflow-wrap: anywhere; }
 
   /* --- Charts: one per row, fixed heights (every chart sets maintainAspectRatio: false) --- */
-  .grid-2 { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .grid-2 { gap: 12px; }
   .chart-container, .chart-container-md { height: 220px; }
 
   /* --- Modals: full-screen sheet, actions pinned to the bottom --- */
@@ -1519,14 +1520,15 @@ body { overflow-x: clip; }
 
 /* Category ranking: name, bar, amount, share */
 .cat-rank {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr) auto auto; /* the rows share them, so the bars are equally long */
+  gap: 2px 10px;
 }
+.cat-rank > * { grid-column: 1 / -1; }
+.cat-rank > .cat-row { grid-template-columns: subgrid; }
 
 .cat-row {
   display: grid;
-  grid-template-columns: 5.5em 1fr auto 3.6em;
   align-items: center;
   gap: 2px 10px;
   width: 100%;
@@ -1553,7 +1555,7 @@ body { overflow-x: clip; }
 .cat-track { height: 8px; margin-top: 0; border-radius: 4px; }
 .cat-track span { border-radius: 4px; background: var(--cat-color, var(--accent)); }
 
-.cat-amt { font-variant-numeric: tabular-nums; }
+.cat-amt { text-align: right; font-variant-numeric: tabular-nums; }
 
 .cat-pct {
   text-align: right;
@@ -1589,7 +1591,7 @@ body { overflow-x: clip; }
 }
 
 @media (max-width: 599px) {
-  .cat-row { grid-template-columns: 4.5em 1fr auto 3.2em; column-gap: 8px; }
+  .cat-rank, .cat-row { column-gap: 8px; }
 }
 
 /* 跟過去的自己比 */
@@ -1906,8 +1908,9 @@ body[data-tab="expenses"] .fab { display: flex; }
 @media (hover: hover) { .search-clear:hover { color: var(--text-primary); } } /* same look as the dialogs' ✕ (.modal-close) */
 .search-clear svg { width: 16px; height: 16px; }
 .search-field input:placeholder-shown + .search-clear { display: none; }
-#tx-card .list-search-summary:not(:has(> :not([hidden], :empty))) { display: none; }
-.list-search-summary { margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); }
+/* a filter chip, then the totals; nothing to say: no line */
+.list-search-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); }
+.list-search-summary:not(:has(> :not([hidden], :empty))) { display: none; }
 .exp-day {
   display: flex;
   justify-content: space-between;
@@ -1959,8 +1962,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .recent-day.today .rd-wd { color: var(--accent); font-weight: 600; }
 .recent-day.active { background: var(--accent-fill); }
 .recent-day.active :is(.rd-wd, .rd-date, .rd-dots) { color: var(--on-accent-fill); }
-/* Same height whether the picked day has 0, 1 or 2 records, so tapping days doesn't push the page around */
-.recent-detail { min-height: 10.75rem; }
+.recent-detail { min-height: calc(2.4rem + var(--rows, 1) * 3.6rem); } /* --rows: renderRecentDays */
 
 /* --- 收支明細：每筆一列，像記帳 App（手機與電腦同一個版面）；點一列 = 編輯（刪除在編輯視窗） ---
    🍜 飲食                      NT$120
@@ -2205,7 +2207,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .cat-set-merge { display: inline-flex; align-items: center; gap: 6px; }
 .inline-edit { background: none; border: 0; padding: 0 0 0 6px; color: var(--accent); font: inherit; cursor: pointer; }
 .cards-2 { row-gap: 0; } /* the cards bring their own margin */
-#pf-cards { align-items: start; }
+.cards-top { align-items: start; } /* each card as tall as what it holds */
 .cards-2:has(> .card[hidden]) { grid-template-columns: 1fr; } /* only one of the two has something to show */
 #div-ex-near .tag-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 div > .inline-edit:only-child { padding-left: 0; }
@@ -2221,7 +2223,6 @@ div > .inline-edit:only-child { padding-left: 0; }
 .nw-legend .legend-item { cursor: help; }
 #snap-year-meta { margin: 8px 0 6px; }
 #snap-history { margin-top: 10px; }
-.dash-cols { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 1200px) { .dash-cols { grid-template-columns: minmax(0, 1fr); } } /* 近期交易 needs about 600px */
 .dash-cols .tx-table :is(th, td) { padding-inline: 6px; }
 .dash-cols .tx-table .sym-name { max-width: 6em; }
