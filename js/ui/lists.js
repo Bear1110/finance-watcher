@@ -41,13 +41,16 @@ function initListTables() {
 
 /**
  * Tapping a row inside `box` opens what it stands for: open(its data-<key>). Links and buttons in the row keep
- * their own tap; Enter on a focused table row works too. ListSelect lists, 收支「最近 7 天」, 持倉, 損益.
+ * their own tap; Enter on a focused table row works too. ListSelect lists, 收支「最近 7 天」, 持倉, 損益, 總覽's 近期交易.
+ * The tap is marked `rowOpened` so initTapTips doesn't also pop up a title in the row over what opened.
  */
 function onRowOpen(box, open, key = 'sel') {
   box.addEventListener('click', (e) => {
     const row = e.target.closest(`[data-${key}]`);
     const inner = e.target.closest('a, button');
-    if (row && !(inner && inner !== row && row.contains(inner))) open(row.dataset[key]);
+    if (!row || (inner && inner !== row && row.contains(inner))) return;
+    e.rowOpened = true;
+    open(row.dataset[key]);
   });
   box.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && e.target.matches(`tr[data-${key}]`)) e.target.click();

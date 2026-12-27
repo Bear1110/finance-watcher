@@ -180,16 +180,17 @@ function moneyTexts(money) {
 /** One trade. Phones: stock and amount, then date, shares and P&L, then the note (.tx-table in style.css). */
 function txRow(t) {
   const fees = (t.fee || 0) + (t.tax || 0);
+  const c = txCells(t);
   const feeTitle = t.tax ? ` title="手續費 ${fmt(t.fee, 0)}＋證交稅 ${fmt(t.tax, 0)}"` : '';
   return `
     <tr class="tx-row${txSelect.rowClass(t.id)}" data-sel="${t.id}" tabindex="0" title="${txSelect.on ? '點一下勾選' : '點一下編輯或刪除'}">
       <td class="sel-col"><span class="sel-box"></span></td>
       <td>${shortDate(t.date) || '--'}</td>
-      <td><strong>${stockHTML(t.symbol)}</strong> ${txTagHTML(t)}</td>
-      <td>${fmt(t.shares)} 股${t.bonus ? '' : ` @ ${fmtNum(t.price, 2)}`}</td>
-      <td>${t.bonus ? '--' : fmtCur(t.amount, t.currency)}</td>
+      <td>${c.sym}</td>
+      <td>${c.qty}</td>
+      <td>${c.amount}</td>
       <td${feeTitle}>${fees ? fmt(fees, t.currency === 'USD' ? 2 : 0) : ''}</td>
-      <td>${t.action === 'SELL' ? `${plSpan(t.realized_pl, v => fmtPLCur(v, t.currency))}${t.return_pct == null ? '' : ` <small>${plSpan(t.return_pct, fmtPct)}</small>`}` : ''}</td>
+      <td>${c.pl}</td>
       <td>${escapeHtml(t.note || '')}</td>
     </tr>`;
 }

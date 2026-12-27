@@ -142,7 +142,7 @@ function initTapTips() {
 
   document.addEventListener('click', (e) => {
     const el = e.target.closest('[title]');
-    if (!el || el.closest(TIP_CONTROLS) || !el.title.trim()) {
+    if (!el || el.closest(TIP_CONTROLS) || e.rowOpened || !el.title.trim()) {
       if (!bubble.contains(e.target)) hide();
       return;
     }

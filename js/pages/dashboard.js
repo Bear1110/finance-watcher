@@ -1,10 +1,9 @@
-// 總覽與資產快照。
+// 總覽（每月快照在 snapshots.js）。
 
 // ============================================================
 // Dashboard
 // ============================================================
 
-let _cachedAssets = [];
 let _overview = null; // /api/overview; its carried-forward cash also prefills a new snapshot
 let _netWorthChart = null;
 let _nwYears = 3; // net worth chart window, 0 = all
@@ -84,7 +83,6 @@ async function loadDashboard() {
   _dsLoadError = '';
   renderDataStatus();
   try {
-    _cachedAssets = assets;
     renderHero(ov);
     renderMonth(ov.month, ov.spending);
     renderGrowthYears(ov.years);
@@ -94,9 +92,9 @@ async function loadDashboard() {
     // The data check is slower (price history): its warnings join once it is done
     renderAlerts(ov.alerts);
     renderGettingStarted(ov.getting_started);
-    // (a stale snapshot shows on the 資產快照 strip instead)
+    // (a stale snapshot shows on the 每月快照 card instead)
     getDataCheck().then(d => renderAlerts([...ov.alerts, ...dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title }))])).catch(() => {});
-    renderNetWorthChart(); // snapshots now; daily once the performance series arrives
+    renderNetWorthChart(); // from the snapshots now; daily once the performance series arrives
     renderDashPerf();
     getPerf().then(renderNetWorthChart).catch(() => {});
     return _overview;
@@ -106,7 +104,7 @@ async function loadDashboard() {
   }
 }
 
-/** The most important alert shows; the others fold under「還有 N 項提醒」so 淨資產 stays near the top. */
+/** Under 淨資產: the most important alert shows, the others fold under「還有 N 項提醒」. */
 function renderAlerts(alerts) {
   const el = document.getElementById('dash-alerts');
   el.hidden = !alerts.length;
@@ -114,14 +112,14 @@ function renderAlerts(alerts) {
     const action = CHECK_ACTIONS[a.action];
     return `<div class="dash-alert dash-alert-${a.level}">
       <span class="dash-alert-icon" aria-hidden="true">${CHECK_ICONS[a.level]}</span>
-      <span class="dash-alert-text">${escapeHtml(a.text)}</span>
+      <span class="dash-alert-text">${a.symbol ? `${stockHTML(a.symbol)} ` : ''}${escapeHtml(a.text)}</span>
       ${action ? `<button type="button" class="btn btn-outline btn-sm" onclick="CHECK_ACTIONS['${a.action}'][1]()">${action[0]}</button>` : ''}
       ${checkItemsHtml(a, true)}
     </div>`;
   };
   const [first, ...rest] = alerts;
   el.innerHTML = !first ? '' : one(first) + (rest.length
-    ? `<details class="dash-alerts-more"><summary>還有 ${rest.length} 項提醒</summary>${rest.map(one).join('')}</details>` : '');
+    ? `<details class="fold"><summary>還有 ${rest.length} 項提醒</summary>${rest.map(one).join('')}</details>` : '');
 }
 
 // ---- 開始使用 (總覽): the first three things to record, each one tap away ----
@@ -129,7 +127,7 @@ const GS_HIDDEN_KEY = 'fw.gettingStartedHidden';
 const GS_STEPS = [
   { key: 'expense', text: '記第一筆收支', hint: '吃飯、交通、薪水都可以，之後每天記一下', label: '記一筆', run: () => { goToTab('expenses'); openExpenseModal(); } },
   { key: 'stock', text: '記你的持股', hint: '輸入目前的股數和均價就好，不用補過去每筆交易', label: '匯入持倉', run: () => { goToTab('stocks', 'holdings'); openHoldingModal(); } },
-  { key: 'snapshot', text: '記這個月的資產快照', hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: openSnapshotModal },
+  { key: 'snapshot', text: '記這個月的資產快照', hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: () => openSnapshotModal() },
 ];
 const gsHidden = () => { try { return localStorage.getItem(GS_HIDDEN_KEY) === '1'; } catch { return false; } };
 
@@ -164,20 +162,28 @@ function quoteWarningText(missing) {
   return `${names} 沒抓到即時報價，暫時用${basis}估算`;
 }
 
-/** Net worth, this year's change by source, what it is made of, today's move. */
+/** Net worth, today's and this year's change, where the year's came from, what it is made of. */
 function renderHero(ov) {
   const $ = id => document.getElementById(id);
   const year = ov.years.find(y => y.current);
+  $('dash-trend').hidden = $('dash-comp-bar').hidden = ov.net_worth == null; // nothing to draw before the first snapshot
   if (ov.net_worth == null) {
     $('dash-net-worth').textContent = '--';
-    ['dash-year', 'dash-year-parts', 'dash-comp-bar', 'dash-comp-legend'].forEach(id => { $(id).innerHTML = ''; });
+    ['dash-moves', 'dash-year-parts', 'dash-comp-bar', 'dash-comp-legend'].forEach(id => { $(id).innerHTML = ''; });
     $('dash-net-date').textContent = '尚無快照，請新增';
     return;
   }
   $('dash-net-worth').textContent = fmtTWD(ov.net_worth);
-  $('dash-year').innerHTML = year && year.start > 0 ? `今年 ${changeHtml(year.start + year.change, year.start)}` : '';
-  $('dash-year').title = `今年 1/1（或之前最後一筆快照）到現在，淨資產多了多少：\n${growthLegend()}`;
-  $('dash-year-parts').innerHTML = year ? growthPartsText(year) : '';
+  const d = ov.day;
+  const markets = d ? [ov.parts.tw > 0 && `台股 ${fmtPL(d.tw)}`, ov.parts.us > 0 && `美股 ${fmtPL(d.us)}`].filter(Boolean) : [];
+  const move = (label, value, tip) => `<div title="${escapeAttr(tip)}"><span>${label}</span><strong>${value}</strong></div>`;
+  $('dash-moves').innerHTML = [
+    d && move('今日', changeHtml(d.prev_value + d.pl, d.prev_value) || plSpan(d.pl, fmtPL),
+      `股票最近一個交易日的漲跌，不含匯率${markets.length > 1 ? `：${markets.join('、')}` : ''}`),
+    year && year.start > 0 && move('今年', changeHtml(year.start + year.change, year.start),
+      `今年 1/1（或之前最後一筆快照）到現在，淨資產多了多少：\n${growthLegend()}`),
+  ].filter(Boolean).join('');
+  $('dash-year-parts').innerHTML = year ? `今年的變化：${growthPartsText(year)}` : '';
 
   const parts = COMP_PARTS.map(p => ({ ...p, v: Math.max(0, ov.parts[p.key]) })).filter(p => p.v > 0);
   const total = parts.reduce((sum, p) => sum + p.v, 0);
@@ -187,15 +193,11 @@ function renderHero(ov) {
 
   const c = ov.cash;
   const counted = [c.trades && `${c.trades} 筆交易`, c.dividends && `${c.dividends} 筆股利`].filter(Boolean);
-  const d = ov.day;
   const sub = $('dash-net-date');
-  sub.innerHTML = [
-    d ? `今日 <span class="${plClass(d.pl)}">${fmtPL(d.pl)}${d.prev_value > 0 ? ` (${fmtPct(d.pl / d.prev_value * 100)})` : ''}</span>` : '',
-    `現金：${c.date} 快照${counted.length ? `＋之後 ${counted.join('、')}` : ''}`,
-  ].filter(Boolean).join(' · ');
-  const dayParts = [ov.parts.tw > 0 && `台股 ${fmtPL(d && d.tw)}`, ov.parts.us > 0 && `美股 ${fmtPL(d && d.us)}`].filter(Boolean);
-  sub.title = (d && dayParts.length > 1 ? `今日：${dayParts.join('、')}（最近一個交易日，不含匯率）\n` : '') +
-    (counted.length ? `現金調整：台幣 ${fmtPL(c.moved_twd)}、美金 ${fmtPLCur(c.moved_usd, 'USD')}` : '');
+  // This month not recorded yet: said where the older cash is used
+  const due = ov.snapshot_months.at(-1)?.snapshot ? '' : ' · <button type="button" class="inline-edit" onclick="openSnapshotModal()">更新現金</button>';
+  sub.innerHTML = `現金：${recentDate(c.date)} 快照${counted.length ? `＋之後 ${counted.join('、')}` : ''}${due}`;
+  sub.title = counted.length ? `現金調整：台幣 ${fmtPL(c.moved_twd)}、美金 ${fmtPLCur(c.moved_usd, 'USD')}` : '';
 }
 
 /** "每月 NT$ 44,333，依收支估算" — where the monthly spending figure came from. */
@@ -235,19 +237,16 @@ function renderMonth(m, f) {
     body.innerHTML = '<p class="form-hint">這個月還沒有收支紀錄。</p>' + cashLine;
     return;
   }
-  // Pace: spending so far against the same days of last month
-  const vs = m.prev_expense > 0 ? (m.expense_to_date - m.prev_expense) / m.prev_expense * 100 : null;
-  const planned = m.expense - m.expense_to_date;
+  const { vs_prev_pct: vs, planned, net } = m;
   const pace = vs == null ? '上月同期沒有紀錄' : `到今天比上月同期 <span class="${plClass(-vs)}">${fmtPct(vs)}</span>`;
   const plannedLine = planned > 0 ? `<br>含 ${shortDate(m.today)} 之後預計 ${fmtTWD(planned)}` : '';
-  const net = m.income - m.expense;
   const max = m.top.length ? m.top[0].amount : 0;
   body.innerHTML = `
     <div class="month-grid">
       <div><span>支出</span><strong>${fmtTWD(m.expense)}</strong>
         <small title="到今天為止 ${fmtTWD(m.expense_to_date)}，對比上月同期 ${m.prev_from}～${m.prev_to}">${pace}${plannedLine}</small></div>
       <div><span>收入</span><strong>${fmtTWD(m.income)}</strong>
-        <small>結餘 <span class="${plClass(net)}">${fmtPL(net)}</span>${m.income > 0 ? ` · 儲蓄率 ${(net / m.income * 100).toFixed(0)}%` : ''}</small></div>
+        <small>結餘 <span class="${plClass(net)}">${fmtPL(net)}</span>${m.saving_rate == null ? '' : ` · 儲蓄率 ${m.saving_rate.toFixed(0)}%`}</small></div>
     </div>
     ${m.top.length ? `<div class="month-top">${m.top.map(t => `<div class="month-cat">
       <span class="cat-name">${escapeHtml(t.category)}</span>
@@ -271,21 +270,24 @@ function renderGrowthYears(years) {
     : '<p class="form-hint">要有兩個時間點的快照（或一筆快照加上今天）才算得出成長。</p>';
 }
 
+/** 近期交易: the rows of 交易 (txCells), a tap opens the stock. Nothing traded yet: no card. */
 function renderRecentTx(txList) {
-  const body = document.getElementById('dash-tx-body');
-  body.innerHTML = txList.length ? txList.slice(0, 5).map(t => `
-    <tr>
-      <td>${t.date || '--'}</td>
-      <td>${symLinkHTML(t.symbol)}</td>
-      <td>${txTagHTML(t)}</td>
-      <td>${fmt(t.shares)} 股${t.bonus ? '' : ` × ${fmtNum(t.price, 2)}`}</td>
-    </tr>`).join('') : '<tr><td colspan="4" class="empty-state">尚無交易紀錄</td></tr>';
+  document.getElementById('dash-tx').hidden = !txList.length;
+  document.getElementById('dash-tx-body').innerHTML = txList.map(t => {
+    const c = txCells(t);
+    return `<tr class="tx-row" data-symbol="${escapeAttr(t.symbol)}" tabindex="0" title="看這檔的細節">
+      <td>${recentDate(t.date)}</td><td>${c.sym}</td><td>${c.qty}</td><td>${c.amount}</td><td>${c.pl}</td></tr>`;
+  }).join('');
 }
 
-/** 淨資產走勢 card: show one view ('trend' | 'years' | 'history'), with the controls tagged for it. */
+/** 淨資產走勢 card: show one view ('trend' | 'years'), with the controls tagged for it. */
 function setNetWorthView(view) {
   document.querySelectorAll('#nw-views .chart-type-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   document.querySelectorAll('[data-nw-view]').forEach(el => { el.hidden = el.dataset.nwView !== view; });
+}
+
+function initDashboard() {
+  onRowOpen(document.getElementById('dash-tx-body'), openStockModal, 'symbol');
 }
 
 function setNetWorthPeriod(years) {
@@ -317,7 +319,7 @@ function renderNetWorthChart() {
   const s = _perfData && _perfData.series;
   let points = s && s.net_worth
     ? weekdayIndexes(s.dates, 0).filter(i => s.net_worth[i] != null).map(i => [s.dates[i], s.net_worth[i]])
-    : [..._cachedAssets].reverse().map(a => [a.date, a.net_worth]);
+    : [..._snapshots].reverse().map(a => [a.date, a.net_worth]);
   const today = _overview && _overview.today;
   if (today && _overview.net_worth != null) {
     if (points.length && points[points.length - 1][0] === today) points.pop();
@@ -349,7 +351,7 @@ function renderNetWorthChart() {
       } } },
       scales: {
         x: { ticks: { ...CHART_AXIS.ticks, maxTicksLimit: 6, maxRotation: 0, callback(v) { return this.getLabelForValue(v).slice(0, 7); } }, grid: { display: false } },
-        y: { ticks: { ...CHART_AXIS.ticks, callback: v => fmt(v) }, grid: CHART_AXIS.grid },
+        y: { ticks: { ...CHART_AXIS.ticks, callback: v => (v < 0 ? '−' : '') + fmtWan(Math.abs(v)) }, grid: CHART_AXIS.grid },
       },
     },
   });
@@ -395,192 +397,6 @@ function changePlainText(cur, base) {
   return base > 0 ? `${fmtPL(cur - base)} (${fmtPct((cur - base) / base * 100)})` : '';
 }
 
-/** One history row: date, total and change in the summary; tap for the rest. */
-function snapshotRowHtml(a, prev) {
-  return `<details class="snap-row">
-    <summary>
-      <span class="snap-date">${shortDate(a.date)}</span>
-      <span class="snap-total">${fmtTWD(a.net_worth)}</span>
-      <span class="snap-delta">${prev ? changeHtml(a.net_worth, prev.net_worth, true) : ''}</span>
-    </summary>
-    <div class="snap-detail">
-      <dl>
-        <div><dt>台幣現金</dt><dd>${fmtTWD(a.cash_twd)}</dd></div>
-        <div><dt>美金現金</dt><dd>${fmtUSD(a.cash_usd)}</dd></div>
-        <div><dt>台股市值</dt><dd>${fmtTWD(a.stock_tw_value)}</dd></div>
-        <div><dt>美股市值</dt><dd>${fmtTWD(a.stock_us_value)}</dd></div>
-        <div><dt>匯率</dt><dd>${fmtNum(a.usd_twd_rate, 2)}</dd></div>
-        ${prev ? `<div><dt>較上一筆</dt><dd>${changeHtml(a.net_worth, prev.net_worth)}</dd></div>` : ''}
-      </dl>
-      ${a.note ? `<p class="snap-note">${escapeHtml(a.note)}</p>` : ''}
-      <div class="snap-actions">
-        ${rowBtn('edit', `editSnapshot(${a.id})`)}
-        ${rowBtn('delete', `deleteSnapshot(${a.id})`)}
-      </div>
-    </div>
-  </details>`;
-}
-
-/**
- * 每月快照 on the 淨資產走勢 card (overview.js snapshotMonths / snapshotStreak): a stamp card, one stamp
- * a month. A stamped month opens that snapshot; an empty one records that month (dated its last day).
- */
-function renderSnapshotStrip(months, streak) {
-  const cur = months.at(-1); // this month
-  const done = cur?.snapshot;
-  const month = cur && Number(cur.ym.slice(5));
-  const meta = !cur ? '' : done ? `✓ 本月 ${shortDate(done.date)} 已記` : `${month} 月還沒記`;
-  document.getElementById('snap-strip-meta').textContent = meta;
-  const badge = document.getElementById('snap-streak');
-  badge.hidden = !(streak >= 2);
-  badge.textContent = `🔥 連續 ${streak} 個月`;
-  const hint = document.getElementById('snap-strip-hint');
-  hint.hidden = !!done; // done this month: just the stamps
-  hint.textContent = cur
-    ? '看一下銀行和券商的現金餘額填進來就好，股票市值 App 會自己算。'
-    : '填一次銀行和券商裡的現金餘額，就算得出你的淨資產；之後每個月記一次，這裡會集滿一排章。';
-  document.getElementById('snap-strip-btn').textContent = !cur ? '記第一筆快照' : done ? '+ 新增快照' : `記 ${month} 月快照`;
-  document.getElementById('snap-months').innerHTML = months.map(({ ym, date, snapshot: s }, i) => {
-    const m = Number(ym.slice(5));
-    const label = m === 1 || i === 0 ? `${ym.slice(2, 4)}/${m}` : `${m}月`; // the year where it changes
-    const [cls, onclick, title, glyph] = s
-      ? ['done', `editSnapshot(${s.id})`, `${s.date} 的快照，點一下查看或修改`, '✓']
-      : [i === months.length - 1 ? 'now' : '', `openSnapshotModal('${date}')`, `${m} 月沒有快照，點一下補記`, '+'];
-    return `<button type="button" class="snap-month ${cls}" onclick="${onclick}" title="${title}"><span class="snap-dot">${glyph}</span>${label}</button>`;
-  }).join('');
-}
-
-/** 快照紀錄 view: one year at a time (year buttons), newest first; rows expand. */
-function renderSnapshots(assets) {
-  fillYearFilter(document.getElementById('snap-year'), assets.map(a => a.date), null);
-  renderSnapshotYear();
-}
-
-function renderSnapshotYear() {
-  const assets = _cachedAssets;
-  const list = document.getElementById('snapshot-history');
-  const meta = document.getElementById('snap-year-meta');
-  if (!assets.length) {
-    list.innerHTML = '<div class="empty-state">還沒有快照，按右上角記第一筆</div>';
-    meta.textContent = '';
-    return;
-  }
-  const y = document.getElementById('snap-year').value;
-  // assets are newest first: the previous snapshot of assets[i] is assets[i + 1]
-  const rows = assets.map((a, i) => [a, assets[i + 1]]).filter(([a]) => a.date.startsWith(y));
-  // the year's change lives on the 年度成長 tab (overview.js yearlyGrowth), not recomputed here
-  meta.innerHTML = `${y} 年 ${rows.length} 筆 · ${y === todayStr().slice(0, 4) ? '最新' : '年末'} ${fmtTWD(rows[0][0].net_worth)}`;
-  list.innerHTML = rows.map(([a, prev]) => snapshotRowHtml(a, prev)).join('');
-}
-
-// ============================================================
-// Asset Snapshots CRUD
-// ============================================================
-
-let _snapshotMode = 'auto'; // 'auto' or 'manual'
-
-function setSnapshotMode(mode) {
-  _snapshotMode = mode;
-  const toggles = document.querySelectorAll('.snapshot-mode-toggle .toggle-sm');
-  toggles.forEach(b => b.classList.toggle('active', b.textContent.includes(mode === 'auto' ? '自動' : '手動')));
-  const manualFields = document.getElementById('snapshot-manual-fields');
-  const autoInfo = document.getElementById('snapshot-auto-info');
-  if (mode === 'manual') {
-    manualFields.style.display = 'block';
-    autoInfo.textContent = '手動模式：所有欄位由你自行填入';
-  } else {
-    manualFields.style.display = 'none';
-    autoInfo.textContent = '系統將自動擷取：那一天的股票市值、USD/TWD 匯率';
-  }
-}
-
-/** New snapshot, dated today unless backfilling a month (date). */
-function openSnapshotModal(date = todayStr()) {
-  const form = document.getElementById('snapshot-form');
-  form.reset();
-  form.querySelector('[name="id"]').value = '';
-  form.querySelector('[name="date"]').value = date;
-  const carried = date === todayStr() && _overview?.cash; // today's cash estimate; a past month starts empty
-  if (carried) { // the user corrects it to the real balance
-    form.querySelector('[name="cash_twd"]').value = Math.max(0, Math.round(carried.twd));
-    form.querySelector('[name="cash_usd"]').value = Math.max(0, Math.round(carried.usd * 100) / 100);
-  }
-  document.getElementById('snapshot-modal-title').textContent = '新增資產快照';
-  setSnapshotMode('auto');
-  document.getElementById('snapshot-cash-hint').hidden = !carried;
-  openModal('modal-snapshot');
-}
-
-function editSnapshot(id) {
-  const a = _cachedAssets.find(x => x.id === id);
-  if (!a) return;
-  const form = document.getElementById('snapshot-form');
-  form.querySelector('[name="id"]').value = a.id;
-  form.querySelector('[name="date"]').value = a.date;
-  form.querySelector('[name="cash_twd"]').value = a.cash_twd || 0;
-  form.querySelector('[name="cash_usd"]').value = a.cash_usd || 0;
-  form.querySelector('[name="stock_tw_value"]').value = a.stock_tw_value || 0;
-  form.querySelector('[name="stock_us_value"]').value = a.stock_us_value || 0;
-  form.querySelector('[name="usd_twd_rate"]').value = a.usd_twd_rate || 0;
-  form.querySelector('[name="total_asset_override"]').value = '';
-  form.querySelector('[name="note"]').value = a.note || '';
-  document.getElementById('snapshot-modal-title').textContent = '編輯資產快照';
-  setSnapshotMode('manual'); // editing always shows all fields
-  document.getElementById('snapshot-cash-hint').hidden = true;
-  openModal('modal-snapshot');
-}
-
-async function submitSnapshot(e) {
-  e.preventDefault();
-  const form = e.target;
-  const id = form.querySelector('[name="id"]').value;
-  const data = {
-    date: form.querySelector('[name="date"]').value,
-    cash_twd: form.querySelector('[name="cash_twd"]').value, // may be a sum: the server works it out
-    cash_usd: form.querySelector('[name="cash_usd"]').value,
-    note: form.querySelector('[name="note"]').value,
-  };
-
-  // Manual mode: include stock value, rate, and optional total override
-  if (_snapshotMode === 'manual') {
-    const twInput = form.querySelector('[name="stock_tw_value"]').value;
-    const usInput = form.querySelector('[name="stock_us_value"]').value;
-    const rateInput = form.querySelector('[name="usd_twd_rate"]').value;
-    const totalInput = form.querySelector('[name="total_asset_override"]').value;
-    // the money fields may be sums: sent as typed, the server works them out (and totals the two markets)
-    if (twInput) data.stock_tw_value = twInput;
-    if (usInput) data.stock_us_value = usInput;
-    if (rateInput) data.usd_twd_rate = Number(rateInput);
-    if (totalInput) data.total_asset = totalInput;
-  }
-
-  try {
-    if (id) {
-      await api(`/api/assets/${id}`, { method: 'PUT', body: JSON.stringify(data) });
-      showToast('快照已更新', 'success');
-    } else {
-      const msg = _snapshotMode === 'auto' ? '快照已新增（股票市值已自動擷取）' : '快照已新增（手動填入）';
-      await api('/api/assets', { method: 'POST', body: JSON.stringify(data) });
-      showToast(msg, 'success');
-    }
-    closeModal('modal-snapshot');
-    loadDashboard();
-  } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
-  }
-}
-
-async function deleteSnapshot(id) {
-  if (!confirm('確定要刪除此快照嗎？')) return;
-  try {
-    await api(`/api/assets/${id}`, { method: 'DELETE' });
-    showToast('快照已刪除', 'success');
-    loadDashboard();
-  } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
-  }
-}
-
 /** 總覽: 今年／1 年／全部 for all markets, each against the first benchmark (0050) over the same days. */
 async function renderDashPerf() {
   const body = document.getElementById('perf-dash-body');
@@ -592,22 +408,16 @@ async function renderDashPerf() {
     return;
   }
   const periods = (data.periods || []).filter(p => ['YTD', '1Y', 'ALL'].includes(p.key) && p.markets.ALL?.twr != null);
-  if (!periods.length) {
-    body.innerHTML = '<div class="empty-state">還沒有股票交易</div>';
-    return;
-  }
-  document.getElementById('perf-dash-meta').textContent = `自 ${data.inception}`;
+  document.getElementById('perf-dash').hidden = !periods.length; // no trades yet
+  if (!periods.length) return;
   const bench = (data.benchmarks || [])[0];
-  body.innerHTML = '<div class="dash-stats perf-mini">' + periods.map(p => {
+  body.innerHTML = `<div class="table-wrap"><table class="scroll-grid num-table perf-mini">
+      <thead><tr><th></th><th>報酬率</th><th>賺賠</th>${bench ? `<th title="${escapeAttr(bench.label)}，同一段時間">${escapeHtml(symCode(bench.symbol))} ⓘ</th>` : ''}</tr></thead>
+      <tbody>${periods.map(p => {
     const r = p.markets.ALL;
-    const b = bench ? p.bench[bench.symbol] : null;
-    const annual = p.key === 'ALL' && r.annualized != null ? `<div class="stat-sub">年化 ${plSpan(r.annualized, fmtPct)}</div>` : '';
-    return `<div class="stat-card">
-        <div class="stat-label">${p.label}</div>
-        <div class="stat-value">${plSpan(r.twr, fmtPct)}</div>
-        <div class="stat-sub">${plSpan(r.pnl, fmtTWD)}</div>${annual}
-        ${b != null ? `<div class="stat-sub">同期 ${escapeHtml(symCode(bench.symbol))} ${plSpan(b, fmtPct)}</div>` : ''}
-      </div>`;
-  }).join('') + '</div>' +
+    const annual = p.key === 'ALL' && r.annualized != null ? `<small>年化 ${fmtPct(r.annualized)}</small>` : '';
+    const from = p.key === 'ALL' ? `<small>自 ${fullDate(data.inception)}</small>` : '';
+    return `<tr><td>${p.label}${from}</td><td><strong>${plSpan(r.twr, fmtPct)}</strong>${annual}</td><td>${plSpan(r.pnl, fmtPL)}</td>${bench ? `<td>${plSpan(p.bench[bench.symbol], fmtPct)}</td>` : ''}</tr>`;
+  }).join('')}</tbody></table></div>` +
     (data.missing?.length ? '<p class="form-hint chart-note">有些股票查不到歷史股價，用成交價估算，數字僅供參考。</p>' : '');
 }

@@ -469,7 +469,7 @@ function renderSpendingHistory(h) {
   const head = h.years.map(y => `<th>${y.year}${part(y) ? `<small class="cell-sub">${part(y)}</small>` : ''}</th>`).join('');
   const row = (label, amounts, cls = '') => `<tr class="${cls}"><td>${label}</td>${amounts.map(v => `<td>${v ? fmt(v) : '-'}</td>`).join('')}</tr>`;
   document.getElementById('exp-history-table').innerHTML = `
-    <table class="history-table scroll-grid">
+    <table class="history-table num-table scroll-grid">
       <thead><tr><th>分類（NT$）</th>${head}</tr></thead>
       <tbody>
         ${h.rows.map(r => row(escapeHtml(catDisplay(r.category)), r.amounts)).join('')}

@@ -977,8 +977,9 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   margin-bottom: 24px;
 }
 
-/* 總覽 投資績效: 今年／1 年／全部 side by side, also on phones */
-.dash-stats.perf-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 0; }
+/* 總覽 投資績效: 今年／1 年／全部, a row each; 0050 beside them */
+.perf-mini small { display: block; font-size: 0.78rem; color: var(--text-muted); }
+.perf-mini tr:last-child td { border-bottom: 0; }
 
 .chart-controls {
   display: flex;
@@ -1048,44 +1049,12 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 
 .source-bar span { display: block; height: 100%; }
 
-.snapshot-mode-toggle {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.toggle-sm {
-  padding: 6px 14px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  font-size: 0.82rem;
-  transition: all 0.2s;
-}
-
-@media (hover: hover) {
-  .toggle-sm:hover {
-    border-color: var(--accent);
-  }
-}
-
 /* The picked button of every toggle group (font size, chips, segmented/chart toggles): one solid calm
    blue. After their :hover rules, which set a bright border at the same specificity. */
-:is(.font-btn, .chip-btn, .chart-type-btn, .toggle-sm).active {
+:is(.font-btn, .chip-btn, .chart-type-btn).active {
   background: var(--accent-fill);
   color: var(--on-accent-fill);
   border-color: var(--accent-fill);
-}
-
-.snapshot-auto-info {
-  background: var(--accent-subtle);
-  padding: 10px 14px;
-  border-radius: 8px;
-  margin-bottom: 16px;
-  font-size: 0.85rem;
-  color: var(--accent);
 }
 
 @media (max-width: 900px) {
@@ -1434,8 +1403,7 @@ body { overflow-x: clip; }
   /* --- Control strips scroll sideways instead of wrapping off-screen --- */
   .sub-tabs,
   .chart-type-toggle,
-  .type-toggle,
-  .snapshot-mode-toggle {
+  .type-toggle {
     max-width: 100%;
     overflow-x: auto;
     flex-wrap: nowrap;
@@ -1443,13 +1411,11 @@ body { overflow-x: clip; }
   }
   .sub-tabs::-webkit-scrollbar,
   .chart-type-toggle::-webkit-scrollbar,
-  .type-toggle::-webkit-scrollbar,
-  .snapshot-mode-toggle::-webkit-scrollbar { display: none; }
+  .type-toggle::-webkit-scrollbar { display: none; }
   .sub-tab-btn,
   .chart-type-btn,
   .chip-btn,
   .type-btn,
-  .toggle-sm,
   .chart-controls > select { flex-shrink: 0; white-space: nowrap; }
   /* Six short 股票 sections: share the width evenly instead of bunching left; 大字體 has no room for the icons */
   #tab-stocks .sub-tab-btn { flex: 1 1 0; padding-inline: 0.25rem; }
@@ -1639,10 +1605,12 @@ body { overflow-x: clip; }
 @media (hover: hover) { .insight-link:hover { background: var(--accent-subtle); } }
 .cat-flag-calm { background: var(--bg-secondary); color: var(--text-secondary); }
 .insight-history { margin-top: 14px; }
-:is(.insight-history, .fc-more) > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
-:is(.insight-history, .fc-more)[open] > summary { margin-bottom: 8px; }
-.history-table th, .history-table td { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.history-table th:not(:first-child), .history-table td:not(:first-child) { text-align: right; }
+/* a small folded section under a list: 還有 N 筆 */
+.fold > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); }
+.fold[open] > summary { margin-bottom: 8px; }
+/* a table of numbers: names on the left, the rest right-aligned */
+.num-table :is(th, td) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.num-table :is(th, td):not(:first-child) { text-align: right; }
 .history-table .total-row td { font-weight: 600; border-top: 1px solid var(--border-color); }
 
 /* Floating add button (收支 tab only) */
@@ -2035,7 +2003,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .exp-income .e-amt { color: var(--green); }
 .exp-income .e-amt::before { content: '+'; }
 
-/* --- Asset snapshots (dashboard 快照紀錄 view): one year at a time, rows expand --- */
+/* --- Asset snapshots (總覽 › 每月快照 › 所有快照): one year at a time, rows expand --- */
 #snapshot-cash-hint { margin: 0 0 0.6rem; }
 /* a typed sum's result under the field (initCalcInputs) */
 .calc-out { display: block; margin-top: 4px; font-variant-numeric: tabular-nums; color: var(--accent); }
@@ -2200,12 +2168,14 @@ body[data-tab="expenses"] .fab { display: flex; }
 .dash-alert-text { flex: 1; min-width: 0; }
 .dash-alert .btn { flex: none; }
 .dash-alert .check-items { flex-basis: 100%; margin: 0 0 0 1.6rem; }
-.dash-alerts-more > summary { cursor: pointer; font-size: 0.85rem; color: var(--text-secondary); padding: 2px 4px; }
-.dash-alerts-more[open] > summary { margin-bottom: 8px; }
-.dash-alerts-more > .dash-alert + .dash-alert { margin-top: 8px; }
+.dash-alerts > .fold { padding-left: 4px; }
+.dash-alert + .dash-alert { margin-top: 8px; }
 .check-items p { margin: 6px 0 0; }
 
-.hero-year { margin-top: 6px; font-size: 1.05rem; font-weight: 600; color: var(--text-secondary); }
+.hero-moves { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 32px; margin-top: 6px; }
+.hero-moves > div { display: flex; flex-direction: column; }
+.hero-moves > div > span { color: var(--text-secondary); font-size: 0.8rem; }
+.hero-moves strong { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 .hero-year-parts { margin-top: 4px; font-size: 0.85rem; color: var(--text-secondary); }
 .hero-comp { max-width: 520px; height: 8px; margin: 14px auto 8px; border-radius: 4px; }
 .hero-comp-legend { justify-content: center; gap: 4px 12px; margin: 0 0 6px; font-size: 0.8rem; }
@@ -2247,10 +2217,15 @@ div > .inline-edit:only-child { padding-left: 0; }
 .month-foot { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--border-color); font-size: 0.85rem; color: var(--text-secondary); }
 
 .nw-controls { margin-bottom: 12px; justify-content: space-between; }
-.nw-years-pick { display: contents; }
 .nw-legend { margin: 0 0 10px; }
 .nw-legend .legend-item { cursor: help; }
-#snap-year-meta { margin: 0 0 6px; }
+#snap-year-meta { margin: 8px 0 6px; }
+#snap-history { margin-top: 10px; }
+.dash-cols { align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 1200px) { .dash-cols { grid-template-columns: minmax(0, 1fr); } } /* 近期交易 needs about 600px */
+.dash-cols .tx-table :is(th, td) { padding-inline: 6px; }
+.dash-cols .tx-table .sym-name { max-width: 6em; }
+.dash-cols:not(:has(> div:last-child > .card:not([hidden]))) { grid-template-columns: minmax(0, 1fr); } /* no stocks yet */
 .nw-year { padding: 10px 0; border-top: 1px solid var(--divider); }
 .nw-year:first-child { border-top: none; padding-top: 0; }
 .nw-year-head { display: flex; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
@@ -2315,7 +2290,7 @@ div > .inline-edit:only-child { padding-left: 0; }
 .tx-year { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-variant-numeric: tabular-nums; }
 .tx-year small { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
 @media (max-width: 599px) {
-  .tx-table.m-list tr[data-sel] {
+  .tx-table.m-list .tx-row {
     display: grid; gap: 4px 0;
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     grid-template-areas: "sel sym sym amt" "sel date qty pl" "sel note note note";
@@ -2402,10 +2377,7 @@ tr[data-symbol] { cursor: pointer; }
   .mg-row > :nth-child(even) { text-align: right; }
 }
 
-/* 每月快照 on the 淨資產走勢 card: a stamp card, one stamp a month, joined by a line */
-.snap-strip { margin-bottom: 18px; padding: 12px 14px 8px; border-radius: 12px; border: 1px solid var(--divider); }
-.snap-strip-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 0.85rem; color: var(--text-secondary); }
-.snap-strip-title { font-weight: 600; color: var(--text-heading); }
+/* 每月快照: a stamp card, one stamp a month, joined by a line */
 .snap-streak { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--yellow-bg); color: var(--yellow); font-size: 0.78rem; font-weight: 600; }
 .snap-months { --snap-dot: 26px; display: flex; margin-top: 8px; }
 .snap-month { position: relative; flex: 1 1 0; min-width: 0; white-space: nowrap; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 6px 0; border: none; border-radius: 8px; background: none; color: var(--text-muted); font-size: 0.72rem; line-height: 14px; cursor: pointer; }
@@ -2423,9 +2395,7 @@ tr[data-symbol] { cursor: pointer; }
 .snap-month.now .snap-dot { border-color: var(--accent); border-style: dashed; color: var(--accent); font-size: 1rem; animation: snap-pulse 2s ease-in-out infinite; }
 @keyframes snap-pulse { 50% { box-shadow: 0 0 0 5px var(--accent-subtle); } }
 @media (prefers-reduced-motion: reduce) { .snap-month.now .snap-dot { animation: none; } }
-#snap-strip-hint { margin: 2px 0 4px; }
 @media (max-width: 599px) {
-  .snap-strip { padding: 10px 10px 6px; }
   .snap-month { font-size: 0.66rem; letter-spacing: -0.02em; }
   .snap-month:nth-last-child(n+7) { display: none; } /* the last 6 months fit a phone */
   .snap-months { --snap-dot: 22px; }

@@ -97,9 +97,18 @@ function txTagHTML(t) {
   return `<span class="${t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${label}</span>`;
 }
 
+/** A trade's cells in a .tx-table (交易, 總覽's 近期交易): stock and 買／賣, shares @ price, money moved, P&L of a sell. */
+const txCells = (t) => ({
+  sym: `<strong>${stockHTML(t.symbol)}</strong> ${txTagHTML(t)}`,
+  qty: `${fmt(t.shares)} 股${t.bonus ? '' : ` @ ${fmtNum(t.price, 2)}`}`,
+  amount: t.bonus ? '--' : fmtCur(t.amount, t.currency),
+  pl: t.action !== 'SELL' ? ''
+    : `${plSpan(t.realized_pl, v => fmtPLCur(v, t.currency))}${t.return_pct == null ? '' : ` <small>${plSpan(t.return_pct, fmtPct)}</small>`}`,
+});
+
 const fmtYield = (v) => (v > 0 ? `${fmtNum(v, 2)}%` : '--'); // 0: no dividends in the last 12 months
 
-/** A stock that opens 個股 when tapped (持倉, 總覽's 近期交易, 已實現損益, 股利紀錄, 持股分布). */
+/** A stock that opens 個股 when tapped (持倉, 已實現損益, 股利紀錄, 持股分布). */
 function symLinkHTML(sym, bold = false) {
   const inner = bold ? `<strong>${stockHTML(sym)}</strong>` : stockHTML(sym);
   return `<button type="button" class="sym-link" onclick="openStockModal('${escapeAttr(sym)}')" title="看這檔的交易紀錄">${inner}</button>`;

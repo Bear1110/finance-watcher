@@ -7,7 +7,7 @@ import { listSnapshots, afterSnapshot, carriedCash, netWorthOf } from './assets.
 import { listHoldings } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
 import { portfolioStats } from './portfolio.js';
-import { spendingInsights, allRecords, catName } from './spending.js';
+import { spendingInsights, allRecords, catName, pctChange, savingRate } from './spending.js';
 import { recurringToRecord } from './recurring.js';
 
 /**
@@ -84,12 +84,18 @@ export function monthSummary(expenses, today) {
   }
   // the latest one up to today: a planned record dated next year doesn't mean 收支 is still kept
   const lastRecord = expenses.reduce((mx, e) => (e.date <= today && e.date > mx ? e.date : mx), '');
+  const expense = sum(from, to, 'expense', month);
+  const income = sum(from, to, 'income', month);
+  const toDate = sum(from, today, 'expense', month);
+  const prev = sum(prevFrom, prevTo, 'expense');
   return {
     from, to, today, prev_from: prevFrom, prev_to: prevTo,
-    expense: sum(from, to, 'expense', month),
-    income: sum(from, to, 'income', month),
-    expense_to_date: sum(from, today, 'expense', month),
-    prev_expense: sum(prevFrom, prevTo, 'expense'),
+    expense, income,
+    net: income - expense,
+    saving_rate: savingRate(income, expense),
+    expense_to_date: toDate,
+    planned: expense - toDate, // recorded ahead, for the rest of the month
+    vs_prev_pct: pctChange(toDate, prev),
     top: [...byCat].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([category, amount]) => ({ category, amount })),
     count: month.length,
     last_record: lastRecord,
@@ -130,7 +136,7 @@ export function spendingStats({ cashTWD, setting, recorded }) {
 }
 
 /**
- * The 資產快照 strip on 總覽 (a snapshot a month is the habit): each month from the first snapshot's
+ * The 每月快照 card on 總覽 (a snapshot a month is the habit): each month from the first snapshot's
  * month to this one (the last), at most `max`, with that month's latest snapshot { id, date } or null,
  * and `date` to record a missing one on: today for this month, else the month's last day.
  * No snapshots: no months.
@@ -165,15 +171,16 @@ export function snapshotStreak(snaps, today) {
 }
 
 /**
- * Things worth acting on, most important first. Each: { level: 'warn'|'info', text, action }.
- * Snapshots have their own strip on 總覽 (snapshotMonths), so none here. streaks: expense categories
+ * Things worth acting on, most important first. Each: { level: 'warn'|'info', text, action },
+ * and `symbol` when it is about one stock (the page writes its name before the text).
+ * Snapshots have their own card on 總覽 (snapshotMonths), so none here. streaks: expense categories
  * above their usual several months in a row up to this month { category, streak } (spending.js).
  * recurring: this month's monthly items not recorded yet (recurring.js); only overdue ones (usual day passed) count.
  */
 export function buildAlerts({ today, topHolding, spending, month, otherAssets, streaks = [], recurring = [] }) {
   const out = [];
   if (topHolding && topHolding.level === 'danger') {
-    out.push({ level: 'warn', text: `${topHolding.symbol} 佔股票 ${topHolding.weight.toFixed(0)}%，高度集中`, action: 'portfolio' });
+    out.push({ level: 'warn', symbol: topHolding.symbol, text: `佔股票 ${topHolding.weight.toFixed(0)}%，高度集中`, action: 'portfolio' });
   }
   if (spending.cash_months != null && spending.cash_months < 3) {
     out.push({ level: 'warn', text: `現金只夠撐 ${Math.max(0, spending.cash_months).toFixed(1)} 個月生活費（一般建議 3～6 個月）`, action: 'settings' });

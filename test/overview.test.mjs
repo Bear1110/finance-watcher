@@ -56,9 +56,11 @@ test('monthSummary: whole month incl. planned entries; pace vs the same days las
   assert.equal(m.to, '2026-03-31');
   assert.equal(m.expense, 1449);
   assert.equal(m.expense_to_date, 450);
+  assert.deepEqual([m.planned, m.net], [999, -449]);
+  assert.equal(Math.round(m.saving_rate), -45);
   assert.equal(m.income, 1000);
   assert.equal(m.prev_to, '2026-02-28');
-  assert.equal(m.prev_expense, 105);
+  assert.equal(Math.round(m.vs_prev_pct), 329); // 450 so far against 105
   assert.deepEqual(m.top.map((t) => t.category), ['餐飲', '購物', '交通']);
   assert.equal(m.last_record, '2026-03-03'); // planned ones (03-31, 04-01) aren't recorded yet
   assert.equal(monthSummary([], '2026-01-15').prev_from, '2025-12-01');
@@ -98,7 +100,8 @@ test('buildAlerts: concentration, low cash, stale 收支 and 其他資產', () =
   });
   assert.deepEqual(a.map((x) => x.action), ['portfolio', 'settings', 'expenses', 'expenses', 'settings']);
   assert.match(a[3].text, /「購物」已經連續 3 個月花得比平常多/);
-  assert.match(a[0].text, /0050\.TW 佔股票 42%/);
+  assert.equal(a[0].symbol, '0050.TW');
+  assert.match(a[0].text, /^佔股票 42%/);
   assert.match(a[4].text, /自住房/);
   assert.deepEqual(buildAlerts({ today: '2026-11-06', topHolding: { weight: 30, level: 'warn' },
     spending: {}, month: { last_record: '' }, otherAssets: [] }), []);

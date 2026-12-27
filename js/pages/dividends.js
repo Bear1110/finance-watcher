@@ -167,7 +167,7 @@ function renderDividendForecast() {
   const rest = lines.slice(FC_SHOWN);
   const open = rows.querySelector('details')?.open; // drawn again when the yields arrive
   rows.innerHTML = (lines.length ? list(lines.slice(0, FC_SHOWN)) : '') +
-    (rest.length ? `<details class="fc-more"${open ? ' open' : ''}><summary>後面還有 ${rest.length} 筆</summary>${list(rest)}</details>` : '');
+    (rest.length ? `<details class="fold fc-more"${open ? ' open' : ''}><summary>後面還有 ${rest.length} 筆</summary>${list(rest)}</details>` : '');
 }
 
 /** 股利來源 (js/server/dividends.js dividendSources): each year split by stock, and what moved it. */

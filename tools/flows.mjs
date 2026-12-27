@@ -55,8 +55,44 @@ await flow('資料狀態不佔最上面', async (page) => {
 });
 
 await flow('全新使用者', async (page) => {
-  return [[!/NaN|undefined/.test(await page.locator('main, body').first().innerText()), '沒有 NaN／undefined']];
+  return [
+    [!/NaN|undefined/.test(await page.locator('main, body').first().innerText()), '沒有 NaN／undefined'],
+    [!(await page.locator('#dash-trend, #perf-dash, #dash-tx').filter({ visible: true }).count()), '總覽不顯示還沒有資料的卡片'],
+  ];
 }, { data: {} });
+
+await flow('總覽：今日和今年、近期交易、快照', async (page) => {
+  const moves = await page.locator('#dash-moves').innerText();
+  const order = await page.evaluate(() => document.querySelector('.hero-card').compareDocumentPosition(document.getElementById('dash-alerts')) & Node.DOCUMENT_POSITION_FOLLOWING);
+  await page.evaluate(() => setStockNames({ '2330.TW': '台積電' }));
+  await page.locator('#dash-tx-body .sym-name').first().click(); // the name has a title of its own
+  await page.waitForSelector('#modal-stock[open]');
+  const tip = await page.locator('#tip-bubble').isVisible();
+  await page.keyboard.press('Escape');
+  await page.locator('#dash-tx').getByRole('button', { name: '看全部' }).click();
+  const hash = await page.evaluate(() => location.hash);
+  await page.evaluate(() => goToTab('dashboard'));
+  await page.locator('#snap-history > summary').click();
+  const listed = await page.locator('#snapshot-history .snap-row').count();
+  await page.locator('#snap-months .done').last().click();
+  const editMode = await page.locator('#snapshot-form').evaluate((f) => [f.elements.mode.value, f.elements.cash_twd.value]);
+  await page.keyboard.press('Escape');
+  await page.locator('#snap-strip-btn').click();
+  const before = await count(page, '/api/assets');
+  const manualHidden = !(await page.locator('#snapshot-manual-fields').isVisible());
+  await page.locator('#snapshot-form').evaluate((f) => f.requestSubmit());
+  await page.waitForSelector('#modal-snapshot[open]', { state: 'detached' });
+  await page.waitForFunction(() => /已記/.test(document.getElementById('snap-strip-hint').textContent));
+  return [
+    [/今日/.test(moves) && /今年/.test(moves), '淨資產下面直接看到今日和今年的變化'],
+    [!!order, '提醒在淨資產下面'],
+    [!tip, '點一筆近期交易只打開個股，不會多跳說明'],
+    [hash === '#transactions', '近期交易：點一筆看個股，「看全部」到交易頁'],
+    [listed > 0, `展開所有快照看得到清單（${listed} 筆）`],
+    [editMode[0] === 'manual' && Number(editMode[1]) > 0, '點章打開那個月的快照，數字都帶入'],
+    [manualHidden && (await count(page, '/api/assets')) === before + 1, '記這個月的快照只要填現金，記完顯示已記'],
+  ];
+});
 
 await flow('重新讀取失敗', async (page) => {
   await page.evaluate(async () => {
@@ -646,7 +682,7 @@ await flow('每月固定提醒', async (page) => {
   await page.locator('#exp-prev').click();
   await page.waitForTimeout(400);
   await tapNav(page, 'dashboard');
-  const more = page.locator('#dash-alerts .dash-alerts-more:not([open]) > summary');
+  const more = page.locator('#dash-alerts .fold:not([open]) > summary');
   if (await more.count()) await more.click(); // after a real warning it's folded under 還有 N 項提醒
   await page.locator('#dash-alerts button', { hasText: '去記' }).first().click();
   await page.waitForTimeout(600);

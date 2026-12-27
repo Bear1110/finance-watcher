@@ -34,7 +34,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
 const monthOf = (i) => `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
 const lastDay = (y, m) => `${y}-${pad(m)}-${pad(new Date(y, m, 0).getDate())}`;
-const pctChange = (cur, prev) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
+export const pctChange = (cur, prev) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
 /** 儲蓄率 %: what is left of the income (null without income). */
 export const savingRate = (income, expense) => (income > 0 ? ((income - expense) / income) * 100 : null);
 const isTagged = (e) => e.tags.length > 0;

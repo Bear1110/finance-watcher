@@ -106,9 +106,6 @@
       <!-- A failed load is the one data-status line worth the top of the page (renderDataStatus); freshness sits in the hero -->
       <div class="data-status" id="data-status" role="alert" hidden></div>
 
-      <!-- Things worth acting on (only when there are any) -->
-      <div id="dash-alerts" class="dash-alerts" hidden></div>
-
       <!-- 開始使用: three first steps for a new user (renderGettingStarted); hidden once done or dismissed -->
       <div class="card" id="getting-started" hidden>
         <div class="card-header">
@@ -123,7 +120,7 @@
       <div class="hero-card" data-tour="net-worth">
         <div class="hero-label">淨資產</div>
         <div class="hero-value" id="dash-net-worth">--</div>
-        <div class="hero-year" id="dash-year"></div>
+        <div class="hero-moves" id="dash-moves"></div>
         <div class="hero-year-parts" id="dash-year-parts"></div>
         <div class="source-bar hero-comp" id="dash-comp-bar" aria-hidden="true"></div>
         <div class="chart-legend hero-comp-legend" id="dash-comp-legend"></div>
@@ -135,96 +132,95 @@
         </div>
       </div>
 
-      <!-- Net worth over time + yearly growth + snapshots -->
-      <div class="card">
-        <div class="card-header">
-          <h3>淨資產走勢與快照</h3>
-          <div class="header-actions">
-            <button class="btn btn-outline btn-sm" onclick="openAIImport('asset_snapshots')" title="把銀行、券商的餘額截圖或對帳單交給 AI，一次補好多個日期的快照"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
-            <button type="button" class="btn btn-primary btn-sm" id="snap-strip-btn" onclick="openSnapshotModal()">+ 新增快照</button>
-          </div>
-        </div>
+      <!-- Things worth acting on (only when there are any) -->
+      <div id="dash-alerts" class="dash-alerts" hidden></div>
 
-        <!-- 每月快照: a stamp card, one stamp per month (renderSnapshotStrip) -->
-        <div class="snap-strip" data-tour="snapshots">
-          <div class="snap-strip-head">
-            <span class="snap-strip-title">每月快照</span>
-            <span id="snap-strip-meta"></span>
-            <span class="snap-streak" id="snap-streak" hidden></span>
-          </div>
-          <div class="snap-months" id="snap-months"></div>
-          <p class="form-hint" id="snap-strip-hint"></p>
-        </div>
-        <!-- One view at a time: the line, each year's growth, or the snapshot list (setNetWorthView) -->
+      <!-- Net worth over time, or each year's growth (setNetWorthView) -->
+      <div class="card" id="dash-trend">
+        <div class="card-header"><h3>淨資產走勢</h3></div>
         <div class="chart-controls nw-controls">
           <div class="chart-type-toggle" id="nw-views">
             <button type="button" class="chart-type-btn active" data-view="trend" onclick="setNetWorthView('trend')">走勢</button>
-            <button type="button" class="chart-type-btn" data-view="years" onclick="setNetWorthView('years')">年度成長</button>
-            <button type="button" class="chart-type-btn" data-view="history" onclick="setNetWorthView('history')">快照紀錄</button>
+            <button type="button" class="chart-type-btn" data-view="years" onclick="setNetWorthView('years')">每年成長</button>
           </div>
           <div class="chart-type-toggle" id="nw-periods" data-nw-view="trend">
             <button type="button" class="chart-type-btn" data-years="1" onclick="setNetWorthPeriod(1)">1 年</button>
             <button type="button" class="chart-type-btn active" data-years="3" onclick="setNetWorthPeriod(3)">3 年</button>
             <button type="button" class="chart-type-btn" data-years="0" onclick="setNetWorthPeriod(0)">全部</button>
           </div>
-          <span class="nw-years-pick" data-nw-view="history" hidden><select id="snap-year" data-segmented="6" data-more="更早" aria-label="年份" onchange="renderSnapshotYear()"></select></span>
         </div>
-
         <div data-nw-view="trend">
           <div class="chart-container-md"><canvas id="chart-asset-trend"></canvas></div>
         </div>
-
         <div data-nw-view="years" hidden>
           <div class="chart-legend nw-legend" id="nw-legend"></div>
           <div id="nw-years" class="nw-years"></div>
         </div>
-
-        <div data-nw-view="history" hidden>
-          <p class="form-hint" id="snap-year-meta"></p>
-          <div id="snapshot-history"><div class="empty-state">載入中...</div></div>
-          <p class="form-hint chart-note">填實際現金餘額，股票市值自動擷取。快照之後的股票買賣與股利會自動推算進現金，不用每次交易都記。</p>
-        </div>
       </div>
 
-      <!-- Investment return at a glance: 今年／1 年／全部 (renderDashPerf); the chart and the rest are on 股票 › 績效 -->
-      <div class="card" id="perf-dash">
-        <div class="card-header">
-          <h3 title="時間加權報酬（TWR）：衡量投資的選擇好不好，買賣的時點與金額不影響報酬率；只算股票部位，以台幣計。下面的金額才是實際賺賠的錢。">投資績效 ⓘ <small class="card-meta" id="perf-dash-meta"></small></h3>
-          <div class="header-actions">
-            <button type="button" class="btn btn-outline btn-sm" onclick="goToTab('stocks', 'performance')">看走勢</button>
+      <!-- Two columns on a computer: what to record on the left, the stocks on the right -->
+      <div class="grid-2 cards-2 dash-cols">
+        <div>
+          <!-- 每月快照: a stamp card, one stamp per month, and every snapshot folded under it (pages/snapshots.js) -->
+          <div class="card" data-tour="snapshots">
+            <div class="card-header">
+              <h3>每月快照</h3>
+              <div class="header-actions">
+                <button type="button" class="btn btn-outline btn-sm" onclick="openAIImport('asset_snapshots')" title="把銀行、券商的餘額截圖或對帳單交給 AI，一次補好多個日期的快照"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
+                <button type="button" class="btn btn-primary btn-sm" id="snap-strip-btn" onclick="openSnapshotModal()">+ 新增快照</button>
+              </div>
+            </div>
+            <div class="snap-months" id="snap-months"></div>
+            <p class="form-hint"><span class="snap-streak" id="snap-streak" hidden></span> <span id="snap-strip-hint"></span></p>
+            <details class="fold" id="snap-history">
+              <summary id="snap-history-title">所有快照</summary>
+              <div class="chart-controls"><select id="snap-year" data-segmented="6" data-more="更早" aria-label="年份" onchange="renderSnapshotYear()"></select></div>
+              <p class="form-hint" id="snap-year-meta"></p>
+              <div id="snapshot-history"></div>
+            </details>
+          </div>
+
+          <!-- This month's spending -->
+          <div class="card" id="dash-month">
+            <div class="card-header">
+              <h3>本月收支 <small class="card-meta" id="dash-month-range"></small></h3>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openExpenseModal()"><span class="i" data-icon="plus"></span>記一筆</button>
+            </div>
+            <div id="dash-month-body"></div>
           </div>
         </div>
-        <div id="perf-dash-body"><div class="empty-state">載入中…</div></div>
-      </div>
 
-      <!-- This month's spending -->
-      <div class="card" id="dash-month">
-        <div class="card-header">
-          <h3>本月收支 <small class="card-meta" id="dash-month-range"></small></h3>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openExpenseModal()"><span class="i" data-icon="plus"></span>記一筆</button>
-        </div>
-        <div id="dash-month-body"></div>
-      </div>
+        <div>
+          <!-- Investment return at a glance: 今年／1 年／全部 (renderDashPerf); the chart and the rest are on 股票 › 績效 -->
+          <div class="card" id="perf-dash">
+            <div class="card-header">
+              <h3 title="時間加權報酬（TWR）：衡量投資的選擇好不好，買賣的時點與金額不影響報酬率；只算股票部位，以台幣計。賺賠是實際的錢。">投資績效 ⓘ</h3>
+              <button type="button" class="btn btn-outline btn-sm" onclick="goToTab('stocks', 'performance')">看走勢</button>
+            </div>
+            <div id="perf-dash-body"><div class="empty-state">載入中…</div></div>
+          </div>
 
-      <!-- Recent transactions -->
-      <div class="card">
-        <div class="card-header">
-          <h3>近期交易</h3>
-        </div>
-        <div class="table-wrap">
-          <table class="m-list">
-            <thead>
-              <tr>
-                <th data-m="top">日期</th>
-                <th data-m="top">股票</th>
-                <th data-m="top">操作</th>
-                <th data-m="end">股數 × 價格</th>
-              </tr>
-            </thead>
-            <tbody id="dash-tx-body">
-              <tr><td colspan="4" class="empty-state">載入中...</td></tr>
-            </tbody>
-          </table>
+          <!-- The latest trades; a tap opens the stock -->
+          <div class="card" id="dash-tx">
+            <div class="card-header">
+              <h3>近期交易</h3>
+              <button type="button" class="btn btn-outline btn-sm" onclick="goToTab('stocks', 'transactions')">看全部</button>
+            </div>
+            <div class="table-wrap">
+              <table class="m-list tx-table">
+                <thead>
+                  <tr>
+                    <th data-m="date">日期</th>
+                    <th data-m="sym">股票</th>
+                    <th data-m="qty">股數 @ 價格</th>
+                    <th data-m="amt">金額</th>
+                    <th data-m="pl">已實現損益</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-tx-body"></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -756,7 +752,7 @@
           <h3><span id="exp-insight-title"></span> <small class="card-meta" id="exp-insight-meta"></small></h3>
         </div>
         <ul class="insight-list" id="exp-insight-list"></ul>
-        <details class="insight-history" id="exp-history">
+        <details class="fold insight-history" id="exp-history">
           <summary>歷年分類支出</summary>
           <div class="table-wrap" id="exp-history-table"></div>
         </details>
@@ -1193,7 +1189,7 @@
       <div class="card">
         <div class="card-header"><h3><span class="i" data-icon="briefcase"></span>其他資產</h3></div>
         <p class="form-hint card-hint">房子、車子、勞退、保單解約金等不常變動的資產。自己填目前大約的價值，偶爾更新就好；之後記的快照會一起記下當時的總額。每一列的勾勾決定那一筆算不算進淨資產，不勾就只是記下來。</p>
-        <label class="inline-check"><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 計入總覽的淨資產（含走勢與年度成長）</label>
+        <label class="inline-check"><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 計入總覽的淨資產（含走勢與每年成長）</label>
         <div id="other-list"></div>
         <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)">
           <input type="hidden" name="other_id">
@@ -1309,10 +1305,13 @@
       </div>
       <form id="snapshot-form" onsubmit="return guardSubmit(event, submitSnapshot)">
         <input type="hidden" name="id">
-        <div class="snapshot-auto-info" id="snapshot-auto-info"></div>
-        <div class="snapshot-mode-toggle">
-          <button type="button" class="toggle-sm active" onclick="setSnapshotMode('auto')">自動擷取</button>
-          <button type="button" class="toggle-sm" onclick="setSnapshotMode('manual')">手動填入(匯入歷史)</button>
+        <div class="form-group">
+          <label>股票市值和匯率</label>
+          <select name="mode" data-segmented onchange="setSnapshotMode(this.value)">
+            <option value="auto">自動抓</option>
+            <option value="manual">自己填</option>
+          </select>
+          <p class="form-hint" id="snapshot-auto-info"></p>
         </div>
         <div class="form-group">
           <label>日期</label>
@@ -1350,7 +1349,7 @@
           <input type="text" name="note" placeholder="">
         </div>
         <div class="form-actions">
-          <button type="submit" class="btn btn-primary">儲存快照</button>
+          <button type="submit" class="btn btn-primary">儲存</button>
           <button type="button" class="btn btn-outline" onclick="closeModal('modal-snapshot')">取消</button>
         </div>
       </form>
@@ -1847,6 +1846,7 @@
   <script src="js/ui/lists.js"></script>
   <script src="js/ui/datacheck.js"></script>
   <script src="js/pages/dashboard.js"></script>
+  <script src="js/pages/snapshots.js"></script>
   <script src="js/pages/holdings.js"></script>
   <script src="js/pages/performance.js"></script>
   <script src="js/pages/realized.js"></script>

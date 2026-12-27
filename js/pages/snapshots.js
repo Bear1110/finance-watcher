@@ -1,0 +1,169 @@
+// 總覽的「每月快照」：一個月一格的章、所有快照、新增／編輯視窗。
+
+let _snapshots = []; // newest first (/api/assets)
+
+/** One history row: date, total and change in the summary; tap for the rest. */
+function snapshotRowHtml(a, prev) {
+  return `<details class="snap-row">
+    <summary>
+      <span class="snap-date">${shortDate(a.date)}</span>
+      <span class="snap-total">${fmtTWD(a.net_worth)}</span>
+      <span class="snap-delta">${prev ? changeHtml(a.net_worth, prev.net_worth, true) : ''}</span>
+    </summary>
+    <div class="snap-detail">
+      <dl>
+        <div><dt>台幣現金</dt><dd>${fmtTWD(a.cash_twd)}</dd></div>
+        <div><dt>美金現金</dt><dd>${fmtUSD(a.cash_usd)}</dd></div>
+        <div><dt>台股市值</dt><dd>${fmtTWD(a.stock_tw_value)}</dd></div>
+        <div><dt>美股市值</dt><dd>${fmtTWD(a.stock_us_value)}</dd></div>
+        <div><dt>匯率</dt><dd>${fmtNum(a.usd_twd_rate, 2)}</dd></div>
+        ${prev ? `<div><dt>較上一筆</dt><dd>${changeHtml(a.net_worth, prev.net_worth)}</dd></div>` : ''}
+      </dl>
+      ${a.note ? `<p class="snap-note">${escapeHtml(a.note)}</p>` : ''}
+      <div class="snap-actions">
+        ${rowBtn('edit', `editSnapshot(${a.id})`)}
+        ${rowBtn('delete', `deleteSnapshot(${a.id})`)}
+      </div>
+    </div>
+  </details>`;
+}
+
+/**
+ * 每月快照 card (overview.js snapshotMonths / snapshotStreak): a stamp card, one stamp a month.
+ * A stamped month opens that snapshot; an empty one records that month (dated its last day).
+ */
+function renderSnapshotStrip(months, streak) {
+  const cur = months.at(-1); // this month
+  const done = cur?.snapshot;
+  const month = cur && Number(cur.ym.slice(5));
+  const badge = document.getElementById('snap-streak');
+  badge.hidden = !(streak >= 2);
+  badge.textContent = `🔥 連續 ${streak} 個月`;
+  document.getElementById('snap-strip-hint').textContent = !cur ? '填一次銀行和券商裡的現金餘額，就算得出你的淨資產；之後每個月記一次，這裡會集滿一排章。'
+    : done ? `✓ ${month} 月已記（${shortDate(done.date)}）` : `${month} 月還沒記。填銀行和券商的現金餘額就好，股票市值會自己算。`;
+  const btn = document.getElementById('snap-strip-btn');
+  btn.textContent = !cur ? '記第一筆快照' : done ? '+ 新增快照' : `記 ${month} 月快照`;
+  btn.className = `btn btn-sm ${done ? 'btn-outline' : 'btn-primary'}`; // recorded: nothing left to do this month
+  document.getElementById('snap-months').innerHTML = months.map(({ ym, date, snapshot: s }, i) => {
+    const m = Number(ym.slice(5));
+    const label = m === 1 || i === 0 ? `${ym.slice(2, 4)}/${m}` : `${m}月`; // the year where it changes
+    const [cls, onclick, title, glyph] = s
+      ? ['done', `editSnapshot(${s.id})`, `${s.date} 的快照，點一下查看或修改`, '✓']
+      : [i === months.length - 1 ? 'now' : '', `openSnapshotModal('${date}')`, `${m} 月沒有快照，點一下補記`, '+'];
+    return `<button type="button" class="snap-month ${cls}" onclick="${onclick}" title="${title}"><span class="snap-dot">${glyph}</span>${label}</button>`;
+  }).join('');
+}
+
+/** 所有快照 (folded): one year at a time (year buttons), newest first; rows expand. */
+function renderSnapshots(assets) {
+  _snapshots = assets;
+  document.getElementById('snap-history').hidden = !assets.length;
+  if (!assets.length) return;
+  document.getElementById('snap-history-title').textContent = `所有快照（${assets.length} 筆）`;
+  fillYearFilter(document.getElementById('snap-year'), assets.map(a => a.date), null);
+  renderSnapshotYear();
+}
+
+function renderSnapshotYear() {
+  const y = document.getElementById('snap-year').value;
+  // newest first: the previous snapshot of [i] is [i + 1]
+  const rows = _snapshots.map((a, i) => [a, _snapshots[i + 1]]).filter(([a]) => a.date.startsWith(y));
+  // the year's change is on 淨資產走勢 › 每年成長 (overview.js yearlyGrowth), not recomputed here
+  document.getElementById('snap-year-meta').textContent =
+    `${y} 年 ${rows.length} 筆 · ${y === todayStr().slice(0, 4) ? '最新' : '年末'} ${fmtTWD(rows[0][0].net_worth)}`;
+  document.getElementById('snapshot-history').innerHTML = rows.map(([a, prev]) => snapshotRowHtml(a, prev)).join('');
+}
+
+// ---- 新增／編輯視窗 ----
+
+/** 'auto': the server fills in stock values and the rate; 'manual': the user types them. */
+function setSnapshotMode(mode) {
+  document.getElementById('snapshot-form').elements.mode.value = mode;
+  document.getElementById('snapshot-manual-fields').style.display = mode === 'manual' ? '' : 'none';
+  document.getElementById('snapshot-auto-info').textContent = mode === 'manual'
+    ? '補很久以前的快照，或自動抓的不對時用' : '填現金就好，那一天的股票市值和匯率會自己帶入';
+}
+
+/** New snapshot, dated today unless backfilling a month (date). */
+function openSnapshotModal(date = todayStr()) {
+  const form = document.getElementById('snapshot-form');
+  form.reset();
+  form.querySelector('[name="id"]').value = '';
+  form.querySelector('[name="date"]').value = date;
+  const carried = date === todayStr() && _overview?.cash; // today's cash estimate; a past month starts empty
+  if (carried) { // the user corrects it to the real balance
+    form.querySelector('[name="cash_twd"]').value = Math.max(0, Math.round(carried.twd));
+    form.querySelector('[name="cash_usd"]').value = Math.max(0, Math.round(carried.usd * 100) / 100);
+  }
+  document.getElementById('snapshot-modal-title').textContent = '新增資產快照';
+  setSnapshotMode('auto');
+  document.getElementById('snapshot-cash-hint').hidden = !carried;
+  openModal('modal-snapshot');
+}
+
+function editSnapshot(id) {
+  const a = _snapshots.find(x => x.id === id);
+  if (!a) return;
+  const num = (key) => a[key] || 0;
+  fillForm(document.getElementById('snapshot-form'), {
+    id: a.id, date: a.date, note: a.note || '', total_asset_override: '',
+    cash_twd: num('cash_twd'), cash_usd: num('cash_usd'),
+    stock_tw_value: num('stock_tw_value'), stock_us_value: num('stock_us_value'), usd_twd_rate: num('usd_twd_rate'),
+  });
+  document.getElementById('snapshot-modal-title').textContent = '編輯資產快照';
+  setSnapshotMode('manual'); // editing always shows all fields
+  document.getElementById('snapshot-cash-hint').hidden = true;
+  openModal('modal-snapshot');
+}
+
+async function submitSnapshot(e) {
+  e.preventDefault();
+  const form = e.target;
+  const id = form.querySelector('[name="id"]').value;
+  const data = {
+    date: form.querySelector('[name="date"]').value,
+    cash_twd: form.querySelector('[name="cash_twd"]').value, // may be a sum: the server works it out
+    cash_usd: form.querySelector('[name="cash_usd"]').value,
+    note: form.querySelector('[name="note"]').value,
+  };
+
+  // Manual mode: include stock value, rate, and optional total override
+  const mode = form.elements.mode.value;
+  if (mode === 'manual') {
+    const twInput = form.querySelector('[name="stock_tw_value"]').value;
+    const usInput = form.querySelector('[name="stock_us_value"]').value;
+    const rateInput = form.querySelector('[name="usd_twd_rate"]').value;
+    const totalInput = form.querySelector('[name="total_asset_override"]').value;
+    // the money fields may be sums: sent as typed, the server works them out (and totals the two markets)
+    if (twInput) data.stock_tw_value = twInput;
+    if (usInput) data.stock_us_value = usInput;
+    if (rateInput) data.usd_twd_rate = Number(rateInput);
+    if (totalInput) data.total_asset = totalInput;
+  }
+
+  try {
+    if (id) {
+      await api(`/api/assets/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+      showToast('快照已更新', 'success');
+    } else {
+      const msg = mode === 'auto' ? '快照已新增（股票市值已自動擷取）' : '快照已新增（手動填入）';
+      await api('/api/assets', { method: 'POST', body: JSON.stringify(data) });
+      showToast(msg, 'success');
+    }
+    closeModal('modal-snapshot');
+    loadDashboard();
+  } catch (err) {
+    showToast('儲存失敗: ' + err.message, 'error');
+  }
+}
+
+async function deleteSnapshot(id) {
+  if (!confirm('確定要刪除此快照嗎？')) return;
+  try {
+    await api(`/api/assets/${id}`, { method: 'DELETE' });
+    showToast('快照已刪除', 'success');
+    loadDashboard();
+  } catch (err) {
+    showToast('刪除失敗: ' + err.message, 'error');
+  }
+}

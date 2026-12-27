@@ -167,6 +167,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Draw the page the address names (once the cached stock names are in, so it draws with them)
   loadStockNames().finally(navigate);
 
+  initDashboard();
   initHoldings();
   initRealized();
   initPortfolio();
