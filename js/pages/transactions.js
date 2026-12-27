@@ -157,24 +157,24 @@ function renderTransactions() {
 
   const { count, buys, sells, net_shares: net, money } = txnListSummary(list); // js/server/stocks.js
   document.getElementById('tx-search-summary').textContent = !words.length && !_txSymbol ? ''
-    : [`找到 ${count} 筆`, buys && sells ? `買 ${buys}・賣 ${sells}` : '', moneyText(money),
+    : [`找到 ${count} 筆`, buys && sells ? `買 ${buys}・賣 ${sells}` : '', ...moneyTexts(money),
       net != null ? `合計${net >= 0 ? '買進' : '賣出'} ${fmt(Math.abs(net))} 股` : ''].filter(Boolean).join('，');
 
   txSelect.list(list);
   document.getElementById('tx-body').innerHTML = list.length ? txnYears(list).map(y => `
-    <tr class="market-group-header"><td colspan="8"><div class="tx-year"><span>${y.year || '沒有日期'}</span><small>${y.count} 筆</small><small>${moneyText(y.money)}</small></div></td></tr>
+    <tr class="market-group-header"><td colspan="8"><div class="tx-year"><span>${y.year || '沒有日期'}</span><small>${y.count} 筆</small>${moneyTexts(y.money).map(m => `<small>${m}</small>`).join('')}</div></td></tr>
     ${y.list.map(txRow).join('')}`).join('')
     : `<tr><td colspan="8" class="empty-state">${words.length || _txSymbol ? '找不到符合的交易' : _txAll.length ? '這一年沒有交易'
       : '尚無交易紀錄。平常買賣在「持倉」記；過去的交易按「+ 補登」或用 AI 匯入對帳單'}</td></tr>`;
 }
 
-/** 買 NT$27.4 萬＋$8,401.00・賣 NT$19 萬 (txnListSummary's money). */
-function moneyText(money) {
-  const side = (label, key) => {
-    const parts = money.filter(m => m[key]).map(m => (m.currency === 'USD' ? fmtCur(m[key], 'USD') : `NT$${fmtWan(m[key])}`));
-    return parts.length ? `${label} ${parts.join('＋')}` : '';
-  };
-  return [side('買', 'bought'), side('賣', 'sold')].filter(Boolean).join('・');
+/** One text per market: 台股 買 NT$27.4 萬・賣 NT$19 萬, 美股 買 US$8,401 (txnListSummary's money). */
+function moneyTexts(money) {
+  return money.map(({ currency, bought, sold }) => {
+    const us = currency === 'USD';
+    const side = (label, n) => (n ? `${label} ${us ? `US$${fmt(n, 0)}` : `NT$${fmtWan(n)}`}` : '');
+    return `${us ? '美股' : '台股'} ${[side('買', bought), side('賣', sold)].filter(Boolean).join('・')}`;
+  });
 }
 
 /** One trade. Phones: stock and amount, then date, shares and P&L, then the note (.tx-table in style.css). */

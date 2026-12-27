@@ -594,6 +594,7 @@ await flow('交易頁：每年合計、搜尋、補登台股代號、選取', as
   await none.waitFor({ timeout: 5000 }).catch(() => {});
   return [
     [years.length > 0 && years.every((y) => /\d{4}[\s\S]*筆/.test(y)), `每年一個標題（${years.length} 年）`],
+    [years.some((y) => y.includes('台股 買 NT$')) && years.some((y) => y.includes('美股 買 US$')), '台股、美股的買賣金額分開寫，美元標 US$'],
     [sells > 0 && sells < rows && summary.includes(`找到 ${sells} 筆`), `搜尋「賣」只剩賣出（${sells}／${rows}）`],
     [feesHidden && feesForUS, '台股自動估費用時不顯示手續費欄，美股才顯示'],
     [sellPreview.includes('實拿') && sellPreview.includes('995'), `改成賣出，金額跟著變（${sellPreview}）`],
