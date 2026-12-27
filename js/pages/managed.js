@@ -4,7 +4,6 @@ let _mngAccounts = [];
 let _mngId = null; // the account on screen
 let _mngData = null; // its summary
 let _mngHistory = null; // its daily value; null while it's being worked out
-let _mngChart = null;
 let _mngSnapshots = []; // taken by hand before; nothing adds new ones
 const MNG_LIST = 10; // records a list shows before 「看全部」
 let _mngAll = {}; // lists showing everything: { moves, trades }
@@ -138,7 +137,7 @@ function renderManagedChart() {
   since.setMonth(since.getMonth() - months);
   const from = months ? localDateStr(since) : '';
   const idx = weekdayIndexes(dates, Math.max(dates.findIndex(d => d >= from), 0));
-  _mngChart = lineChart(document.getElementById('chart-mng'), _mngChart, idx.map(i => dates[i]), [
+  lineChart('chart-mng', idx.map(i => dates[i]), [
     chartLine('總價值', idx.map(i => total[i]), THEME.accent, 2),
     chartLine('股票市值', idx.map(i => stock[i]), THEME.yellow, 1.5, [4, 2]),
   ], { tick: wanTick, tip: fmtTWD });

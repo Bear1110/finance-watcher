@@ -160,14 +160,22 @@ node tools/updates.mjs               # 建置後的網站：離線打開、有�
 
 新手導覽：步驟在 `js/tour.js` 的 `TOUR_STEPS`，要框住的元素在 `index.html` 用 `data-tour` 標記。改版面時保留這些屬性，否則該步會改成畫面中央、沒有框。
 
-## 安全：CSP 與 SRI
+## 打開要快
+
+數字先出來，慢的東西在後面補：
+
+- 報價：剛打開時先用這台裝置上次看到的報價（`?quotes=saved`，存在 `fw.quotes.v1`）顯示並標「更新中…」，新報價回來再換上
+- 圖表：`js/ui/charts.js` 的 `drawAfterPaint`／`drawLines` 等數字顯示後才載入 Chart.js、畫圖；內容沒變就不重畫
+- 外部的字型、程式不可以擋住畫面：樣式檔用 `media="print" onload`，程式庫放 `vendor/`
+
+量速度時要讓報價「慢慢回來」，不能只擋掉：擋掉會立刻失敗，看不出在等誰。
+
+## 安全：CSP
 
 `index.html` 開頭的 Content-Security-Policy 限制網頁只能連到列出的網域，就算有惡意程式碼混進來也很難把資料送出去。
 
 - 新增外部服務（換 Yahoo 代理網址、加新 API）時，要同步更新 `connect-src`，不然請求會被瀏覽器擋下來
-- Chart.js 有加 `integrity`（SRI）。升級版本時要重新算雜湊，並和 npm 官方套件比對：
-  `curl -sL <網址> | openssl dgst -sha384 -binary | openssl base64 -A`
-- 要用 `dist/chart.umd.js`。4.4.1 的 npm 套件裡沒有 `chart.umd.min.js`，那個檔案是 jsdelivr 即時產生的，雜湊不保證固定
+- Chart.js 放在 `vendor/chart-4.4.1.js`，跟網站一起發布（以前從 jsDelivr 載入，那邊慢的話整頁都要等）。升級時用 npm 官方套件的 `dist/chart.umd.js`（刪掉最後一行 sourceMappingURL），檔名的版本要一起換，`js/ui/charts.js`、`sw.js` 也要改
 
 ## 部署
 

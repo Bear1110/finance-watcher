@@ -54,6 +54,38 @@ await flow('資料狀態不佔最上面', async (page) => {
   ];
 });
 
+await flow('報價、字型很慢時，先用上次的報價', async (page) => {
+  let slow = false;
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  await page.context().route((u) => u.hostname === 'fonts.googleapis.com', () => {}); // never answers
+  await page.context().route((u) => u.href.includes('/v8/finance/chart/'), async (route) => {
+    if (slow) await held;
+    const price = slow ? 1200 : 1100;
+    await route.fulfill({ json: { chart: { result: [{ meta: { regularMarketPrice: price, chartPreviousClose: 1000, currency: 'TWD', gmtoffset: 0 }, timestamp: [], indicators: { quote: [{ close: [] }] } }] } } }).catch(() => {});
+  });
+  await page.evaluate(() => api('/api/stocks/refresh', { method: 'POST' }).then(loadDashboard));
+  const last = await page.locator('#dash-net-worth').innerText();
+  slow = true;
+  await page.reload({ waitUntil: 'commit' });
+  const first = await page.waitForFunction(() => document.getElementById('dash-net-worth')?.textContent.includes('NT$') && document.getElementById('dash-net-worth').innerText, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
+  const updating = await freshText(page);
+  await page.evaluate(() => togglePrivacy());
+  const hidden = await page.waitForFunction(() => document.getElementById('dash-net-worth').textContent.includes('****'), null, { timeout: 2000 }).then(() => true, () => false);
+  await page.evaluate(() => togglePrivacy());
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { editLivingCost(); document.getElementById('dash-living').value = '50000'; });
+  release();
+  const fresh = await page.waitForFunction((t) => !document.getElementById('data-status-items').textContent.includes('更新中') && document.getElementById('dash-net-worth').innerText !== t, first, { timeout: 8000 }).then(() => true, () => false);
+  return [
+    [first === last, `不等報價就顯示上次的淨資產（${first}）`],
+    [updating.includes('更新中'), '標明報價還在更新'],
+    [hidden, '還在更新時按眼睛，金額馬上遮住'],
+    [fresh, '新報價回來後自動換上'],
+    [await page.locator('#dash-living').inputValue({ timeout: 1000 }).catch(() => '') === '50000', '打到一半的每月生活費還在'],
+  ];
+});
+
 await flow('全新使用者', async (page) => {
   return [
     [!/NaN|undefined/.test(await page.locator('main, body').first().innerText()), '沒有 NaN／undefined'],

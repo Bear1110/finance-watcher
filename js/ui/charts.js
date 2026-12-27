@@ -30,22 +30,50 @@ function weekdayIndexes(dates, b) {
 /** Series colors from CSS (validated for CVD separation on the card surface). */
 const seriesColor = (name) => cssVar(`--series-${name}`);
 
+/** Chart.js (vendor/), loaded when the first chart is drawn: reading it takes a phone a while, the numbers don't wait for it. */
+let _chartJs = null;
+const loadChartJs = () => (_chartJs ||= new Promise((resolve, reject) => {
+  const s = Object.assign(document.createElement('script'), { src: 'vendor/chart-4.4.1.js', onload: resolve, onerror: () => { _chartJs = null; reject(new Error('圖表程式沒有載入')); } });
+  document.head.append(s);
+}));
+const _draws = new Map(); // canvas id -> its latest draw
+
+/** Draws a chart once the numbers around it are on screen: on a phone a chart takes longer than the rest of its page. The latest draw of a canvas wins. */
+async function drawAfterPaint(id, draw) {
+  _draws.set(id, draw);
+  await painted();
+  try { await loadChartJs(); } catch (e) { return console.warn(e); } // offline before it was kept: the numbers are there, the next draw tries again
+  if (_draws.get(id) !== draw) return;
+  _draws.delete(id);
+  draw();
+}
+
+/** The line chart on a canvas becomes `config` (kept as it is when it already shows the same), or goes away with null. */
+function drawLines(id, config) {
+  if (!config && !window.Chart) return _draws.delete(id); // nothing drawn yet
+  drawAfterPaint(id, () => {
+    const old = Chart.getChart(id);
+    const shows = config && JSON.stringify([config.data, privacyOn()]);
+    if (old && old.shows === shows) return;
+    old?.destroy();
+    if (!config) return;
+    // animation: years of days are too many points for a phone to move
+    const options = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, ...config.options };
+    new Chart(document.getElementById(id), { ...config, type: 'line', options }).shows = shows;
+  });
+}
+
 /** One line of a lineChart. */
 const chartLine = (label, data, color, width, dash, hidden = false) => ({
   label, data, borderColor: color, backgroundColor: color, hidden, // the background is the tooltip's color box
   borderWidth: width, borderDash: dash || [], pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 8, tension: 0,
 });
 
-/** A daily line chart (績效 › 走勢 and 滾動一年報酬, 代管帳戶): legend on top, the 0 gridline emphasized. tick / tip format the axis and the tooltip. Replaces `old`. */
-function lineChart(canvas, old, labels, datasets, { tick, tip, title }) {
-  old?.destroy();
-  return new Chart(canvas, {
-    type: 'line',
+/** A daily line chart (績效 › 走勢 and 滾動一年報酬, 代管帳戶): legend on top, the 0 gridline emphasized. tick / tip format the axis and the tooltip. */
+function lineChart(id, labels, datasets, { tick, tip, title }) {
+  drawLines(id, {
     data: { labels, datasets },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { display: true, position: 'top', labels: { ...CHART_AXIS.ticks, usePointStyle: true, pointStyle: 'line' } },
         tooltip: { callbacks: { ...(title && { title }), label: c => c.parsed.y == null ? null : `${c.dataset.label}: ${tip(c.parsed.y)}` } },

@@ -107,6 +107,8 @@ function onPrivacyChange() {
   else if (tab === 'llm' && _profile) renderProfileSummary();
   else if (tab === 'import' && _aiImportParsed) drawImportPreview();
   else if (tab === 'managed' && _mngData) drawManaged();
+  else if (tab === 'dashboard' && _overview) redrawDashboard();
+  else if (tab === 'stocks' && _stocks.total && document.querySelector('#subtab-holdings.active')) drawHoldings();
   else onTabActivated(tab);
 }
 

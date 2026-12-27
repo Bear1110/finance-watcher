@@ -255,9 +255,13 @@ function catRowSub(c, month) {
 }
 
 function renderMonthlyChart(stats, month) {
-  const data = (key) => stats.months.map(m => (m.no_data ? null : m[key])); // no record / still ahead: a gap, not 0
   document.getElementById('exp-monthly-note').textContent = stats.months.some(m => !m.no_data)
     ? '點長條看那個月。沒有紀錄的月份不畫；外幣依記帳時的匯率換算。' : '這一年還沒有紀錄。';
+  drawAfterPaint('chart-exp-monthly', () => drawMonthlyBars(stats, month));
+}
+
+function drawMonthlyBars(stats, month) {
+  const data = (key) => stats.months.map(m => (m.no_data ? null : m[key])); // no record / still ahead: a gap, not 0
   // The selected month stays solid; the others fade (+ hex alpha, so --series-* must be #rrggbb)
   const colors = (name) => { const c = seriesColor(name); return stats.months.map(m => (!month || m.month === month ? c : c + '59')); };
   const series = [['收入', 'income'], ['支出', 'expense']];

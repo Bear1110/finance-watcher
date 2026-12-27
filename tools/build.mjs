@@ -56,7 +56,8 @@ export async function build(out, root = ROOT) {
   }
 
   const icons = (await readdir(join(root, 'icons'))).filter((f) => f.endsWith('.png')).map((f) => `icons/${f}`);
-  const copies = ['manifest.webmanifest', ...icons];
+  const vendor = (await readdir(join(root, 'vendor'))).map((f) => `vendor/${f}`); // 別人的程式庫：已經壓縮過，檔名有版本
+  const copies = ['manifest.webmanifest', ...icons, ...vendor];
   const hash = createHash('sha256');
   for (const [name, text] of Object.entries(files)) hash.update(name).update(text);
   for (const f of copies) hash.update(f).update(await readFile(join(root, f)));

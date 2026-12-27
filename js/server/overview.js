@@ -5,7 +5,7 @@ import { route } from './router.js';
 import { storedUSDTWDRate, toTWD, daysBetween, daysInMonth, monthBack, tradeCash, ymd } from './util.js';
 import { expenseListSummary, monthToDate } from './expenses.js';
 import { listSnapshots, afterSnapshot, carriedCash, netWorthOf } from './assets.js';
-import { listHoldings } from './stocks.js';
+import { listHoldings, wantsSaved } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
 import { portfolioStats } from './portfolio.js';
 import { spendingInsights, allRecords, catName, pctChange, savingRate } from './spending.js';
@@ -197,13 +197,14 @@ function fxStatus(rate) {
  * Everything 總覽 shows, for the current data (live quotes), plus the holdings and 分析 (portfolioStats) it was
  * built from (the AI prompt reuses them): { overview, stocks, portfolio }.
  */
-export async function buildOverview() {
+export async function buildOverview(opts) {
+  const stocks = await listHoldings(opts);
+  if (!stocks) return { overview: null };
   const rate = storedUSDTWDRate();
   const today = db.today();
   const includeOther = includeOtherAssets();
   const snaps = listSnapshots().map((s) => ({ ...s, total: s.net_worth, other: includeOther ? s.other_assets : 0 }));
   const cash = carriedCash(snaps[0]);
-  const stocks = await listHoldings();
   const other = countedOtherAssets();
   const netWorth = cash ? netWorthOf({ cashTWD: cash.twd, cashUSD: cash.usd, rate, stocks: stocks.total_value_twd, other }) : null;
   const pf = portfolioStats({ holdings: stocks.holdings, cash, rate, other });
@@ -226,6 +227,8 @@ export async function buildOverview() {
     net_worth: netWorth,
     missing_quotes: stocks.missing_quotes,
     quote_status: stocks.quote_status,
+    quotes_saved: stocks.quotes_saved,
+    quote_fetched_at: stocks.quote_fetched_at,
     fx: fxStatus(rate),
     cash,
     parts: { cash_twd: cash ? cash.twd : 0, cash_usd: cash ? cash.usd * rate : 0, tw: pf ? pf.split.tw : 0, us: pf ? pf.split.us : 0, other },
@@ -250,4 +253,4 @@ export async function buildOverview() {
   return { overview, stocks, portfolio: pf };
 }
 
-route('GET', '/api/overview', async () => (await buildOverview()).overview);
+route('GET', '/api/overview', async (req) => (await buildOverview(wantsSaved(req))).overview);

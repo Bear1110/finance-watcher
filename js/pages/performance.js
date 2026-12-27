@@ -4,8 +4,6 @@ let _perfData = null;
 let _perfPromise = null;
 let _perfAt = 0; // when _perfPromise was started
 let _xirr = {}; // /api/stocks/xirr
-let _perfChart = null;
-let _rollingChart = null;
 
 const PERF_ROWS = [
   { seg: 'ALL', name: '全部', color: THEME.accent, width: 2 },
@@ -91,9 +89,8 @@ function showNoPerf(why) {
   document.getElementById('perf-note').textContent = '';
   for (const id of ['perf-pnl', 'perf-twr', 'perf-vs']) setStat(id, '--');
   for (const id of ['perf-chart-note', 'perf-risk', 'perf-head']) document.getElementById(id).innerHTML = '';
-  _perfChart?.destroy();
-  _rollingChart?.destroy();
-  _perfChart = _rollingChart = null;
+  drawLines('chart-perf', null);
+  drawLines('chart-rolling', null);
   document.getElementById('perf-body').innerHTML = `<tr><td class="text-muted">${why}</td></tr>`;
   document.getElementById('heatmap-body').innerHTML = `<p class="text-muted">${why}</p>`;
   document.getElementById('rolling-body').innerHTML = `<tr><td colspan="5" class="text-muted">${why}</td></tr>`;
@@ -191,7 +188,7 @@ function renderPerfChart() {
     datasets = [chartLine('未實現損益', at(unrealized), seriesColor('income'), 2), chartLine('累計已實現', at(realized), seriesColor('expense'), 2)];
     note = `現在未實現 ${plSpan(now(unrealized), fmtPL)}，累計已實現 ${plSpan(now(realized), fmtPL)}`;
   }
-  _perfChart = lineChart(document.getElementById('chart-perf'), _perfChart, idx.map(i => s.dates[i]), datasets, axis);
+  lineChart('chart-perf', idx.map(i => s.dates[i]), datasets, axis);
   document.getElementById('perf-chart-note').innerHTML = note;
 }
 
@@ -232,8 +229,7 @@ function renderRolling() {
   const body = document.getElementById('rolling-body');
   if (!rolling.ALL) {
     body.innerHTML = '<tr><td colspan="5" class="text-muted">要有一年以上的紀錄才算得出來。</td></tr>';
-    _rollingChart?.destroy();
-    _rollingChart = null;
+    drawLines('chart-rolling', null);
     return;
   }
   const rows = perfRows();
@@ -253,8 +249,7 @@ function renderRolling() {
     ...rows.map(r => chartLine(r.name, at(s.rolling[r.seg]), r.color, r.width, r.dash)),
     ...benchmarks.map((b, i) => chartLine(b.label, at(s.rolling[b.symbol]), BENCH_COLORS[i % BENCH_COLORS.length], 1.5, [1, 3], i > 0)),
   ];
-  _rollingChart = lineChart(document.getElementById('chart-rolling'), _rollingChart, idx.map(i => s.dates[i]), datasets,
-    { ...PCT_AXIS, title: c => `${c[0].label} 往回一年` });
+  lineChart('chart-rolling', idx.map(i => s.dates[i]), datasets, { ...PCT_AXIS, title: c => `${c[0].label} 往回一年` });
 }
 
 /** 交易成本: fee + tax per year, as a share of the average value held, and turnover. */

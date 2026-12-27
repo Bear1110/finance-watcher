@@ -20,11 +20,10 @@ function fmtNum(n, decimals = 0) {
   if (n == null || isNaN(n)) return '--';
   const f = 10 ** decimals;
   const v = Math.round(Number(n) * f) / f || 0; // −0.4 → 0, not "-0"
-  return v.toLocaleString('en-US', {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+  if (!_numFormats[decimals]) _numFormats[decimals] = new Intl.NumberFormat('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return _numFormats[decimals].format(v);
 }
+const _numFormats = []; // decimals -> formatter: making one is far slower than using it
 
 /** Format as NT$ currency */
 function fmtTWD(n) {
@@ -282,6 +281,12 @@ const rowBtn = (kind, onclick, label = ROW_ACTIONS[kind][2]) => {
   const [icon, cls] = ROW_ACTIONS[kind];
   return `<button type="button" class="btn ${cls} btn-sm btn-icon" title="${label}" aria-label="${label}" onclick="${onclick}">${svgIcon(icon)}</button>`;
 };
+
+/** Resolves once what was just put on the page is on screen (soon enough anyway in a background tab, which doesn't paint). */
+const painted = () => new Promise(resolve => {
+  requestAnimationFrame(() => setTimeout(resolve));
+  setTimeout(resolve, 200);
+});
 
 /** Call fn once calls stop for `ms` (search boxes re-render when typing pauses). */
 function debounce(fn, ms = 150) {

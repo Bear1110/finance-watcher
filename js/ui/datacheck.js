@@ -6,7 +6,8 @@ function getDataCheck() {
   _dataCheckPromise ||= api('/api/data-check').catch(err => { _dataCheckPromise = null; throw err; });
   return _dataCheckPromise;
 }
-function invalidateDataCheck() { _dataCheckPromise = null; }
+let _dashChecks = []; // its warnings as 總覽's alerts (dashboard.js), kept while the page is drawn again
+function invalidateDataCheck() { _dataCheckPromise = null; _dashChecks = []; }
 const dataCheckWarnings = (d) => (d.checks || []).filter(c => c.level === 'warn');
 
 /** A data check's affected records, collapsed. withDetail: put the explanation inside (the dashboard has no room for it). */

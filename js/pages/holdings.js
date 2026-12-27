@@ -127,14 +127,28 @@ function tradeHolding(side, symbol) {
   if (h) openTradeModal(side, h.symbol, h.market, h.currency, h.shares, h.current_price || 0);
 }
 
+/** 持倉 from _stocks. */
+function drawHoldings(updating = false) {
+  renderHoldingsSummary(_stocks);
+  renderHoldingsTable();
+  const at = _stocks.quote_fetched_at;
+  document.getElementById('quote-fetched-at').textContent = at && `報價 ${at}${updating ? '，更新中…' : ''}`;
+}
+
 async function loadHoldings() {
   try {
+    if (!_stocksAsked) { // just opened: the last prices seen, while the new ones are on their way
+      const saved = await api('/api/stocks?quotes=saved').catch(() => null);
+      if (saved && !_stocksAsked) {
+        _stocks = saved;
+        drawHoldings(true);
+      }
+    }
     const data = await fetchStocks();
-    renderHoldingsSummary(data);
-    renderHoldingsTable();
-    if (data.quote_fetched_at) document.getElementById('quote-fetched-at').textContent = `報價 ${data.quote_fetched_at}`;
+    drawHoldings();
     return data; // refreshQuotes says what it found
   } catch (err) {
+    if (_stocks.quotes_saved) drawHoldings(); // nothing is updating any more
     showToast('載入持倉失敗: ' + err.message, 'error');
   }
 }

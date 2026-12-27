@@ -5,7 +5,6 @@
 // ============================================================
 
 let _overview = null; // /api/overview; its carried-forward cash also prefills a new snapshot
-let _netWorthChart = null;
 let _nwYears = 3; // net worth chart window, 0 = all
 
 /** Net worth parts in the hero's bar */
@@ -49,9 +48,10 @@ function renderDataStatus() {
   if (ov) {
     // Markets fully priced share one ✓; any missing quote is one ⚠ naming the symbols
     const fresh = (ov.quote_status || []).filter(q => q.complete);
-    if (fresh.length) items.push(dsItem('ok', `報價 ${fresh.map(q => `${DS_MARKET[q.market]} ${dsTime(q.oldest)}`).join(' · ')}`,
+    const updating = ov.quotes_saved && !_dsLoadError ? '，更新中…' : '';
+    if (fresh.length) items.push(dsItem('ok', `報價 ${fresh.map(q => `${DS_MARKET[q.market]} ${dsTime(q.oldest)}`).join(' · ')}${updating}`,
       fresh.map(q => `${DS_MARKET[q.market]}：${q.held} 檔都有報價（${q.source}）`).join('\n')));
-    if (ov.missing_quotes?.length) items.push(dsItem('warn', escapeHtml(quoteWarningText(ov.missing_quotes)), '持倉和淨資產的這部分是估計值'));
+    if (ov.missing_quotes?.length) items.push(dsItem('warn', escapeHtml(quoteWarningText(ov.missing_quotes)) + (fresh.length ? '' : updating), '持倉和淨資產的這部分是估計值'));
     if ((ov.quote_status || []).some(q => q.market === 'US') || ov.parts?.cash_usd > 0) {
       const { rate, updated_at: at, stale } = ov.fx;
       items.push(dsItem(stale ? 'warn' : 'ok', `匯率 ${fmtNum(rate, 2)}${at ? ` ${dsTime(at)}` : '（沒更新過）'}`,
@@ -66,42 +66,63 @@ function renderDataStatus() {
 
 /** 總覽: the numbers come from /api/overview (js/server/overview.js); this renders them. */
 async function loadDashboard() {
-  let ov, assets, transactions;
+  if (!_overview) { // just opened: at the last quotes seen, while the new ones are on their way
+    const saved = await api('/api/overview?quotes=saved').catch(() => null);
+    if (saved && !_overview) await showDashboard(saved);
+  }
+  let ov;
   try {
-    [ov, assets, transactions] = await Promise.all([
-      api('/api/overview'),
-      api('/api/assets').catch(() => []),
-      api('/api/transactions?limit=5').catch(() => []),
-    ]);
+    ov = await api('/api/overview');
   } catch (err) {
     _dsLoadError = err.message; // the numbers already on screen (if any) stay: the top line says they didn't reload
     renderDataStatus();
     showToast('載入總覽資料失敗: ' + err.message, 'error');
+    if (_overview?.quotes_saved) renderDashSlow();
     return undefined;
   }
-  _overview = { ...ov, loadedAt: new Date() }; // loadedAt: the top line says how old the numbers are if a reload fails
+  return showDashboard(ov);
+}
+
+async function showDashboard(ov) {
+  const [assets, transactions] = await Promise.all([api('/api/assets').catch(() => []), api('/api/transactions?limit=5').catch(() => [])]);
+  // loadedAt: the top line says how old the numbers are if a reload fails
+  _overview = { ...ov, loadedAt: ov.loadedAt || (ov.quotes_saved ? ov.quote_fetched_at : new Date()) };
   _dsLoadError = '';
   renderDataStatus();
   try {
     renderHero(ov);
-    renderMonth(ov.month, ov.spending);
+    if (!document.getElementById('dash-living')) renderMonth(ov.month, ov.spending); // new quotes or rate arrived: what is being typed stays
     renderGrowthYears(ov.years);
     renderSnapshots(assets);
     renderSnapshotStrip(ov.snapshot_months, ov.snapshot_streak);
     renderRecentTx(transactions);
-    // The data check is slower (price history): its warnings join once it is done
-    renderAlerts(ov.alerts);
+    renderAlerts([...ov.alerts, ..._dashChecks]);
     renderGettingStarted(ov.getting_started);
-    // (a stale snapshot shows on the 每月快照 card instead)
-    getDataCheck().then(d => renderAlerts([...ov.alerts, ...dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title }))])).catch(() => {});
-    renderNetWorthChart(); // from the snapshots now; daily once the performance series arrives
-    renderDashPerf();
-    getPerf().then(renderNetWorthChart).catch(() => {});
+    painted().then(ov.quotes_saved ? renderNetWorthChart : renderDashSlow); // 績效 waits for the new quotes, not worked out twice
     return _overview;
   } catch (err) {
     showToast('顯示總覽資料失敗: ' + err.message, 'error'); // read fine, a part didn't draw
     return undefined;
   }
+}
+
+/** 總覽 again from what is already loaded (privacy mode switched, 每月生活費 cancelled). */
+function redrawDashboard() {
+  document.getElementById('dash-living')?.remove();
+  return showDashboard(_overview);
+}
+
+/** The parts of 總覽 worked out from the price history: after the numbers are on screen. */
+function renderDashSlow() {
+  renderDashPerf();
+  // Daily once the performance series arrives; from the snapshots when that takes long or fails
+  getPerf().catch(() => {}).then(renderNetWorthChart);
+  setTimeout(() => { if (!_perfData) renderNetWorthChart(); }, 300);
+  // Data check warnings join the alerts (a stale snapshot shows on the 每月快照 card instead)
+  getDataCheck().then(d => {
+    _dashChecks = dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title }));
+    renderAlerts([..._overview.alerts, ..._dashChecks]);
+  }).catch(() => { _dashChecks = []; });
 }
 
 /** Under 淨資產: the most important alert shows, the others fold under「還有 N 項提醒」. */
@@ -115,7 +136,9 @@ function renderAlerts(alerts) {
       ${checkItemsHtml(a, true)}
     </div>`;
   const [first, ...rest] = alerts;
+  const open = [...el.querySelectorAll('details')].map(d => d.open); // drawn again under the reader: what they opened stays open
   el.innerHTML = !first ? '' : one(first) + fold(`還有 ${rest.length} 項提醒`, rest.map(one).join(''));
+  el.querySelectorAll('details').forEach((d, i) => { d.open = !!open[i]; });
 }
 
 // ---- 開始使用 (總覽): the first three things to record, each one tap away ----
@@ -154,7 +177,8 @@ function hideGettingStarted() {
 function quoteWarningText(missing) {
   if (!missing?.length) return '';
   const names = missing.slice(0, 3).map(m => stockText(m.symbol)).join('、') + (missing.length > 3 ? ` 等 ${missing.length} 檔` : '');
-  const basis = missing.every(m => m.basis === 'close') ? '上次收盤價' : missing.every(m => m.basis === 'cost') ? '買進成本' : '上次收盤價或成本';
+  const all = (...bases) => missing.every(m => bases.includes(m.basis));
+  const basis = all('quote') ? '上次的報價' : all('close') ? '上次收盤價' : all('cost') ? '買進成本' : all('quote', 'close') ? '上次的價格' : '上次的價格或成本';
   return `${names} 沒抓到即時報價，暫時用${basis}估算`;
 }
 
@@ -208,14 +232,15 @@ function editLivingCost() {
       <input type="number" id="dash-living" class="input-sm" min="0" step="1000" value="${f.source === 'setting' ? f.monthly_expense : ''}" placeholder="${est ? `留空＝依收支估 ${Math.round(est)}` : '例如 50000'}">
     </label>
     <button type="button" class="btn btn-primary btn-sm" onclick="saveLivingCost()">儲存</button>
-    <button type="button" class="btn btn-outline btn-sm" onclick="loadDashboard()">取消</button>`;
+    <button type="button" class="btn btn-outline btn-sm" onclick="redrawDashboard()">取消</button>`;
   const input = document.getElementById('dash-living');
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveLivingCost(); });
   input.focus();
 }
 
 async function saveLivingCost() {
-  await saveSetting('monthly_expense', document.getElementById('dash-living').value.trim());
+  if (!await saveSetting('monthly_expense', document.getElementById('dash-living').value.trim())) return; // said why; what was typed stays
+  document.getElementById('dash-living')?.remove();
   loadDashboard();
 }
 
@@ -326,11 +351,7 @@ function renderNetWorthChart() {
     points = points.filter(p => p[0] >= from);
   }
 
-  if (_netWorthChart) _netWorthChart.destroy();
-  _netWorthChart = null;
-  if (points.length < 2) return;
-  _netWorthChart = new Chart(document.getElementById('chart-asset-trend'), {
-    type: 'line',
+  drawLines('chart-asset-trend', points.length < 2 ? null : {
     data: {
       labels: points.map(p => p[0]),
       datasets: [{
@@ -339,8 +360,6 @@ function renderNetWorthChart() {
       }],
     },
     options: {
-      responsive: true, maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
       plugins: { legend: { display: false }, tooltip: { callbacks: {
         label: c => `淨資產: ${fmtTWD(c.parsed.y)}`,
         afterLabel: c => monthChangeText(points, c.dataIndex),

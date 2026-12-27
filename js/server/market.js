@@ -13,7 +13,7 @@
 // when it answers; without it (worker has no Tiingo token) they stay Yahoo's.
 
 import { DEFAULT_YAHOO_PROXY } from '../config.js';
-import { today } from './db.js';
+import { dataEpoch, saveQuotes, savedQuotes, today } from './db.js';
 import { addDays } from './twr_calc.js';
 
 const QUOTE_TTL_MS = 5 * 60 * 1000;
@@ -148,6 +148,17 @@ async function fallbackQuotes(symbols) {
   return out;
 }
 
+/**
+ * The last quotes this device saw, to show something while fetchQuotes asks for new ones; symbols
+ * never seen are absent. null when that gains nothing: none was seen, or fetchQuotes won't ask.
+ */
+export function lastQuotes(symbols) {
+  if (symbols.every(cached)) return null;
+  const seen = { ...savedQuotes(), ...Object.fromEntries(quoteCache) };
+  const known = symbols.filter((s) => seen[s]?.price > 0);
+  return known.length ? Object.fromEntries(known.map((s) => [s, seen[s]])) : null;
+}
+
 /** Fault-tolerant batch fetch: missing symbols are simply absent from the result. */
 export async function fetchQuotes(symbols) {
   const results = {};
@@ -157,11 +168,14 @@ export async function fetchQuotes(symbols) {
     if (c) results[s] = c; else toFetch.push(s);
   }
   if (!toFetch.length) return results;
+  const epoch = dataEpoch();
+  const keep = () => { if (epoch === dataEpoch()) saveQuotes(results); }; // wiped meanwhile (sign-out): leave nothing behind
   if (!hasProxy()) {
     try {
       const m = await fallbackQuotes(toFetch);
       for (const [s, q] of Object.entries(m)) { quoteCache.set(s, q); results[s] = q; }
       lastFetchAt = new Date();
+      keep();
     } catch (e) {
       console.warn('quote fallback failed', e);
     }
@@ -179,6 +193,7 @@ export async function fetchQuotes(symbols) {
   ]);
   // The quote objects are the cached ones, so the live price stays for the cache's lifetime
   for (const [s, l] of Object.entries(live)) if (results[s]) applyLive(results[s], l);
+  keep();
   return results;
 }
 
@@ -200,12 +215,18 @@ export function usSession(ms) {
 }
 
 /** Latest US prices from the proxy's /live route: { SYM: { price, prevClose, at } }; {} when unavailable. */
-async function fetchLiveUS(symbols) {
-  const us = symbols.filter(isUSTicker);
-  if (!us.length) return {};
+function fetchLiveUS(symbols) {
+  const tickers = symbols.filter(isUSTicker).join(',');
+  if (!tickers) return {};
+  if (!liveInflight.has(tickers)) liveInflight.set(tickers, askLiveUS(tickers).finally(() => liveInflight.delete(tickers)));
+  return liveInflight.get(tickers);
+}
+const liveInflight = new Map(); // tickers -> Promise: 總覽 and 績效 ask at the same time
+
+async function askLiveUS(tickers) {
   let rows;
   try {
-    rows = await proxyGetJSON(`/live?tickers=${us.join(',')}`, 'live');
+    rows = await proxyGetJSON(`/live?tickers=${tickers}`, 'live');
   } catch {
     return {}; // proxy without a Tiingo token (404), rate limit or network: Yahoo's price stays
   }

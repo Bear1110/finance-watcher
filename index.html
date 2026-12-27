@@ -7,7 +7,7 @@
        script-src 需要 'unsafe-inline' 是因為 HTML 裡有 onclick 等行內事件。 -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js https://accounts.google.com/gsi/client;
+    script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client;
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style;
     font-src https://fonts.gstatic.com;
     img-src 'self' data:;
@@ -41,7 +41,8 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <!-- media="print"：字型的樣式檔不擋住畫面（Google 很慢或連不到時，先用裝置的字型），拿到了再套用 -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
   <!-- 順序有意義：共用的在前、各頁在後、touch.css（手機按鈕大小）最後。發布時 tools/build.mjs 會合併成一檔 -->
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
@@ -73,11 +74,6 @@
       window.onPrivacyChange?.(); // app.js 還沒好就不用重畫：數字還沒畫出來
     }
   </script>
-  <!-- integrity：CDN 上的檔案被換掉時瀏覽器會拒絕執行（雜湊已與 npm 官方套件比對） -->
-  <!-- defer：圖表只在頁面程式啟動後才畫，不用讓它擋住頁面第一次顯示（眼睛才能早點出現） -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" defer
-          integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG"
-          crossorigin="anonymous"></script>
   <script id="gis" src="https://accounts.google.com/gsi/client" async></script>
 </head>
 <body>

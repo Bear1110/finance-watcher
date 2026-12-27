@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 
 const mem = new Map();
 globalThis.window = { localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } };
-const { fetchQuotes, invalidateCache, usSession } = await import('../js/server/market.js');
+const { fetchQuotes, invalidateCache, lastQuotes, usSession } = await import('../js/server/market.js');
+const db = await import('../js/server/db.js');
 
 const yahoo = (price, prev) => ({ chart: { result: [{ meta: { regularMarketPrice: price, chartPreviousClose: prev, currency: 'USD', shortName: 'X', exchangeName: 'NMS', instrumentType: 'EQUITY' } }] } });
 
@@ -53,4 +54,34 @@ test('usSession: New York time, DST included', () => {
   assert.equal(at('2026-12-21T21:01:00Z'), 'post');
   assert.equal(at('2026-12-22T01:00:00Z'), 'overnight'); // 20:00
   assert.equal(at('2026-07-01T13:30:00Z'), 'regular'); // 09:30 EDT
+});
+
+test('lastQuotes: the prices seen before the page was closed, only while new ones have to be asked for', async (t) => {
+  invalidateCache();
+  mem.clear();
+  mockFetch(t, null);
+  assert.equal(lastQuotes(['AAPL']), null); // never seen
+  await fetchQuotes(['AAPL', '2330.TW']);
+  assert.equal(lastQuotes(['AAPL']), null); // still fresh
+  invalidateCache(); // opened again later
+  assert.equal(lastQuotes(['AAPL', '2330.TW'])['2330.TW'].price, 1000);
+  assert.deepEqual(Object.keys(lastQuotes(['AAPL', 'VOO'])), ['AAPL']); // one never seen doesn't hold back the rest
+  db.clearLocal();
+  assert.equal(lastQuotes(['AAPL']), null); // wiped with the rest
+});
+
+test('the last quote seen: used when a new one fails, not kept once the data is wiped or after a month', async (t) => {
+  invalidateCache();
+  mem.clear();
+  mockFetch(t, null);
+  await fetchQuotes(['2330.TW']);
+  const { fallbackPrice } = await import('../js/server/stocks.js');
+  assert.deepEqual(fallbackPrice({ symbol: '2330.TW', avg_cost: 500 }), { price: 1000, basis: 'quote', date: db.today() });
+  invalidateCache();
+  const asking = fetchQuotes(['AAPL']);
+  db.clearLocal();
+  await asking;
+  assert.deepEqual(db.savedQuotes(), {});
+  db.saveQuotes({ OLD: { price: 1, fetched_at: '2020-01-01T00:00:00.000Z' } });
+  assert.deepEqual(db.savedQuotes(), {});
 });

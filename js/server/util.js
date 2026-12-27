@@ -69,8 +69,11 @@ export const currencyForMarket = (market) => (market === 'TW' ? 'TWD' : 'USD');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 /** A real day from 1970 on: a year being typed (0202-…) isn't one. */
-export const isDate = (s) => typeof s === 'string' && DATE_RE.test(s) && s >= '1970'
-  && !Number.isNaN(Date.parse(s)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+export const isDate = (s) => {
+  if (typeof s !== 'string' || !DATE_RE.test(s) || s < '1970') return false;
+  const [y, m, d] = s.split('-').map(Number); // no Date round trip: 績效 checks thousands of dates
+  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
+};
 
 /**
  * Upper-cases the symbol, defaults market from the symbol and currency from the

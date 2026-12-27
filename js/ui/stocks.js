@@ -122,7 +122,7 @@ function txRowCells(t, date = shortDate(t.date)) {
 }
 
 /** Where a holding's price came from when its quote didn't come back (fallbackPrice). */
-const estimateLabel = (f) => f.basis === 'close' ? `${shortDate(f.date)} 收盤價` : '沒有報價，用成本';
+const estimateLabel = (f) => f.basis === 'close' ? `${shortDate(f.date)} 收盤價` : f.basis === 'quote' ? `${shortDate(f.date)} 的報價` : '沒有報價，用成本';
 
 // 美股報價的時段（正規盤不標）
 const SESSION_LABEL = { pre: '盤前', post: '盤後', overnight: '夜盤' };

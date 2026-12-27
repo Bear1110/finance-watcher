@@ -13,6 +13,7 @@ const SHELL = [
   `app.js?v=${BUILD}`,
   `main.js?v=${BUILD}`,
   'manifest.webmanifest',
+  'vendor/chart-4.4.1.js',
   // 只放頁面上會顯示的圖示；安裝用的 192／512／maskable／apple-touch 由瀏覽器自己抓
   'icons/favicon-32.png',
   'icons/logo-64.png',
@@ -21,8 +22,9 @@ const VERSIONED = /^\.\/$|\?v=/; // 檔案內容裡有版本的（tools/build.mj
 
 /** 下載整套檔案，全部確定是這一版才存。 */
 async function store() {
-  // cache: 'reload'：略過瀏覽器的 HTTP 快取
-  const files = await Promise.all(SHELL.map(async (u) => [u, await fetch(u, { cache: 'reload' })]));
+  // vendor/ 的檔名有版本、內容不會變：上一版存過就沿用。cache: 'reload'：略過瀏覽器的 HTTP 快取
+  const get = async (u) => (u.startsWith('vendor/') && await caches.match(u)) || fetch(u, { cache: 'reload' });
+  const files = await Promise.all(SHELL.map(async (u) => [u, await get(u)]));
   // 剛發布時主機可能還在給舊檔（它不看 ?v=）：有一個不是就放棄，下次檢查再裝
   for (const [u, res] of files) {
     if (!res.ok) throw new Error(`${u}：${res.status}`);

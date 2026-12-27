@@ -36,6 +36,7 @@ test('build: every local file the pages and sw.js name is there, nothing points 
     }
   }
   const shell = built('sw.js').match(/const SHELL = \[([\s\S]*?)\];/)[1];
+  for (const [url] of built('app.js').matchAll(/vendor\/[\w.-]+\.js/g)) assert.ok(shell.includes(`'${url}'`), `sw.js doesn't keep ${url}`);
   for (const [, url] of shell.matchAll(/['`]([^'`]+)['`]/g)) assert.ok(existsSync(join(out, url.split('?')[0])), `sw.js: ${url}`);
 });
 

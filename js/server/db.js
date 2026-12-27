@@ -9,6 +9,7 @@
 const STORAGE_KEY = 'fw.db.v1';
 const PENDING_KEY = 'fw.pending.v1';
 const CACHE_KEY = 'fw.cache.v1';
+const QUOTES_KEY = 'fw.quotes.v1'; // the last quotes seen; not in the cache blob, which can be megabytes
 
 // Column types: int, real, text, nint (nullable int). `key` names the field
 // that identifies a row across devices (default 'id').
@@ -503,6 +504,17 @@ export function mergeTable(table, remote, taken) {
   return { toWrite, remoteDirty, localChanged };
 }
 
+/** The last quotes this device saw: { symbol: quote }. */
+export function savedQuotes() {
+  try { return JSON.parse(storage()?.getItem(QUOTES_KEY)) || {}; } catch { return {}; }
+}
+/** Adds to them; ones not seen for a month (sold since) are dropped. */
+export function saveQuotes(quotes) {
+  const since = new Date(Date.now() - 30 * 86400000).toISOString();
+  const kept = Object.entries({ ...savedQuotes(), ...quotes }).filter(([, q]) => q.fetched_at > since);
+  try { storage()?.setItem(QUOTES_KEY, JSON.stringify(Object.fromEntries(kept))); } catch { /* full: the next open waits for the quotes */ }
+}
+
 /** Wipe everything on this device (sign-out / switch account). */
 let epoch = 0;
 /** Bumped whenever this device's data is wiped (sign-out, another account, 清除): an old 復原 can't land in the new data. */
@@ -511,6 +523,7 @@ export const dataEpoch = () => epoch;
 export function clearLocal() {
   epoch++;
   try { storage()?.removeItem('fw.gettingStartedHidden'); } catch { /* ignore */ } // empty again: 開始使用 may show again
+  try { storage()?.removeItem(QUOTES_KEY); } catch { /* ignore */ }
   tables = emptyTables();
   pending = {};
   uploading = {};
