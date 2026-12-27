@@ -6,7 +6,7 @@
 // not shift with the browser's timezone.
 
 import { USDTWD_SYMBOL } from './market.js';
-import { cmp, goRound, isBonusShares, round2, round4, toTWD } from './util.js';
+import { cmp, goRound, isBonusShares, isDate, round2, round4, toTWD } from './util.js';
 import { lotFromBuy, takeLots, lotsTotal, estSellCost } from './lots.js';
 
 
@@ -31,8 +31,6 @@ export function addDate(date, years, months, days) {
   return new Date(Date.UTC(y + years, m - 1 + months, d + days)).toISOString().slice(0, 10);
 }
 
-export const isDateOnly = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
-  && new Date(s + 'T00:00:00Z').toISOString().slice(0, 10) === s;
 
 const weekday = (date) => new Date(date + 'T00:00:00Z').getUTCDay();
 
@@ -88,7 +86,7 @@ export function computePerformance(input) {
   }
   if (txns.length === 0) return res;
   const first = txns[0].date;
-  if (!isDateOnly(first)) return res;
+  if (!isDate(first)) return res;
   res.days = [addDays(first, -1)];
   res.fx = [liveRate];
 
@@ -348,7 +346,7 @@ export function dailyReturns(ps, days, b, last) {
   const rs = [];
   for (let i = b + 1; i <= last; i++) {
     if (ps.active[i] === ps.active[i - 1]) continue;
-    if (!isDateOnly(days[i])) continue;
+    if (!isDate(days[i])) continue;
     const wd = weekday(days[i]);
     if (wd === 0 || wd === 6) continue;
     const r = ps.growth[i] / ps.growth[i - 1] - 1;
@@ -511,7 +509,7 @@ export function yearlyCosts(txns, dates, values, fx) {
   const at = (map, y, init) => map.get(y) || map.set(y, init()).get(y);
   const fxAt = rateOn(dates, fx, fx[0]);
   for (const t of txns) {
-    if (t.transfer || t.history || isBonusShares(t) || !isDateOnly(t.date) || t.date < dates[0]) continue;
+    if (t.transfer || t.history || isBonusShares(t) || !isDate(t.date) || t.date < dates[0]) continue;
     const r = at(years, t.date.slice(0, 4), () => ({ fee: 0, tax: 0, buys: 0, sells: 0, trades: 0 }));
     const tw = (v) => toTWD(v, t.currency, fxAt(t.date));
     r.fee += tw(t.fee || 0);

@@ -3,11 +3,10 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { storedUSDTWDRate, toTWD, goRound } from './util.js';
+import { isDate, storedUSDTWDRate, toTWD, goRound } from './util.js';
 import { portfolioValues } from './stocks.js';
 import { queryDividends } from './dividends.js';
 import { loadPerfTxns } from './twr.js';
-import { isDateOnly } from './twr_calc.js';
 
 const DAY_MS = 86400000;
 const utcMs = (s) => Date.parse(s + 'T00:00:00Z');
@@ -60,13 +59,13 @@ export async function xirrHandler() {
   };
 
   for (const t of loadPerfTxns()) {
-    if (!isDateOnly(t.date)) continue;
+    if (!isDate(t.date)) continue;
     const d = utcMs(t.date);
     if (t.action === 'BUY') add(t.market, d, -toTWD(t.shares * t.price + t.fee, t.currency, rate));
     else add(t.market, d, toTWD(t.shares * t.price - t.fee - t.tax, t.currency, rate));
   }
   for (const d of queryDividends()) {
-    if (isDateOnly(d.date)) add(d.market, utcMs(d.date), toTWD(d.amount, d.currency, rate));
+    if (isDate(d.date)) add(d.market, utcMs(d.date), toTWD(d.amount, d.currency, rate));
   }
 
   const [tw, us, total] = await portfolioValues();

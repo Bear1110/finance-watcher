@@ -4,11 +4,11 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, round4, goRound } from './util.js';
+import { isDate, isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, round4, goRound } from './util.js';
 import { fetchDailyCloses, fetchQuotes, hasProxy, MarketUnavailableError, USDTWD_SYMBOL } from './market.js';
 import { queryDividends } from './dividends.js';
 import {
-  computePerformance, perfSegments, benchValues, benchReturn, entryIndex, versusBench, addDays, addDate, isDateOnly, rollingYear, rollingSummary, yearlyCosts,
+  computePerformance, perfSegments, benchValues, benchReturn, entryIndex, versusBench, addDays, addDate, rollingYear, rollingSummary, yearlyCosts,
 } from './twr_calc.js';
 import { listSnapshots, netWorthSeries } from './assets.js';
 import { includeOtherAssets } from './other_assets.js';
@@ -63,7 +63,7 @@ async function doSyncPriceHistory(need) {
     if (!Number.isNaN(t) && nowMs - t < PRICE_SYNC_TTL_MS) continue;
     let since = new Date(nowMs - 7 * 86400000);
     const last = lastPriceDate(sym);
-    if (isDateOnly(last)) {
+    if (isDate(last)) {
       const lt = utcDate(addDays(last, -7));
       if (lt < since) since = lt;
     }
@@ -142,7 +142,8 @@ export function savePriceHistory(sym, closes, resetFrom, syncedAt) {
   });
 }
 
-const perfTxn = (t) => ({
+/** A stored trade in the shape twr_calc.js takes. */
+export const perfTxn = (t) => ({
   id: t.id, symbol: t.symbol, market: t.market, action: t.action, shares: t.shares, price: t.price,
   fee: t.fee, tax: t.tax, currency: t.currency, date: t.date, transfer: t.is_transfer === 1,
   ...(t.action === 'SELL' ? { realized_pl: t.realized_pl } : {}),
@@ -165,7 +166,7 @@ export function loadPerfTxns() {
       continue;
     }
     const cost = sellCostBasis(t);
-    if (!isDateOnly(t.date) || !(t.shares > 0) || !(cost > 0)) continue;
+    if (!isDate(t.date) || !(t.shares > 0) || !(cost > 0)) continue;
     out.push({ ...p, action: 'BUY', date: addDays(t.date, -1), price: cost / t.shares, fee: 0, tax: 0, synthetic: true, history: true }, { ...p, history: true });
   }
   // Date, then id; a round trip's BUY sorts on the day before.
@@ -195,7 +196,7 @@ export function perfOrigin(txns) {
   const setting = db.getSetting(PERF_START_KEY);
   if (txns.length === 0) return { setting, origin: '' };
   let origin = txns[0].date;
-  if (isDateOnly(setting) && setting > origin) origin = setting;
+  if (isDate(setting) && setting > origin) origin = setting;
   return { setting, origin };
 }
 
@@ -221,7 +222,7 @@ export async function performance() {
   // Symbols to price, each from its first trade; benchmarks from the origin.
   const need = { [USDTWD_SYMBOL]: first };
   for (const t of txns) {
-    if (!(t.symbol in need) && isDateOnly(t.date)) need[t.symbol] = t.date;
+    if (!(t.symbol in need) && isDate(t.date)) need[t.symbol] = t.date;
   }
   for (const b of perfBenchmarks) {
     if (!(b.symbol in need) || origin < need[b.symbol]) need[b.symbol] = origin;

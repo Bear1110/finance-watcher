@@ -828,13 +828,6 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   border-bottom: 2px solid var(--border-color);
 }
 
-.market-subtotal td {
-  background: rgba(255, 255, 255, 0.03);
-  font-weight: 500;
-  font-style: italic;
-  border-top: 1px dashed var(--border-color);
-}
-
 /* --- Choice chips (關於你) --- */
 .chip-btn {
   padding: 8px 20px;
@@ -1004,10 +997,6 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   .chart-controls :is(.chart-type-toggle, .chart-type-btn), .perf-bench { flex: 1 0 auto; }
   .form-group .seg-select { width: 100%; }
   .form-group .seg-select .chart-type-btn { flex: 1 0 auto; }
-}
-
-.dash-stats-5 {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .dash-stats .stat-sub {
@@ -2265,7 +2254,7 @@ div > .inline-edit:only-child { padding-left: 0; }
 /* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
 .tx-row:focus-visible, .tab-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; } /* inside a clipping box */
 /* 交易紀錄: a header per year. Phones: two short lines a trade and the note, the fee is in the edit window */
-.tx-controls { margin-bottom: 16px; }
+.page-pick { margin-bottom: 16px; } /* the choice the whole page follows (年度, 代管帳戶), above its cards */
 .tx-amount { margin: -4px 0 14px; }
 .tx-amount:empty { display: none; }
 .tx-year { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-variant-numeric: tabular-nums; }
@@ -2411,6 +2400,7 @@ tr[data-symbol] { cursor: pointer; }
   .m-list td[data-m="top"] { order: 0; font-size: 0.9rem; }
   .m-list td:is([data-m="end"], [data-m="act"]) { margin-left: auto; }
   .m-list td[data-m="end"] { order: 1; text-align: right; font-weight: 600; }
+  .m-list td[data-m="end-act"] { order: 1; margin-left: 8px; } /* short rows: the button fits on the first line, after `end` */
   .m-list td[data-m="wide"] { flex-basis: 100%; }
   .m-list td[colspan]:not([data-m]) { order: 0; flex-basis: 100%; }
 }

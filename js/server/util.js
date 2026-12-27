@@ -68,7 +68,9 @@ export const marketForSymbol = (symbol) => (symbol.endsWith('.TW') || symbol.end
 export const currencyForMarket = (market) => (market === 'TW' ? 'TWD' : 'USD');
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-export const isDate = (s) => DATE_RE.test(s) && !Number.isNaN(Date.parse(s));
+/** A real day from 1970 on: a year being typed (0202-…) isn't one. */
+export const isDate = (s) => typeof s === 'string' && DATE_RE.test(s) && s >= '1970'
+  && !Number.isNaN(Date.parse(s)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
 
 /**
  * Upper-cases the symbol, defaults market from the symbol and currency from the
@@ -89,6 +91,9 @@ export function normalizeSymbolMarket(obj) {
 export const tradeCash = (t) => (t.action === 'BUY'
   ? -(t.shares * t.price + (t.fee || 0))
   : t.shares * t.price - (t.fee || 0) - (t.tax || 0));
+
+/** part as a % of base; 0 when there is no base. */
+export const pctOf = (part, base) => (base > 0 ? part / base * 100 : 0);
 
 export const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 

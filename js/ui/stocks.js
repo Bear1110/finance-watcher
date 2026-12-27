@@ -106,6 +106,48 @@ const txCells = (t) => ({
     : `${plSpan(t.realized_pl, v => fmtPLCur(v, t.currency))}${t.return_pct == null ? '' : ` <small>${plSpan(t.return_pct, fmtPct)}</small>`}`,
 });
 
+/** One trade's cells, date to note (交易: without the year, its header says it; 代管帳戶). Phones: stock and amount, then date, shares and P&L, then the note (.tx-table in style.css). */
+function txRowCells(t, date = shortDate(t.date)) {
+  const fees = (t.fee || 0) + (t.tax || 0);
+  const c = txCells(t);
+  const feeTitle = t.tax ? ` title="手續費 ${fmt(t.fee, 0)}＋證交稅 ${fmt(t.tax, 0)}"` : '';
+  return `
+      <td>${date || '--'}</td>
+      <td>${c.sym}</td>
+      <td>${c.qty}</td>
+      <td>${c.amount}</td>
+      <td${feeTitle}>${fees ? fmt(fees, t.currency === 'USD' ? 2 : 0) : ''}</td>
+      <td>${c.pl}</td>
+      <td>${escapeHtml(t.note || '')}</td>`;
+}
+
+/** Where a holding's price came from when its quote didn't come back (fallbackPrice). */
+const estimateLabel = (f) => f.basis === 'close' ? `${shortDate(f.date)} 收盤價` : '沒有報價，用成本';
+
+// 美股報價的時段（正規盤不標）
+const SESSION_LABEL = { pre: '盤前', post: '盤後', overnight: '夜盤' };
+
+/** 「+1.2% · 盤前」 under a price, or that the price is an estimate. */
+function dayChangeHTML(s) {
+  if (s.price_estimate) return `<span class="text-warn">${estimateLabel(s.price_estimate)}</span>`;
+  if (!s.current_price) return '';
+  const session = SESSION_LABEL[s.price_session];
+  return `<span class="${plClass(s.day_change_pct)}">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>`;
+}
+
+/** The small second line of a table cell. */
+const cellSub = (html, cls = '') => `<span class="cell-sub ${cls}">${html}</span>`;
+
+/** Shares, price, value and unrealized P&L of a holding (持倉, 代管帳戶), in its own currency. */
+function holdingCells(s) {
+  const cur = s.currency;
+  return `
+      <td class="c-sh">${fmt(s.shares)} 股${cellSub(`均價 ${fmtPrice(s.avg_cost, cur)}`)}${s.last_buy_date ? cellSub(`上次買 ${recentDate(s.last_buy_date)}`, 'h-wide') : ''}</td>
+      <td class="c-px">${fmtPrice(s.current_price, cur)}${cellSub(dayChangeHTML(s))}</td>
+      <td class="c-mv">${fmtCur(s.market_value, cur)}${cellSub(`投入 ${fmtCur(s.cost, cur)}`, 'h-wide')}</td>
+      <td class="c-pl ${plClass(s.unrealized_pl)}">${fmtPLCur(s.unrealized_pl, cur)}${cellSub(fmtPct(s.pl_percent))}</td>`;
+}
+
 const fmtYield = (v) => (v > 0 ? `${fmtNum(v, 2)}%` : '--'); // 0: no dividends in the last 12 months
 
 /** A stock that opens 個股 when tapped (持倉, 已實現損益, 股利紀錄, 持股分布). */

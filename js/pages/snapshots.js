@@ -157,13 +157,4 @@ async function submitSnapshot(e) {
   }
 }
 
-async function deleteSnapshot(id) {
-  if (!confirm('確定要刪除此快照嗎？')) return;
-  try {
-    await api(`/api/assets/${id}`, { method: 'DELETE' });
-    showToast('快照已刪除', 'success');
-    loadDashboard();
-  } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
-  }
-}
+const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, '確定要刪除此快照嗎？', loadDashboard, '快照已刪除');

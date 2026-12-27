@@ -1,8 +1,5 @@
 // 股票 › 持倉，加上個股視窗和買賣視窗。
 
-/** Where a holding's price came from when its quote didn't come back (fallbackPrice). */
-const estimateLabel = (f) => f.basis === 'close' ? `${shortDate(f.date)} 收盤價` : '沒有報價，用成本';
-
 /**
  * The stock's page on Google Finance. Listed Taiwan stocks are CODE:TPE; Google has no
  * 上櫃 (.TWO) quotes, and a US quote needs the exchange (from the Yahoo quote), so those
@@ -15,30 +12,13 @@ function quoteURL(s) {
   return `https://www.google.com/search?q=${encodeURIComponent(`${code} 股價`)}`;
 }
 
-// 美股報價的時段（正規盤不標）
-const SESSION_LABEL = { pre: '盤前', post: '盤後', overnight: '夜盤' };
-
-/** 「+1.2% · 盤前」 under a price, or that the price is an estimate. */
-function dayChangeHTML(s) {
-  if (s.price_estimate) return `<span class="text-warn">${estimateLabel(s.price_estimate)}</span>`;
-  if (!s.current_price) return '';
-  const session = SESSION_LABEL[s.price_session];
-  return `<span class="${plClass(s.day_change_pct)}">${fmtPct(s.day_change_pct)}${session ? ` · ${session}` : ''}</span>`;
-}
-
 /** One holding. Phones show the name, price, value and P&L on three short lines (.holdings-table in style.css); the rest is in the 個股 window. */
 function renderHoldingRow(s) {
-  const cur = s.currency;
-  const sub = (html, cls = '') => `<span class="cell-sub ${cls}">${html}</span>`;
   return `
     <tr data-symbol="${escapeAttr(s.symbol)}">
-      <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>
-      <td class="c-sh">${fmt(s.shares)} 股${sub(`均價 ${fmtPrice(s.avg_cost, cur)}`)}${s.last_buy_date ? sub(`上次買 ${recentDate(s.last_buy_date)}`, 'h-wide') : ''}</td>
-      <td class="c-px">${fmtPrice(s.current_price, cur)}${sub(dayChangeHTML(s))}</td>
-      <td class="c-mv">${fmtCur(s.market_value, cur)}${sub(`投入 ${fmtCur(s.cost, cur)}`, 'h-wide')}</td>
-      <td class="c-pl ${plClass(s.unrealized_pl)}">${fmtPLCur(s.unrealized_pl, cur)}${sub(fmtPct(s.pl_percent))}</td>
-      <td class="h-wide"><span class="${plClass(s.div_return_percent)}">${fmtPct(s.div_return_percent)}</span>${sub(s.div_total ? `股利 ${fmtCur(s.div_total, cur)}` : '還沒領過股利')}</td>
-      <td class="h-wide">${fmtYield(s.yield_price)}${s.yield_cost ? sub(`成本 ${fmtYield(s.yield_cost)}`) : ''}</td>
+      <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>${holdingCells(s)}
+      <td class="h-wide"><span class="${plClass(s.div_return_percent)}">${fmtPct(s.div_return_percent)}</span>${cellSub(s.div_total ? `股利 ${fmtCur(s.div_total, s.currency)}` : '還沒領過股利')}</td>
+      <td class="h-wide">${fmtYield(s.yield_price)}${s.yield_cost ? cellSub(`成本 ${fmtYield(s.yield_cost)}`) : ''}</td>
       <td class="h-wide action-buttons">
         <button type="button" class="btn btn-outline btn-sm" onclick="tradeHolding('BUY', '${escapeAttr(s.symbol)}')">買</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="tradeHolding('SELL', '${escapeAttr(s.symbol)}')">賣</button>

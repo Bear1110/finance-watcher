@@ -1,34 +1,41 @@
 // 代管帳戶 (accounts managed for someone else).
 // Their trades live in stock_transactions with account_id set; holdings are
-// derived from those trades and never touch stock_holdings.
+// derived from those trades and never touch stock_holdings. The value over time
+// is managed_history.js.
 
 import * as db from './db.js';
 import { route } from './router.js';
 import { fetchQuotes } from './market.js';
-import { HttpError, badRequest, body, cmp, refreshAndPersistRate, round2, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD } from './util.js';
+import { HttpError, badRequest, body, cmp, isDate, pctOf, round2, storedUSDTWDRate, sum, tradeCash, twFeeDiscount, realizedTWD } from './util.js';
 import { amountField } from './amount.js';
-import { lotsTotal, estSellCost } from './lots.js';
-import { replayTrades } from './ledger.js';
+import { lotsTotal } from './lots.js';
+import { applyAutoFee, replayTrades, uncoveredWarnings } from './ledger.js';
+import { netWorthOf } from './assets.js';
+import { checkCovered, decodeTxn, priceHolding, tradeRow, txnJSON } from './stocks.js';
 
-// USD/TWD rate: stored rate, 32 when missing or 0.
-function parseID(s) {
+export function parseID(s) {
   if (!/^-?\d+$/.test(String(s))) throw badRequest('invalid id');
   return Number(s);
 }
 
 const accountJSON = (a) => ({ id: a.id, name: a.name, cash_twd: a.cash_twd, cash_usd: a.cash_usd, note: a.note, created_at: a.created_at });
 
-function getAccount(id) {
+export function getAccount(id) {
   const a = db.get('managed_accounts', id);
   if (!a) throw new HttpError(404, 'account not found');
   return a;
 }
 
+export const cashColumn = (currency) => (currency === 'TWD' ? 'cash_twd' : 'cash_usd');
+
 function adjustCash(accountID, currency, delta) {
-  const col = currency === 'TWD' ? 'cash_twd' : 'cash_usd';
+  const col = cashColumn(currency);
   const a = db.get('managed_accounts', accountID);
   if (a) db.update('managed_accounts', accountID, { [col]: a[col] + delta });
 }
+
+export const accountTrades = (accountID) => db.where('stock_transactions', (t) => t.account_id === accountID);
+export const accountMoves = (accountID) => db.where('managed_cash_movements', (m) => m.account_id === accountID);
 
 // ---------------------------------------------------------------- accounts
 
@@ -41,31 +48,37 @@ const accountCash = (a, stored) => ({
   cash_twd: amountField(a.cash_twd, '台幣現金', stored?.cash_twd), cash_usd: amountField(a.cash_usd, '美金現金', stored?.cash_usd),
 });
 
+function accountName(a) {
+  const name = String(a.name ?? '').trim();
+  if (!name) throw badRequest('請輸入帳戶名稱');
+  return name;
+}
+
 function createAccount(req) {
   const a = body(req);
-  if (!a.name) throw badRequest('name is required');
+  const name = accountName(a);
   const { cash_twd, cash_usd } = accountCash(a);
-  const row = db.insert('managed_accounts', { name: a.name, cash_twd, cash_usd, note: a.note });
+  const row = db.insert('managed_accounts', { name, cash_twd, cash_usd, note: a.note });
   // Echo the decoded request plus the new id (created_at stays empty)
-  return { id: row.id, name: a.name, cash_twd, cash_usd, note: a.note || '', created_at: a.created_at || '' };
+  return { id: row.id, name, cash_twd, cash_usd, note: a.note || '', created_at: a.created_at || '' };
 }
 
 function updateAccount(req) {
   const a = body(req);
-  if (!a.name) throw badRequest('name is required');
-  db.update('managed_accounts', req.params.id, { name: a.name, ...accountCash(a, db.get('managed_accounts', req.params.id)), note: a.note });
+  const name = accountName(a);
+  db.update('managed_accounts', req.params.id, { name, ...accountCash(a, db.get('managed_accounts', req.params.id)), note: a.note });
   return { status: 'updated' };
 }
 
 async function deleteAccount(req) {
   const id = parseID(req.params.id);
   const force = req.query.get('force') === '1';
-  const count = db.where('stock_transactions', (t) => t.account_id === id).length;
+  const count = accountTrades(id).length;
   if (count > 0 && !force) {
     throw new HttpError(409, `account has ${count} transactions; pass ?force=1 to delete with transactions`);
   }
   await db.transaction(async () => {
-    if (force && count > 0) db.removeWhere('stock_transactions', (t) => t.account_id === id);
+    db.removeWhere('stock_transactions', (t) => t.account_id === id);
     db.removeWhere('managed_cash_movements', (m) => m.account_id === id);
     db.removeWhere('managed_snapshots', (s) => s.account_id === id);
     db.remove('managed_accounts', id);
@@ -82,105 +95,61 @@ async function deleteAccount(req) {
  */
 export function replayAccount(accountID) {
   const bySymbol = new Map();
-  for (const t of db.where('stock_transactions', (x) => x.account_id === accountID)) {
+  for (const t of accountTrades(accountID)) {
     if (!bySymbol.has(t.symbol)) bySymbol.set(t.symbol, []);
     bySymbol.get(t.symbol).push(t);
   }
   return new Map([...bySymbol].map(([sym, txns]) => [sym, replayTrades(txns)]));
 }
 
-/** Current holdings of a managed account at live prices. */
+/** Current holdings of a managed account at live prices, biggest first. */
 export async function computeHoldings(accountID) {
-  const pendings = [];
-  for (const [sym, st] of replayAccount(accountID)) {
-    const { shares, cost } = lotsTotal(st.lots);
-    if (shares > 1e-9) pendings.push({ sym, market: st.market, currency: st.currency, shares, costBasis: cost });
+  const held = [];
+  for (const [symbol, { lots, market, currency }] of replayAccount(accountID)) {
+    const { shares, cost } = lotsTotal(lots);
+    if (shares > 1e-9) held.push({ symbol, market, currency, shares, avg_cost: cost / shares });
   }
-
-  const quotes = await fetchQuotes(pendings.map((p) => p.sym));
+  const quotes = await fetchQuotes(held.map((h) => h.symbol));
   const rate = storedUSDTWDRate();
   const discount = twFeeDiscount();
-
-  return pendings.map((p) => {
-    const avgCost = p.shares > 0 ? p.costBasis / p.shares : 0;
-    const price = quotes[p.sym]?.price || 0;
-    const mv = p.shares * price;
-    const upl = mv - p.costBasis - estSellCost(p.market, p.sym, p.shares, price, discount); // like the holdings page
-    const plPct = p.costBasis > 0 ? upl / p.costBasis * 100 : 0;
-    const twd = (v) => toTWD(v, p.currency, rate);
-    return {
-      symbol: p.sym,
-      market: p.market,
-      currency: p.currency,
-      shares: p.shares,
-      avg_cost: avgCost,
-      current_price: price,
-      market_value: mv,
-      market_value_twd: twd(mv),
-      cost_twd: twd(p.costBasis),
-      unrealized_pl: upl,
-      unrealized_pl_twd: twd(upl),
-      pl_percent: plPct,
-    };
-  });
+  return held.map((h) => priceHolding(h, quotes[h.symbol], rate, discount)).sort((a, b) => b.market_value_twd - a.market_value_twd);
 }
 
-const accountRealizedTWD = (accountID, rate) =>
-  round2(realizedTWD(db.where('stock_transactions', (x) => x.action === 'SELL' && x.account_id === accountID), rate));
-
-function txnJSON(t) {
-  return {
-    id: t.id, symbol: t.symbol, market: t.market, action: t.action, shares: t.shares, price: t.price,
-    fee: t.fee, tax: 0, currency: t.currency, date: t.date, realized_pl: t.realized_pl, note: t.note,
-    created_at: t.created_at, ...(t.account_id != null ? { account_id: t.account_id } : {}),
-  };
-}
-
-function fetchTransactions(accountID) {
-  return db.where('stock_transactions', (t) => t.account_id === accountID)
-    .sort((a, b) => cmp(b.date, a.date) || b.id - a.id)
-    .map(txnJSON);
-}
-
-function fetchCashMovements(accountID) {
-  return db.where('managed_cash_movements', (m) => m.account_id === accountID)
-    .sort((a, b) => cmp(b.date, a.date) || b.id - a.id);
-}
+/** What a cash movement did to the account's cash, in its own currency. */
+export const moveCash = (m) => (m.type === 'withdraw' ? -m.amount : m.amount);
+const newestFirst = (a, b) => cmp(b.date, a.date) || b.id - a.id;
 
 async function getSummary(req) {
   const id = parseID(req.params.id);
   const acc = getAccount(id);
   const holdings = await computeHoldings(id);
   const rate = storedUSDTWDRate();
+  const trades = accountTrades(id).sort(newestFirst);
+  const sells = trades.filter((t) => t.action === 'SELL');
+  const total = (k) => sum(holdings, (h) => h[k]);
 
-  const s = {
+  const stock = total('market_value_twd');
+  const worth = (stocks) => netWorthOf({ cashTWD: acc.cash_twd, cashUSD: acc.cash_usd, rate, stocks });
+  const cost = total('cost_twd');
+  const day = total('day_change_twd');
+  const unrealized = total('unrealized_pl_twd');
+  return {
     account: accountJSON(acc),
     holdings,
-    transactions: [],
-    cash_movements: [],
-    cash_total_twd: 0,
-    stock_tw_value_twd: 0,
-    stock_us_value_twd: 0,
-    stock_value_twd: 0,
-    total_value_twd: 0,
-    cost_twd: 0,
-    unrealized_pl_twd: 0,
-    realized_pl_twd: 0,
-    usd_twd_rate: rate,
+    transactions: trades.map(txnJSON),
+    cash_movements: accountMoves(id).sort(newestFirst),
+    cash_total_twd: worth(0),
+    cash_usd_twd: acc.cash_usd * rate,
+    stock_value_twd: stock,
+    total_value_twd: worth(stock),
+    day_change_twd: day,
+    day_change_pct: pctOf(day, stock - day), // vs previous close
+    unrealized_pl_twd: unrealized,
+    unrealized_pl_pct: pctOf(unrealized, cost),
+    realized_pl_twd: round2(realizedTWD(sells, rate)),
+    sells: sells.length,
+    missing_quotes: holdings.filter((h) => h.price_estimate).map((h) => ({ symbol: h.symbol, ...h.price_estimate })),
   };
-  for (const h of holdings) {
-    s.stock_value_twd += h.market_value_twd;
-    s.unrealized_pl_twd += h.unrealized_pl_twd;
-    s.cost_twd += h.cost_twd;
-    if (h.market === 'TW') s.stock_tw_value_twd += h.market_value_twd;
-    else s.stock_us_value_twd += h.market_value_twd;
-  }
-  s.cash_total_twd = acc.cash_twd + acc.cash_usd * rate;
-  s.total_value_twd = s.cash_total_twd + s.stock_value_twd;
-  s.realized_pl_twd = accountRealizedTWD(id, rate);
-  s.transactions = fetchTransactions(id);
-  s.cash_movements = fetchCashMovements(id);
-  return s;
 }
 
 // ---------------------------------------------------------------- cash movements
@@ -193,10 +162,11 @@ async function recordCashMovement(req) {
   const amount = amountField(m.amount, '金額');
   if (amount <= 0) throw badRequest('金額必須大於 0');
   const date = m.date || db.today();
+  if (!isDate(date)) throw badRequest('日期格式需為 YYYY-MM-DD');
   getAccount(id);
 
   return db.transaction(async () => {
-    adjustCash(id, m.currency, m.type === 'withdraw' ? -amount : amount);
+    adjustCash(id, m.currency, moveCash({ type: m.type, amount }));
     const row = db.insert('managed_cash_movements', { account_id: id, type: m.type, currency: m.currency, amount, date, note: m.note });
     return { id: row.id, account_id: id, type: m.type, currency: m.currency, amount, date, note: m.note || '', created_at: m.created_at || '' };
   });
@@ -207,56 +177,28 @@ async function deleteCashMovement(req) {
   const m = db.get('managed_cash_movements', id);
   if (!m) throw new HttpError(404, 'movement not found');
   await db.transaction(async () => {
-    // Reverse: deposit added → subtract; withdraw subtracted → add
-    adjustCash(m.account_id, m.currency, m.type === 'withdraw' ? m.amount : -m.amount);
+    adjustCash(m.account_id, m.currency, -moveCash(m));
     db.remove('managed_cash_movements', id);
   });
   return { status: 'deleted' };
 }
 
 // ---------------------------------------------------------------- snapshots
+// Taken by hand before the value over time was worked out from the records; nothing adds new ones.
 
-async function takeSnapshot(req) {
-  const id = parseID(req.params.id);
-  const acc = getAccount(id);
-
-  // Freeze the live rate so computeHoldings reads the same value
-  const rate = await refreshAndPersistRate();
-  const holdings = await computeHoldings(id);
-
-  const snap = {
-    account_id: id, date: '', cash_twd: acc.cash_twd, cash_usd: acc.cash_usd, cash_total_twd: 0,
-    stock_tw_value_twd: 0, stock_us_value_twd: 0, stock_value_twd: 0, cost_twd: 0,
-    unrealized_pl_twd: 0, realized_pl_twd: 0, total_value_twd: 0, usd_twd_rate: rate,
-    detail_json: '[]', note: '',
-  };
-  const details = holdings.map((h) => {
-    snap.stock_value_twd += h.market_value_twd;
-    snap.cost_twd += h.cost_twd;
-    snap.unrealized_pl_twd += h.unrealized_pl_twd;
-    if (h.market === 'TW') snap.stock_tw_value_twd += h.market_value_twd;
-    else snap.stock_us_value_twd += h.market_value_twd;
-    return {
-      symbol: h.symbol, market: h.market, currency: h.currency, shares: h.shares, avg_cost: h.avg_cost,
-      current_price: h.current_price, market_value: h.market_value, value_twd: h.market_value_twd,
-      cost_twd: h.cost_twd, pl_twd: h.unrealized_pl_twd,
-    };
-  });
-  snap.cash_total_twd = acc.cash_twd + acc.cash_usd * rate;
-  snap.total_value_twd = snap.cash_total_twd + snap.stock_value_twd;
-  snap.realized_pl_twd = accountRealizedTWD(id, rate);
-  snap.detail_json = JSON.stringify(details);
-  snap.date = req.query.get('date') || db.today();
-  snap.note = req.query.get('note') || '';
-
-  const row = db.insert('managed_snapshots', snap);
-  return { id: row.id, ...snap, created_at: '' };
+/** What was held then: [{ symbol, shares }], from the details stored with the snapshot. */
+function snapshotHoldings(detailJSON) {
+  try {
+    return JSON.parse(detailJSON || '[]').map(({ symbol, shares }) => ({ symbol, shares }));
+  } catch {
+    return [];
+  }
 }
 
 function listSnapshots(req) {
   const id = parseID(req.params.id);
-  return db.where('managed_snapshots', (s) => s.account_id === id)
-    .sort((a, b) => cmp(b.date, a.date) || b.id - a.id);
+  return db.where('managed_snapshots', (s) => s.account_id === id).sort(newestFirst)
+    .map(({ detail_json, ...s }) => ({ ...s, holdings: snapshotHoldings(detail_json) }));
 }
 
 function deleteSnapshot(req) {
@@ -267,51 +209,55 @@ function deleteSnapshot(req) {
 // ---------------------------------------------------------------- transactions
 
 /**
- * Record a BUY/SELL for the managed account. Adjusts the account's cash
- * (BUY deducts shares*price+fee, SELL adds shares*price-fee); realized P&L
- * comes from replayAccount (same FIFO rule as the main ledger).
+ * Records a trade (same checks, 台股 fee and tax estimate as your own trades). It moves the account's
+ * cash; the realized P&L comes from replayAccount.
  */
 async function recordTransaction(req) {
   const id = parseID(req.params.id);
   getAccount(id);
-  const txn = body(req);
-  if (txn.action !== 'BUY' && txn.action !== 'SELL') throw badRequest('action must be BUY or SELL');
-  if (!txn.symbol) throw badRequest('symbol is required');
-  if (!txn.date) txn.date = db.today();
-  if (!txn.currency) txn.currency = txn.market === 'TW' ? 'TWD' : 'USD';
-  const shares = Number(txn.shares) || 0;
-  const price = Number(txn.price) || 0;
-  const fee = amountField(txn.fee, '手續費');
-
+  const txn = decodeTxn(req, id);
+  applyAutoFee(txn);
   return db.transaction(async () => {
-    const row = db.insert('stock_transactions', {
-      symbol: txn.symbol, market: txn.market, action: txn.action, shares, price, fee,
-      currency: txn.currency, date: txn.date, realized_pl: 0, note: txn.note, account_id: id,
-    });
-    const gross = shares * price;
-    adjustCash(id, txn.currency, txn.action === 'BUY' ? -(gross + fee) : gross - fee);
-    replayAccount(id); // the SELL's realized_pl (and any later one a backdated trade moves)
-    return {
-      id: row.id, symbol: txn.symbol, market: txn.market || '', action: txn.action, shares, price, fee,
-      tax: Number(txn.tax) || 0, currency: txn.currency, date: txn.date, realized_pl: db.get('stock_transactions', row.id).realized_pl,
-      note: txn.note || '', created_at: txn.created_at || '', account_id: id,
-    };
+    const row = db.insert('stock_transactions', { ...tradeRow(txn), realized_pl: 0, account_id: id });
+    adjustCash(id, txn.currency, tradeCash(row));
+    checkCovered(replayAccount(id).get(txn.symbol), row.id);
+    return txnJSON(db.get('stock_transactions', row.id));
+  });
+}
+
+function getTrade(id) {
+  const t = db.get('stock_transactions', id);
+  if (!t) throw new HttpError(404, 'transaction not found');
+  if (t.account_id == null) throw badRequest('transaction is not a managed transaction');
+  return t;
+}
+
+/** After a change to `symbols`: every SELL's P&L again, and the SELLs left without a BUY. */
+function replayWarnings(accountID, symbols) {
+  const replayed = replayAccount(accountID);
+  return [...new Set(symbols)].flatMap((sym) => uncoveredWarnings(replayed.get(sym), sym));
+}
+
+/** Changes a trade: its old cash is taken back, then the new one's applied. */
+async function updateTransaction(req) {
+  const old = getTrade(parseID(req.params.id));
+  const txn = decodeTxn(req, old.account_id);
+  applyAutoFee(txn);
+  return db.transaction(async () => {
+    adjustCash(old.account_id, old.currency, -tradeCash(old));
+    db.update('stock_transactions', old.id, tradeRow(txn));
+    adjustCash(old.account_id, txn.currency, tradeCash(txn));
+    return { status: 'updated', warnings: replayWarnings(old.account_id, [old.symbol, txn.symbol]) };
   });
 }
 
 async function deleteTransaction(req) {
-  const id = parseID(req.params.id);
-  const t = db.get('stock_transactions', id);
-  if (!t) throw new HttpError(404, 'transaction not found');
-  if (t.account_id == null) throw badRequest('transaction is not a managed transaction');
-  await db.transaction(async () => {
-    const gross = t.shares * t.price;
-    // BUY: refund what was deducted; SELL: remove what was added
-    adjustCash(t.account_id, t.currency, t.action === 'BUY' ? gross + t.fee : -(gross - t.fee));
-    db.remove('stock_transactions', id);
-    replayAccount(t.account_id); // later sells of that symbol may have used this lot
+  const t = getTrade(parseID(req.params.id));
+  return db.transaction(async () => {
+    adjustCash(t.account_id, t.currency, -tradeCash(t));
+    db.remove('stock_transactions', t.id);
+    return { status: 'deleted', warnings: replayWarnings(t.account_id, [t.symbol]) }; // later sells may have used this lot
   });
-  return { status: 'deleted' };
 }
 
 route('GET', '/api/managed/accounts', listAccounts);
@@ -320,8 +266,8 @@ route('PUT', '/api/managed/accounts/{id}', updateAccount);
 route('DELETE', '/api/managed/accounts/{id}', deleteAccount);
 route('GET', '/api/managed/accounts/{id}/summary', getSummary);
 route('POST', '/api/managed/accounts/{id}/transactions', recordTransaction);
+route('PUT', '/api/managed/transactions/{id}', updateTransaction);
 route('DELETE', '/api/managed/transactions/{id}', deleteTransaction);
-route('POST', '/api/managed/accounts/{id}/snapshot', takeSnapshot);
 route('GET', '/api/managed/accounts/{id}/snapshots', listSnapshots);
 route('DELETE', '/api/managed/snapshots/{id}', deleteSnapshot);
 route('POST', '/api/managed/accounts/{id}/cash', recordCashMovement);

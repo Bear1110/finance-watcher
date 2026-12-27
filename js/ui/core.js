@@ -277,7 +277,6 @@ function applyIcons(root = document) {
 const ROW_ACTIONS = {
   edit: ['pencil', 'btn-outline', '編輯'],
   delete: ['trash', 'btn-danger', '刪除'],
-  view: ['list', 'btn-outline', '明細'],
 };
 const rowBtn = (kind, onclick, label = ROW_ACTIONS[kind][2]) => {
   const [icon, cls] = ROW_ACTIONS[kind];

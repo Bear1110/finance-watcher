@@ -9,7 +9,7 @@
 
 | 檔案 | 負責 |
 | --- | --- |
-| `js/ui/*.js` | 兩頁以上會用的東西：`core.js`（格式、跳脫、訊息、`api()`、圖示）、`controls.js`（按鈕式選單、ⓘ 說明、視窗）、`forms.js`（金額算式、防連按）、`lists.js`（手機清單、選取刪除、復原）、`stocks.js`（股票名稱、交易標籤）、`charts.js`、`datacheck.js`（資料檢查） |
+| `js/ui/*.js` | 兩頁以上會用的東西：`core.js`（格式、跳脫、訊息、`api()`、圖示）、`controls.js`（按鈕式選單、ⓘ 說明、視窗）、`forms.js`（金額算式、防連按）、`lists.js`（手機清單、選取刪除、復原）、`stocks.js`（股票名稱、持股和交易的一列）、`trade-form.js`（記交易的視窗）、`charts.js`、`datacheck.js`（資料檢查） |
 | `js/pages/*.js` | 一頁一個檔（`holdings.js` 持倉、`expenses.js` 收支…，檔頭寫負責什麼）。只有這一頁用的放這裡，第二頁也要用時移到 `js/ui/` |
 | `js/app.js` | 網址與換頁、啟動；最後載入 |
 
@@ -24,6 +24,7 @@
 | `ledger.js` / `lots.js` | 自有帳戶交易的 FIFO 重播（持倉、已實現損益）；`lots.js` 是批次規則，績效的逐日持有成本也用它 |
 | `stocks.js` | 持倉、交易、已實現損益；個股視窗（點持倉、總覽近期交易、已實現損益、股利紀錄、持股分布的股票名稱）的最近交易、上次買賣（`/api/stocks/{symbol}/activity`） |
 | `assets.js` / `expenses.js` / `dividends.js` / `managed.js` / `llm.js` / `settings.js` / `backup.js`（備份與還原） | 各功能頁 |
+| `managed_history.js` | 代管帳戶每天的價值：持股 × 當天收盤價＋現金（從目前餘額往回推），所以不用記快照 |
 | `twr.js` / `twr_calc.js` / `performance.js` / `datacheck.js` | 投資績效（TWR / XIRR）與資料檢查 |
 | `market.js` | 報價、匯率、歷史股價、股利歷史、ETF 前十大成分股 |
 | `portfolio.js` / `lookthrough.js` | 分析頁：集中度（ETF 本身不標集中，看拆開後最大的公司）、美元佔比；穿透持股（ETF 拆成分股，跟直接持有合併並記下來源） |
@@ -207,7 +208,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 - **金額欄位可以打算式**（`120+85`、`1860/3`、`總成本÷股數`）：收支、股利、手續費、稅、均價、現金、市值、其他資產這類「錢」的欄位用 `<input data-calc>`（不要 `type="number"`；文字框、手機數字鍵盤由 `initCalcInputs` 設定）。底下會自動出現計算結果，手機點進欄位時多一排 ＋−×÷。送出時傳原本打的文字，由 `js/server/*` 用 `amount.js` 的 `amountField` 算（也擋負數；編輯時原本就是負數的可以照存，畫面上則是開啟／填入表單時的值可以照存）；畫面自己要用數字（例如換算台幣的提示）就用 `calcValue(input)`。股數、成交價、匯率、百分比、年份維持一般數字框。`test/ui.test.mjs` 會擋沒標的金額欄位。
 - **寫入防呆**：會寫資料的表單一律 `onsubmit="return guardSubmit(event, submitX)"`（儲存中不能再送、按鈕顯示忙碌；`test/ui.test.mjs` 會擋），表單外的寫入按鈕用 `onclick="withBusy(this, fn)"`。刪掉就回不來、又影響很多筆的動作（清除資料、清除交易）用 `confirmTyped({ title, items, word })`：列出影響、要打字才能按；一次刪多筆後用 `undoToast` 給 15 秒「復原」（server 端 `db.takeWhere` 取回刪掉的列、`db.insertMissing` 放回）。
 - 清單要一次刪多筆（交易紀錄、收支明細）用 `ui/lists.js` 的 `ListSelect`：紅框「選取刪除」按鈕（不常用，有搜尋框就放在搜尋框旁邊 `.list-search-row`，不要跟主要按鈕擠在標題列；選取中變實心藍「完成」），清單上方放空的 `<div class="select-bar">`（「全選列出的 N 筆」＋「刪除 N 筆」由它產生），每列有 `data-sel` 和 `.sel-box`，點一列的動作交給它的 `open`（不要在列上寫 onclick）；只刪目前列出的，刪除前用 `confirm` 說明會刪什麼。
-- 表格在手機（< 600px）預設左右滑動。一列一筆的清單（交易、股利、快照…）加 `class="m-list"`：手機上每列變成一塊，欄位名稱自動從表頭抓（`ui/lists.js` 的 `labelListTable`，不用改產生列的程式）。在表頭 `<th>` 標 `data-m` 決定位置：`top` 第一行、`end` 第一行右邊的主要數字、`wide` 自己一行（備註）、`act` 按鈕、`hide` 手機不顯示；沒標的是下方有小標的欄位，名稱太長用 `data-short`。本來就是矩陣的（績效的各期間比較、滾動一年）標 `class="scroll-grid"`；持倉表是例外，手機上有自己的三行版面（`.holdings-table`），其餘細節點開個股看（`test/ui.test.mjs` 會擋兩者都沒標的新表格）。
+- 表格在手機（< 600px）預設左右滑動。一列一筆的清單（交易、股利、快照…）加 `class="m-list"`：手機上每列變成一塊，欄位名稱自動從表頭抓（`ui/lists.js` 的 `labelListTable`，不用改產生列的程式）。在表頭 `<th>` 標 `data-m` 決定位置：`top` 第一行、`end` 第一行右邊的主要數字、`wide` 自己一行（備註）、`act` 按鈕、`end-act` 按鈕接在 `end` 後面（欄位少的清單）、`hide` 手機不顯示；沒標的是下方有小標的欄位，名稱太長用 `data-short`。本來就是矩陣的（績效的各期間比較、滾動一年）標 `class="scroll-grid"`；持倉表是例外，手機上有自己的三行版面（`.holdings-table`），其餘細節點開個股看（`test/ui.test.mjs` 會擋兩者都沒標的新表格）。
 - **少用下拉選單**：固定的少數選項（5 個以內、名稱短，例如市場、買賣、幣別、比較大盤）直接顯示成一排按鈕：在 `<select>` 加 `data-segmented` 即可（照常用 `onchange`、`.value`；按鈕字太長就給 `<option data-short="短名">`；程式重建選項後呼叫 `segmentSelect(sel)`）。會隨資料增加的清單（年份篩選）用 `data-segmented="6"`：前 6 個是按鈕，其餘收進「更多 ▾」（`data-more` 改文字，例如「更早」）。選項很多又沒有常用的幾個（幣別清單、分類）、或像收支頁那樣有前後箭頭的月份／年份，才用下拉；真的要保留下拉就加 `data-keep-select`。圖表的檢視切換（期間、市場）沿用 `.chart-type-toggle` 按鈕組。
 - **一排按鈕要不要拉滿**：手機（< 600px）上自己佔一行的（包在 `.chart-controls`）和表單欄位裡的（`.form-group`）拉滿，跟卡片、輸入框對齊；和標題或按鈕同一行的（`.header-actions`、`.card-header`）維持原寬。電腦一律不拉滿。樣式已經共用，放對容器就好，不要各頁自己寫。
 

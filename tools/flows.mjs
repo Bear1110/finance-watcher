@@ -885,6 +885,63 @@ await flow('設定', async (page) => {
   ];
 });
 
+await flow('代管帳戶', async (page) => {
+  page.on('dialog', (d) => d.accept());
+  await page.evaluate(() => window.goToTab('managed'));
+  const view = page.locator('#tab-managed');
+  await page.locator('#mng-chart-box').waitFor({ timeout: 20000 });
+  const get = (path) => page.evaluate((p) => api(`/api/managed/accounts/${p}`), path);
+  const [s, h] = [await get('1/summary'), await get('1/history')];
+  const noButton = await view.getByText('記錄當前快照').count();
+  const old = await page.locator('#mng-snapshots-card summary').innerText();
+  // 記交易: the same window as 股票 › 交易, writing to this account
+  const own = await count(page, '/api/transactions');
+  await page.getByRole('button', { name: '+ 記交易' }).click();
+  await page.fill('#tx-form [name=symbol]', '2330');
+  await page.fill('#tx-form [name=shares]', '10');
+  await page.fill('#tx-form [name=price]', '1000');
+  const title = await page.locator('#tx-modal-title').innerText();
+  await page.locator('#tx-form [type=submit]:visible, .modal-header-save:visible').first().click();
+  await page.locator('#mng-holdings tr[data-symbol="2330.TW"]').waitFor();
+  const bought = (await get('1/summary')).account.cash_twd;
+  // a row opens the trade; deleting it gives the cash back
+  await page.locator('#mng-trades tr', { hasText: '2330' }).click();
+  await page.locator('#tx-delete-btn').click();
+  await page.locator('#mng-holdings tr[data-symbol="2330.TW"]').waitFor({ state: 'detached' });
+  const back = (await get('1/summary')).account.cash_twd;
+  // 存入
+  await view.getByRole('button', { name: '存入', exact: true }).click();
+  await page.fill('#managed-cash-form [name=amount]', '1000+500');
+  await page.locator('#managed-cash-submit-btn').click();
+  await page.locator('#mng-moves', { hasText: '1,500' }).waitFor();
+  const total = (await get('1/summary')).total_value_twd;
+  // a second account: picked from the bar, then deleted by typing
+  await view.getByRole('button', { name: '新增帳戶' }).click();
+  await page.fill('#managed-account-form [name=name]', '媽媽');
+  await page.fill('#managed-account-form [name=cash_twd]', '8000');
+  await page.locator('#managed-account-form [type=submit]').click();
+  await view.getByRole('radio', { name: '媽媽' }).waitFor();
+  await page.waitForFunction(() => document.getElementById('mng-total').textContent.includes('8,000'));
+  const empty = await page.locator('#mng-chart-note').innerText();
+  await view.getByRole('button', { name: '編輯帳戶' }).click();
+  await page.locator('#managed-account-delete-btn').click();
+  await page.fill('#danger-input', '刪除');
+  await page.locator('#danger-ok').click();
+  await page.waitForFunction(() => document.getElementById('mng-title').textContent.includes('弟弟'));
+  // the trade window is your own again afterwards
+  await page.evaluate(() => { window.goToTab('stocks', 'transactions'); openTxModal(); });
+  const ownTitle = await page.locator('#tx-modal-title').innerText();
+  return [
+    [noButton === 0 && old.includes('1 筆'), `不用手動記快照，以前記的還在（${old.trim()}）`],
+    [h.total.at(-1) === Math.round(s.total_value_twd) && h.dates.length > 300, `走勢從第一筆算到今天，最後一天等於總價值（${h.dates.length} 天）`],
+    [title.includes('弟弟') && bought < 42000 - 10000 && back === 42000, `交易記到這個帳戶，現金含手續費一起扣，刪掉會加回來（${bought} → ${back}）`],
+    [await count(page, '/api/transactions') === own && ownTitle === '補登交易', '自己的交易不受影響'],
+    [Math.round(total - s.total_value_twd) === 1500, '存入可以打算式，總價值跟著變'],
+    [empty.includes('明天'), `剛開的帳戶說明走勢什麼時候會有（${empty}）`],
+    [(await page.evaluate(() => api('/api/managed/accounts'))).length === 1, '刪除帳戶要打字確認，只刪那一個'],
+  ];
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} 項失敗` : '\n全部通過');

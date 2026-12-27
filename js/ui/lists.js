@@ -139,6 +139,18 @@ class ListSelect {
   }
 }
 
+/** Deletes one record after asking, says so, then reload(). */
+async function deleteRecord(url, question, reload, done = '已刪除') {
+  if (!confirm(question)) return;
+  try {
+    await api(url, { method: 'DELETE' });
+    showToast(done, 'success');
+    await reload();
+  } catch (err) {
+    showToast('刪除失敗: ' + err.message, 'error');
+  }
+}
+
 /**
  * After a 選取刪除: a toast whose 復原 (for 15 s) puts the same records back with their own ids.
  * Not after this device's data was wiped meanwhile (sign-out, another account): they'd land in the wrong data.

@@ -28,6 +28,7 @@ import './server/recurring.js';
 import { addQuestion } from './server/llm.js';
 import './server/annual.js';
 import './server/managed.js';
+import './server/managed_history.js';
 import './server/settings.js';
 import './server/backup.js';
 import './server/aiimport.js';

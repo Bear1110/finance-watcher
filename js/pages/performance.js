@@ -158,39 +158,6 @@ function initPerf() {
 /** Benchmark line colors (the first one is the one compared by default). */
 const BENCH_COLORS = ['#c3cede', THEME['lt-1'], THEME['lt-3']];
 
-/** One line of a lineChart. */
-const chartLine = (label, data, color, width, dash, hidden = false) => ({
-  label, data, borderColor: color, backgroundColor: color, hidden, // the background is the tooltip's color box
-  borderWidth: width, borderDash: dash || [], pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 8, tension: 0,
-});
-
-/** A daily line chart (走勢, 滾動一年報酬): legend on top, the 0 gridline emphasized. tick / tip format the axis and the tooltip. Replaces `old`. */
-function lineChart(canvas, old, labels, datasets, { tick, tip, title }) {
-  old?.destroy();
-  return new Chart(canvas, {
-    type: 'line',
-    data: { labels, datasets },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      interaction: { mode: 'index', intersect: false },
-      plugins: {
-        legend: { display: true, position: 'top', labels: { ...CHART_AXIS.ticks, usePointStyle: true, pointStyle: 'line' } },
-        tooltip: { callbacks: { ...(title && { title }), label: c => c.parsed.y == null ? null : `${c.dataset.label}: ${tip(c.parsed.y)}` } },
-      },
-      scales: {
-        x: { ticks: { ...CHART_AXIS.ticks, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
-        y: {
-          ticks: { ...CHART_AXIS.ticks, callback: tick },
-          // Emphasize the 0 line: above it the period made money.
-          grid: { color: c => c.tick.value === 0 ? 'rgba(138,154,181,0.6)' : CHART_AXIS.grid.color },
-        },
-      },
-    },
-  });
-}
-const PCT_AXIS = { tick: v => v + '%', tip: fmtPct };
-
 /** 走勢 of the chosen period and market: return against the benchmark, market value against cost, or profit. */
 function renderPerfChart() {
   const p = perfPeriod();

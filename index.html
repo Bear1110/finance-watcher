@@ -491,7 +491,7 @@
 
       <!-- Transactions Sub-tab -->
       <div id="subtab-transactions" class="subtab-content">
-        <div class="chart-controls tx-controls">
+        <div class="chart-controls page-pick">
           <select id="tx-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderTransactions()"></select>
         </div>
         <div class="card" id="tx-card">
@@ -818,180 +818,153 @@
     <!-- ==================== MANAGED ACCOUNTS TAB ==================== -->
     <section id="tab-managed" class="tab-content">
       <button type="button" class="back-link" onclick="goBack()"></button>
-      <div class="card" style="margin-bottom:16px">
-        <div class="card-header">
-          <h3>代管帳戶</h3>
-          <button class="btn btn-primary btn-sm" onclick="openManagedAccountModal()">+ 新增帳戶</button>
+      <div class="page-head">
+        <h2 id="mng-title">代管帳戶</h2>
+        <div class="header-actions">
+          <button type="button" class="btn btn-outline btn-sm" id="mng-edit" onclick="openManagedAccountModal(true)" title="改名字、更正現金餘額，或刪除這個帳戶" hidden>編輯帳戶</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openManagedAccountModal()"><span class="i" data-icon="plus"></span>新增帳戶</button>
         </div>
-        <p class="form-hint card-hint">追蹤代他人保管的資金（兄弟姐妹、親友委託投資等）。這些帳戶的數值不會出現在「總覽」中，僅在本頁面獨立統計。</p>
-        <div id="managed-account-tabs" class="sub-tabs"></div>
-        <div id="managed-empty-state" class="empty-state" style="padding:32px">尚無代管帳戶，點上方「+ 新增帳戶」開始</div>
       </div>
+      <p class="form-hint card-hint">幫別人保管的錢和股票，只在這裡看，不算進你的總覽和淨資產。</p>
+      <div class="card empty-state" id="mng-empty" hidden>還沒有代管帳戶。按「新增帳戶」，填名字和手上的現金就能開始。</div>
 
-      <div id="managed-account-view" style="display:none">
-        <!-- Summary stats -->
-        <div class="dash-stats dash-stats-5">
-          <div class="stat-card">
-            <div class="stat-label">台幣現金</div>
-            <div class="stat-value" id="mng-cash-twd">--</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">美金現金</div>
-            <div class="stat-value" id="mng-cash-usd">--</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label">股票市值</div>
-            <div class="stat-value" id="mng-stock-value">--</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-label" title="台股已扣掉現在賣出要付的手續費（依設定的折扣）和證交稅（股票 0.3%、ETF 0.1%），和券商 App 的預估損益算法一樣">未實現損益 ⓘ</div>
-            <div class="stat-value" id="mng-unrealized">--</div>
-          </div>
+      <div id="mng-view" hidden>
+        <div class="chart-controls page-pick">
+          <select id="mng-account" data-segmented="4" aria-label="帳戶" onchange="selectManagedAccount(Number(this.value))"></select>
+        </div>
+        <div class="dash-stats">
           <div class="stat-card">
             <div class="stat-label">總價值</div>
             <div class="stat-value" id="mng-total">--</div>
+            <div class="stat-sub" id="mng-total-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="較前一交易日收盤">今日 ⓘ</div>
+            <div class="stat-value" id="mng-day">--</div>
+            <div class="stat-sub" id="mng-day-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="台股已扣掉現在賣出要付的手續費（依設定的折扣）和證交稅（股票 0.3%、ETF 0.1%），和券商 App 的預估損益算法一樣">未實現損益 ⓘ</div>
+            <div class="stat-value" id="mng-pl">--</div>
+            <div class="stat-sub" id="mng-pl-sub"></div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label" title="賣掉的股票賺賠多少（先進先出，已扣手續費和證交稅），美金依現行匯率換算">已實現損益 ⓘ</div>
+            <div class="stat-value" id="mng-realized">--</div>
+            <div class="stat-sub" id="mng-realized-sub"></div>
           </div>
         </div>
 
-        <!-- Holdings -->
-        <div class="card" style="margin-top:16px">
+        <div class="card">
           <div class="card-header">
-            <h3>持倉</h3>
+            <h3 title="每天的股票市值（當天收盤價）＋當天的現金，美金用當天的匯率換算台幣。&#10;全部由交易和現金紀錄算出來，最後一天用即時報價。&#10;現金是從目前的餘額往回推：存入、提領會讓線往上或往下，不是賺賠。">走勢 ⓘ</h3>
             <div class="header-actions">
-              <button class="btn btn-primary btn-sm" onclick="openManagedTradeModal('BUY')">買入</button>
-              <button class="btn btn-outline btn-sm" onclick="openManagedTradeModal('SELL')">賣出</button>
-              <button class="btn btn-outline btn-sm" onclick="openManagedCashModal('deposit')">存入</button>
-              <button class="btn btn-outline btn-sm" onclick="openManagedCashModal('withdraw')">提領</button>
-              <button class="btn btn-outline btn-sm" onclick="openManagedAccountModal(true)">編輯帳戶</button>
-              <button class="btn btn-outline btn-sm" style="color:var(--color-loss)" onclick="deleteManagedAccount()">刪除帳戶</button>
+              <select id="mng-period" data-segmented aria-label="期間" onchange="renderManagedChart()">
+                <option value="3">3 個月</option>
+                <option value="12">1 年</option>
+                <option value="0">全部</option>
+              </select>
+            </div>
+          </div>
+          <p class="form-hint card-hint" id="mng-chart-note">計算中…</p>
+          <div class="chart-container-md" id="mng-chart-box" hidden><canvas id="chart-mng"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>股票持倉</h3>
+            <div class="header-actions">
+              <button type="button" class="btn btn-outline btn-sm" onclick="refreshQuotes(this, loadManagedAccounts)"><span class="i" data-icon="refresh"></span>更新報價</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openManagedTrade()">+ 記交易</button>
             </div>
           </div>
           <div class="table-wrap">
-            <table class="m-list">
+            <table class="holdings-table scroll-grid">
               <thead>
                 <tr>
-                  <th data-m="top">股票</th>
-                  <th data-m="hide">市場</th>
-                  <th>股數</th>
-                  <th>均價</th>
-                  <th>現價</th>
-                  <th>市值 (原幣)</th>
-                  <th>市值 (TWD)</th>
-                  <th data-m="end">未實現損益</th>
-                  <th>損益 %</th>
-                </tr>
-              </thead>
-              <tbody id="mng-holdings-body">
-                <tr><td colspan="9" class="empty-state">尚無持倉</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="form-hint chart-note">已實現損益: <strong id="mng-realized">--</strong></p>
-        </div>
-
-        <!-- Snapshots -->
-        <div class="card" style="margin-top:16px">
-          <div class="card-header">
-            <h3>快照紀錄</h3>
-            <button class="btn btn-primary btn-sm" onclick="takeManagedSnapshot()">記錄當前快照</button>
-          </div>
-          <p class="form-hint card-hint">一鍵凍結此帳戶當下的現金、持倉市值與損益（含即時匯率），只屬於這個帳戶。</p>
-          <div class="chart-container-md" style="margin-bottom:20px"><canvas id="chart-mng-snapshot"></canvas></div>
-          <div class="table-wrap">
-            <table class="m-list">
-              <thead>
-                <tr>
-                  <th data-m="top">日期</th>
-                  <th>台幣現金</th>
-                  <th>美金現金</th>
-                  <th>股票市值</th>
+                  <th>股票</th>
+                  <th>持股 / 均價</th>
+                  <th>現價 / 今日</th>
+                  <th>市值</th>
                   <th>未實現損益</th>
-                  <th data-m="end">總價值</th>
-                  <th>匯率</th>
-                  <th data-m="act">操作</th>
                 </tr>
               </thead>
-              <tbody id="mng-snapshot-body">
-                <tr><td colspan="8" class="empty-state">尚無快照</td></tr>
-              </tbody>
+              <tbody id="mng-holdings"></tbody>
             </table>
           </div>
         </div>
 
-        <!-- Snapshot expanded detail -->
-        <div id="mng-snapshot-detail-card" class="card" style="margin-top:16px;display:none">
+        <div class="card">
           <div class="card-header">
-            <h3 id="mng-snapshot-detail-title">快照明細</h3>
-            <button class="btn btn-outline btn-sm" onclick="closeManagedSnapshotDetail()">關閉</button>
+            <h3>現金</h3>
+            <div class="header-actions">
+              <button type="button" class="btn btn-outline btn-sm" onclick="openManagedCashModal('deposit')">存入</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="openManagedCashModal('withdraw')">提領</button>
+            </div>
           </div>
-          <div class="table-wrap">
-            <table class="m-list">
-              <thead>
-                <tr>
-                  <th data-m="top">股票</th>
-                  <th data-m="hide">市場</th>
-                  <th>股數</th>
-                  <th>均價</th>
-                  <th>現價</th>
-                  <th>市值(TWD)</th>
-                  <th data-m="end">損益(TWD)</th>
-                </tr>
-              </thead>
-              <tbody id="mng-snapshot-detail-body"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Transactions -->
-        <div class="card" style="margin-top:16px">
-          <div class="card-header">
-            <h3>交易紀錄</h3>
-          </div>
-          <div class="table-wrap">
-            <table class="m-list">
-              <thead>
-                <tr>
-                  <th data-m="top">日期</th>
-                  <th data-m="top">股票</th>
-                  <th data-m="top">操作</th>
-                  <th>股數</th>
-                  <th>價格</th>
-                  <th>手續費</th>
-                  <th data-m="end">已實現損益</th>
-                  <th data-m="wide">備註</th>
-                  <th data-m="act">操作</th>
-                </tr>
-              </thead>
-              <tbody id="mng-tx-body">
-                <tr><td colspan="9" class="empty-state">尚無交易</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- Cash Movements -->
-        <div class="card" style="margin-top:16px">
-          <div class="card-header">
-            <h3>現金紀錄</h3>
-          </div>
-          <p class="form-hint card-hint">收到更多錢就「存入」，領出/退還就「提領」。刪除紀錄會自動回沖現金。</p>
-          <div class="table-wrap">
+          <div class="facts" id="mng-cash"></div>
+          <p class="form-hint">買賣股票會自動加減。收到股利、利息也用「存入」記。</p>
+          <div class="table-wrap" id="mng-moves-wrap">
             <table class="m-list">
               <thead>
                 <tr>
                   <th data-m="top">日期</th>
                   <th data-m="top">類型</th>
-                  <th data-m="hide">幣別</th>
                   <th data-m="end">金額</th>
                   <th data-m="wide">備註</th>
-                  <th data-m="act">操作</th>
+                  <th data-m="end-act">操作</th>
                 </tr>
               </thead>
-              <tbody id="mng-cash-body">
-                <tr><td colspan="6" class="empty-state">尚無紀錄</td></tr>
-              </tbody>
+              <tbody id="mng-moves"></tbody>
             </table>
           </div>
+          <button type="button" class="btn btn-outline btn-sm lt-more" id="mng-moves-more" onclick="showAllManaged('moves')"></button>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3>交易紀錄 <small class="card-meta" id="mng-trades-count"></small></h3></div>
+          <p class="form-hint card-hint">點一筆可以改或刪，持倉、現金和損益會重算。</p>
+          <div class="table-wrap">
+            <table class="m-list tx-table">
+              <thead>
+                <tr>
+                  <th data-m="date">日期</th>
+                  <th data-m="sym">股票</th>
+                  <th data-m="qty">股數 @ 價格</th>
+                  <th data-m="amt" title="買進：成交金額＋手續費。&#10;賣出：扣掉手續費和證交稅後拿到的。">金額 ⓘ</th>
+                  <th data-m="fee" title="手續費＋證交稅">費用 ⓘ</th>
+                  <th data-m="pl">已實現損益</th>
+                  <th data-m="note">備註</th>
+                </tr>
+              </thead>
+              <tbody id="mng-trades"></tbody>
+            </table>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm lt-more" id="mng-trades-more" onclick="showAllManaged('trades')"></button>
+        </div>
+
+        <div class="card" id="mng-snapshots-card" hidden>
+          <details class="fold">
+            <summary>以前手動記的快照（<span id="mng-snapshots-count"></span> 筆）</summary>
+            <p class="form-hint">現在走勢會自動算，不用再記快照；以前記的留在這裡。</p>
+            <div class="table-wrap">
+              <table class="m-list">
+                <thead>
+                  <tr>
+                    <th data-m="top">日期</th>
+                    <th data-m="end">總價值</th>
+                    <th>股票市值</th>
+                    <th>台幣現金</th>
+                    <th>美金現金</th>
+                    <th>未實現損益</th>
+                    <th data-m="wide">當時的持股</th>
+                    <th data-m="act">操作</th>
+                  </tr>
+                </thead>
+                <tbody id="mng-snapshots"></tbody>
+              </table>
+            </div>
+          </details>
         </div>
       </div>
     </section>
@@ -1705,7 +1678,7 @@
         <div class="form-group">
           <label>台幣現金 (NT$)</label>
           <input data-calc name="cash_twd" value="0">
-          <small class="form-hint">尚未投入的台幣餘額；買賣股票時會自動加減</small>
+          <small class="form-hint" id="managed-account-cash-hint"></small>
         </div>
         <div class="form-group">
           <label>美金現金 (US$)</label>
@@ -1718,56 +1691,7 @@
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">儲存</button>
           <button type="button" class="btn btn-outline" onclick="closeModal('modal-managed-account')">取消</button>
-          <button type="button" id="managed-account-delete-btn" class="btn btn-outline" style="display:none;margin-left:auto;color:var(--color-loss)" onclick="deleteManagedAccount()">刪除帳戶</button>
-        </div>
-      </form>
-    </div>
-  </dialog>
-
-  <!-- Managed Trade Modal -->
-  <dialog id="modal-managed-trade" class="modal-overlay">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 id="managed-trade-modal-title">買入</h3>
-        <button class="modal-close" onclick="closeModal('modal-managed-trade')">&times;</button>
-      </div>
-      <form id="managed-trade-form" onsubmit="return guardSubmit(event, submitManagedTrade)">
-        <input type="hidden" name="action">
-        <div class="form-group">
-          <label>市場</label>
-          <select name="market" onchange="onManagedTradeMarketChange(this)" data-segmented aria-label="市場">
-            <option value="TW">台股</option>
-            <option value="US">美股</option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label>股票代號</label>
-          <input type="text" name="symbol" required placeholder="例如 2330.TW 或 NVDA">
-          <small class="form-hint">台股請加 .TW 後綴（例如 2330.TW）</small>
-        </div>
-        <div class="form-group">
-          <label>股數</label>
-          <input type="number" name="shares" required min="0" step="any">
-        </div>
-        <div class="form-group">
-          <label>每股價格 (<span id="mng-trade-currency-label">TWD</span>)</label>
-          <input type="number" name="price" required min="0" step="any">
-        </div>
-        <div class="form-group">
-          <label>手續費</label>
-          <input data-calc name="fee" value="0">
-        </div>
-        <div class="form-group">
-          <label>日期</label>
-          <input type="date" name="date" required>
-        </div>
-        <div class="form-group">
-          <label>備註</label>
-          <input type="text" name="note" placeholder="選填">
-        </div>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" id="managed-trade-submit-btn">確認買入</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-managed-trade')">取消</button>
+          <button type="button" id="managed-account-delete-btn" class="btn btn-danger" hidden onclick="deleteManagedAccount()">刪除帳戶</button>
         </div>
       </form>
     </div>
@@ -1784,7 +1708,7 @@
         <input type="hidden" name="type">
         <div class="form-group">
           <label>幣別</label>
-          <select name="currency" data-segmented aria-label="幣別">
+          <select name="currency" data-segmented aria-label="幣別" onchange="updateManagedCashHint()">
             <option value="TWD">台幣 (TWD)</option>
             <option value="USD">美金 (USD)</option>
           </select>
@@ -1800,7 +1724,7 @@
         </div>
         <div class="form-group">
           <label>備註</label>
-          <input type="text" name="note" placeholder="例如：弟弟匯入 / 退還生活費">
+          <input type="text" name="note" placeholder="選填，例如：股利、退還生活費">
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" id="managed-cash-submit-btn">確認</button>
@@ -1886,6 +1810,7 @@
   <script src="js/ui/controls.js"></script>
   <script src="js/ui/forms.js"></script>
   <script src="js/ui/stocks.js"></script>
+  <script src="js/ui/trade-form.js"></script>
   <script src="js/ui/lists.js"></script>
   <script src="js/ui/datacheck.js"></script>
   <script src="js/ui/ai-links.js"></script>

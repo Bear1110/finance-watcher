@@ -470,13 +470,4 @@ function openDividendModal(id) {
   openModal('modal-dividend');
 }
 
-async function deleteDividend(id) {
-  if (!confirm('確定要刪除此筆股利嗎？')) return;
-  try {
-    await api(`/api/dividends/${id}`, { method: 'DELETE' });
-    showToast('股利已刪除', 'success');
-    loadDividends();
-  } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
-  }
-}
+const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, '確定要刪除此筆股利嗎？', loadDividends, '股利已刪除');

@@ -20,6 +20,7 @@ const db = await import('../js/server/db.js');
 const market = await import('../js/server/market.js');
 const { handle } = await import('../js/server/router.js');
 const { computeHoldings } = await import('../js/server/managed.js');
+const { cashByDay } = await import('../js/server/managed_history.js');
 await import('../js/server/expenses.js');
 await import('../js/server/settings.js');
 
@@ -90,8 +91,7 @@ test('holdings keep the cost of the unsold lots and price them in TWD', async ()
   assert.equal(nvda.pl_percent, 25);
 
   const s = await handle('/api/managed/accounts/1/summary');
-  assert.equal(s.stock_us_value_twd, 22500);
-  assert.equal(s.stock_tw_value_twd, 100000);
+  assert.equal(s.stock_value_twd, 22500 + 100000);
   assert.equal(s.realized_pl_twd, ((130 - 100) * 10 + (130 - 120) * 5) * 30);
   assert.equal(s.cash_total_twd, s.account.cash_twd + s.account.cash_usd * 30);
   assert.equal(s.total_value_twd, s.cash_total_twd + s.stock_value_twd);
@@ -119,15 +119,71 @@ test('delete account refuses with trades unless forced', async () => {
   assert.equal(db.all('stock_transactions').length, 0);
 });
 
-test('snapshot freezes values and holding details', async () => {
-  await post('/api/managed/accounts/1/transactions', { symbol: 'NVDA', market: 'US', action: 'BUY', shares: 2, price: 100, date: '2026-01-01' });
-  const snap = await handle('/api/managed/accounts/1/snapshot?date=2026-05-01&note=x', { method: 'POST' });
-  assert.equal(snap.date, '2026-05-01');
-  assert.equal(snap.usd_twd_rate, 30);
-  assert.equal(snap.stock_value_twd, 2 * 150 * 30);
-  assert.equal(JSON.parse(snap.detail_json)[0].pl_twd, 2 * 50 * 30);
+test('snapshots taken by hand before are still listed, with what was held', async () => {
+  db.insert('managed_snapshots', { account_id: 1, date: '2026-05-01', total_value_twd: 9000, detail_json: JSON.stringify([{ symbol: 'NVDA', shares: 2, pl_twd: 1 }]) });
+  db.insert('managed_snapshots', { account_id: 1, date: '2026-06-01', total_value_twd: 9500, detail_json: 'broken' });
   const list = await handle('/api/managed/accounts/1/snapshots');
-  assert.equal(list.length, 1);
+  assert.deepEqual(list.map((s) => [s.date, s.total_value_twd, s.holdings]), [['2026-06-01', 9500, []], ['2026-05-01', 9000, [{ symbol: 'NVDA', shares: 2 }]]]);
+});
+
+test('trades follow the same rules as your own: 台股 code, estimated fee and tax, no selling more than held', async () => {
+  const buy = await post('/api/managed/accounts/1/transactions', { symbol: '00679b', action: 'BUY', shares: 1000, price: 30, auto_fee: true, date: '2026-01-02' });
+  assert.equal(buy.symbol, '00679B.TW');
+  assert.equal(buy.currency, 'TWD');
+  assert.ok(buy.fee > 0);
+  assert.equal(db.get('managed_accounts', 1).cash_twd, 100000 - 30000 - buy.fee);
+  const cash = db.get('managed_accounts', 1).cash_twd;
+  const sell = await post('/api/managed/accounts/1/transactions', { symbol: '00679B', action: 'SELL', shares: 400, price: 31, fee: 10, tax: 12, date: '2026-01-05' });
+  assert.equal(db.get('managed_accounts', 1).cash_twd, cash + 12400 - 22);
+  await assert.rejects(post('/api/managed/accounts/1/transactions', { symbol: '00679B', action: 'SELL', shares: 601, price: 31, date: '2026-01-06' }), (e) => e.status === 400);
+  assert.equal(db.get('managed_accounts', 1).cash_twd, cash + 12400 - 22); // the refused one moved nothing
+  assert.equal(db.all('stock_transactions').length, 2);
+
+  // Editing takes the old cash back, applies the new; deleting the buy warns about the sell
+  await handle(`/api/managed/transactions/${sell.id}`, { method: 'PUT', body: JSON.stringify({ symbol: '00679B', action: 'SELL', shares: 500, price: 32, fee: 0, tax: 0, date: '2026-01-05' }) });
+  assert.equal(db.get('managed_accounts', 1).cash_twd, cash + 16000);
+  assert.equal((await computeHoldings(1))[0].shares, 500);
+  db.insert('stock_transactions', { symbol: 'NVDA', action: 'BUY', shares: 1, price: 1, date: '2026-01-01' });
+  await assert.rejects(handle(`/api/managed/transactions/${db.all('stock_transactions').at(-1).id}`, { method: 'PUT', body: JSON.stringify({ symbol: 'NVDA', action: 'BUY', shares: 2, price: 1 }) }), (e) => e.status === 400); // your own trade
+});
+
+test('a 台股 kept under its bare code from before is still sold in NT$; blank names and half-typed dates are refused', async () => {
+  db.insert('stock_transactions', { symbol: '00679B', market: 'TW', currency: 'TWD', action: 'BUY', shares: 100, price: 30, date: '2026-01-02', account_id: 1 });
+  const sell = await post('/api/managed/accounts/1/transactions', { symbol: '00679B', action: 'SELL', shares: 50, price: 31, date: '2026-01-05' });
+  assert.deepEqual([sell.symbol, sell.market, sell.currency], ['00679B', 'TW', 'TWD']);
+  assert.equal(db.get('managed_accounts', 1).cash_twd, 100000 + 1550);
+  await assert.rejects(post('/api/managed/accounts', { name: '  ' }), (e) => e.status === 400);
+  await assert.rejects(post('/api/managed/accounts/1/cash', { type: 'deposit', currency: 'TWD', amount: 5, date: '0202-03-04' }), (e) => e.status === 400);
+});
+
+test('without a quote a holding is worth its last close or cost, not 0', async () => {
+  await post('/api/managed/accounts/1/transactions', { symbol: 'ZZZ', market: 'US', action: 'BUY', shares: 2, price: 50, date: '2026-01-01' });
+  const s = await handle('/api/managed/accounts/1/summary');
+  assert.equal(s.stock_value_twd, 2 * 50 * 30);
+  assert.deepEqual(s.missing_quotes.map((m) => [m.symbol, m.basis]), [['ZZZ', 'cost']]);
+});
+
+test('cash per day is worked back from the balance now', () => {
+  const days = ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04'];
+  const flows = [{ date: '2026-01-02', currency: 'TWD', amount: 500 }, { date: '2026-01-04', currency: 'TWD', amount: -200 }, { date: '2026-01-04', currency: 'USD', amount: 10 }];
+  assert.deepEqual(cashByDay(days, { cash_twd: 1300, cash_usd: 10 }, flows).map((c) => [c.cash_twd, c.cash_usd]), [[1000, 0], [1500, 0], [1500, 0], [1300, 10]]);
+});
+
+test('value history: from the first record to today, ending at the total on the page', async () => {
+  const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return db.today(d); };
+  db.update('managed_accounts', 1, { created_at: '' });
+  await post('/api/managed/accounts/1/cash', { type: 'deposit', currency: 'TWD', amount: 5000, date: day(20) });
+  await post('/api/managed/accounts/1/transactions', { symbol: 'NVDA', market: 'US', action: 'BUY', shares: 2, price: 100, date: day(10) });
+  const h = await handle('/api/managed/accounts/1/history');
+  const s = await handle('/api/managed/accounts/1/summary');
+  assert.equal(h.dates.length, 21);
+  assert.equal(h.dates[0], day(20));
+  assert.equal(h.stock[5], 0);
+  assert.equal(h.stock[12], 2 * 100 * 30); // no daily closes here: the trade price
+  assert.deepEqual(h.missing, ['NVDA']);
+  assert.equal(h.total[0], 105000 + 10000 * 30); // the 200 USD spent later is still there
+  assert.equal(h.total.at(-1), Math.round(s.total_value_twd));
+  assert.equal(h.stock.at(-1), 2 * 150 * 30);
 });
 
 test('expense stats: actuals per month with USD converted', async () => {

@@ -39,6 +39,18 @@ export function buildFixture(today = new Date()) {
     tx('VOO', 'US', 'BUY', 20, 420, 18, 1), tx('AAPL', 'US', 'BUY', 15, 180, 17, 15), tx('2330.TW', 'TW', 'SELL', 200, 950, 4, 1),
   ];
   stock_transactions[4].realized_pl = 200 * (950 - 580) - 20 - 570;
+  // 代管帳戶「弟弟」：自己的交易和現金紀錄，不算進上面的持股
+  const managed = { id: 1, name: '弟弟', cash_twd: 42000, cash_usd: 850, note: '', created_at: `${day(14, 3)} 09:00:00` };
+  stock_transactions.push(...[
+    tx('0050.TW', 'TW', 'BUY', 1000, 150, 13, 6), tx('AAPL', 'US', 'BUY', 5, 190, 11, 9), tx('0050.TW', 'TW', 'SELL', 300, 190, 2, 14),
+  ].map((t) => ({ ...t, account_id: managed.id })));
+  stock_transactions.at(-1).realized_pl = 300 * (190 - 150) - 20 - 171 - 6;
+  const move = (type, amount, monthsAgo, d, note = '') => ({ id: id++, account_id: managed.id, type, currency: 'TWD', amount, date: day(monthsAgo, d), note });
+  const managed_cash_movements = [move('deposit', 100000, 14, 3, '第一筆'), move('deposit', 50000, 8, 5), move('withdraw', 20000, 3, 11, '學費')];
+  const managed_snapshots = [{
+    id: id++, account_id: managed.id, date: day(9, 28), cash_twd: 30000, cash_usd: 850, cash_total_twd: 57200, stock_value_twd: 190000, cost_twd: 180400,
+    unrealized_pl_twd: 9600, total_value_twd: 247200, usd_twd_rate: 32, detail_json: JSON.stringify([{ symbol: '0050.TW', shares: 1000 }, { symbol: 'AAPL', shares: 5 }]), note: '',
+  }];
   const stock_holdings = [
     { id: 1, symbol: '2330.TW', market: 'TW', shares: 800, avg_cost: 580, currency: 'TWD' },
     { id: 2, symbol: '0050.TW', market: 'TW', shares: 2000, avg_cost: 140, currency: 'TWD' },
@@ -58,7 +70,7 @@ export function buildFixture(today = new Date()) {
       expenses, stock_transactions, stock_holdings, asset_snapshots,
       dividends: [{ id: id++, symbol: '0050.TW', market: 'TW', currency: 'TWD', amount: 4000, withheld: 0, date: day(5, 20) }],
       settings: [{ id: 1, key: 'usd_twd_rate', value: '32' }],
-      other_assets: [], managed_accounts: [],
+      other_assets: [], managed_accounts: [managed], managed_cash_movements, managed_snapshots,
     },
     // 本機快取的日收盤（沒網路時持倉用它估市值）
     cache: { price_history: [{ symbol: '2330.TW', date: day(0, 1), close: 1050, adj_close: 1050 }, { symbol: 'VOO', date: day(0, 1), close: 600, adj_close: 600 }] },

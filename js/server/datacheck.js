@@ -4,10 +4,10 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { isSelfHistorySell, cmp, daysBetween } from './util.js';
+import { isDate, isSelfHistorySell, cmp, daysBetween } from './util.js';
 import { hasProxy } from './market.js';
 import { loadPerfTxns, perfOrigin, loadPriceHistory } from './twr.js';
-import { fmtNum, isDateOnly } from './twr_calc.js';
+import { fmtNum } from './twr_calc.js';
 import { dividendSuggestions } from './dividends.js';
 
 // checkResult: { level: warn|info|ok, title, detail?, items?, action? }.
@@ -147,7 +147,7 @@ export async function check() {
   // 5. Stale asset snapshot: the dashboard's cash comes from it.
   let lastSnap = '';
   for (const s of db.all('asset_snapshots')) if (s.date > lastSnap) lastSnap = s.date;
-  if (isDateOnly(lastSnap)) {
+  if (isDate(lastSnap)) {
     const days = daysBetween(lastSnap, db.today());
     if (days > 35) {
       checks.push({ level: 'warn', title: `最新資產快照是 ${days} 天前（${lastSnap}）`,

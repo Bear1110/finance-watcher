@@ -106,6 +106,7 @@ function onPrivacyChange() {
   if (tab === 'annual' && _annualFacts) drawAnnual();
   else if (tab === 'llm' && _profile) renderProfileSummary();
   else if (tab === 'import' && _aiImportParsed) drawImportPreview();
+  else if (tab === 'managed' && _mngData) drawManaged();
   else onTabActivated(tab);
 }
 
@@ -137,7 +138,7 @@ function onTabActivated(tab) {
       return Promise.allSettled((STOCKS_SUBTAB_LOADERS[sub] || []).map(load => load()));
     }
     case 'expenses': return loadExpenses();
-    case 'managed': loadManagedAccounts(); break;
+    case 'managed': return loadManagedAccounts();
     case 'llm': buildAnalysisPrompt(); return loadProfile();
     case 'import': return loadAIImport();
     case 'annual': return loadAnnual();
@@ -185,6 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   initDashboard();
   initHoldings();
+  initManaged();
   initRealized();
   initPortfolio();
   initListTables();

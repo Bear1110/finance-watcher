@@ -8,8 +8,8 @@ import {
   bonusFactor, DEFAULT_PAY_LAG, historyStart, isStockDividend, nearExDate, pool, queryDividends, sameExDate, sharesBefore,
 } from './dividends.js';
 import { syncPriceHistory } from './twr.js';
-import { addDays, isDateOnly } from './twr_calc.js';
-import { cmp, daysBetween, isCounted, marketForSymbol } from './util.js';
+import { addDays } from './twr_calc.js';
+import { isDate, cmp, daysBetween, isCounted, marketForSymbol } from './util.js';
 
 /** How far before a record's date its form offers Yahoo's ex-dates. */
 const NEAR_DAYS = 120;
@@ -70,7 +70,7 @@ export function payoutYields({ dividends, trades, history, closes, today }) {
 
 route('GET', '/api/dividends/yields', async () => {
   const today = db.today();
-  const dividends = queryDividends('').filter((d) => isDateOnly(d.date));
+  const dividends = queryDividends('').filter((d) => isDate(d.date));
   const trades = db.where('stock_transactions', isCounted);
   const first = new Map(); // each symbol's earliest trade, as 建議匯入 reads it (the same cached history)
   for (const t of trades) if (!first.has(t.symbol) || t.date < first.get(t.symbol)) first.set(t.symbol, t.date);

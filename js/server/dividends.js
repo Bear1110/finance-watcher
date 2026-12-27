@@ -6,9 +6,9 @@ import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';
 import { isTwEtf } from './lots.js';
 import { amountField } from './amount.js';
-import { addDate, addDays, isDateOnly } from './twr_calc.js';
+import { addDate, addDays } from './twr_calc.js';
 import {
-  HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet,
+  isDate, HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet,
   storedUSDTWDRate, toTWD,
 } from './util.js';
 
@@ -17,7 +17,7 @@ function normalizeDividend(d) {
   d.amount = amountField(d.amount, '實收金額');
   d.withheld = amountField(d.withheld, '已扣稅費');
   if (!(d.amount > 0)) throw badRequest('股利金額必須大於 0');
-  if (d.ex_date && !isDateOnly(d.ex_date)) throw badRequest('除息日格式錯誤');
+  if (d.ex_date && !isDate(d.ex_date)) throw badRequest('除息日格式錯誤');
   if (d.ex_date && d.ex_date > d.date) throw badRequest('除息日不能晚於入帳日期');
   return d;
 }

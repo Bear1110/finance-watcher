@@ -8,7 +8,7 @@ import { fetchQuotes, invalidateCache, lastFetchTime } from './market.js';
 import { dividendsBySymbol } from './dividends.js';
 import {
   HttpError, badRequest, body, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD, fmtLocal, round2, cmp, sellCostBasis, sellReturnPct, isBonusShares,
-  daysBetween, tradeCash,
+  daysBetween, tradeCash, pctOf,
 } from './util.js';
 import { fullSymbol, replaySymbol, normalizeTxn, applyAutoFee, uncoveredWarnings, fmtShares } from './ledger.js';
 import { estSellCost } from './lots.js';
@@ -20,15 +20,6 @@ const holdingJSON = (h) => ({
   id: h.id, symbol: h.symbol, market: h.market, shares: h.shares,
   avg_cost: h.avg_cost, currency: h.currency, note: h.note,
 });
-
-/** Holding row plus zeroed live-price fields. */
-export function holdingDetail(h) {
-  return {
-    ...holdingJSON(h),
-    current_price: 0, market_value: 0, unrealized_pl: 0, pl_percent: 0,
-    market_value_twd: 0, cost_twd: 0, unrealized_pl_twd: 0, day_change_twd: 0, day_change_pct: 0,
-  };
-}
 
 /** The money that changed hands (own currency): a buy with its fee, a sell after fee and tax. */
 export const tradeAmount = (t) => round2(Math.abs(tradeCash(t)));
@@ -165,6 +156,30 @@ export function quoteStatus(holdings, quotes) {
   }).filter(Boolean);
 }
 
+/**
+ * Fills in what a holding (symbol, market, currency, shares, avg_cost) is worth now, in its own currency and in TWD:
+ * 持倉 and 代管帳戶 use the same numbers. Without a quote the price is an estimate (price_estimate: fallbackPrice).
+ */
+export function priceHolding(d, quote, rate, discount) {
+  if (!quote) {
+    d.price_estimate = fallbackPrice(d);
+    quote = { price: d.price_estimate.price, change: 0, change_percent: 0 };
+  }
+  d.current_price = quote.price;
+  if (quote.exchange) d.exchange = quote.exchange;
+  if (quote.type) d.type = quote.type;
+  d.price_session = quote.session || ''; // US only, from the live feed: pre / regular / post / overnight
+  d.day_change = quote.change * d.shares;
+  d.day_change_pct = quote.change_percent;
+  d.market_value = quote.price * d.shares;
+  d.cost = d.avg_cost * d.shares;
+  // Net of what selling now would cost (台股 fee + tax), like a broker app's 預估損益
+  d.unrealized_pl = (quote.price - d.avg_cost) * d.shares - estSellCost(d.market, d.symbol, d.shares, quote.price, discount);
+  d.pl_percent = pctOf(d.unrealized_pl, d.cost);
+  for (const k of ['day_change', 'market_value', 'cost', 'unrealized_pl']) d[`${k}_twd`] = toTWD(d[k], d.currency, rate);
+  return d;
+}
+
 /** Self holdings at live prices (TWD totals included). */
 export async function listHoldings() {
   const holdings = activeHoldings();
@@ -187,41 +202,18 @@ export async function listHoldings() {
   // Dividends received from what is held (same currency as the holding), for 含股利報酬 and 殖利率
   const divs = new Map(dividendsBySymbol().map((x) => [`${x.symbol}\u0000${x.currency}`, x]));
   const lastBuys = lastBuyDates();
-  const pct = (part, base) => (base > 0 ? part / base * 100 : 0);
 
   for (const h of holdings) {
-    const d = holdingDetail(h);
+    const d = priceHolding(holdingJSON(h), quotes[h.symbol], rate, discount);
     d.last_buy_date = lastBuys.get(h.symbol) || '';
-    let q = quotes[h.symbol];
-    if (!q) {
-      const f = fallbackPrice(h);
-      d.price_estimate = f; // shown as an estimate (持倉, 總覽)
-      summary.missing_quotes.push({ symbol: h.symbol, ...f });
-      q = { price: f.price, change: 0, change_percent: 0 };
-    }
-    const day = q.change * h.shares; // native currency
-    const cost = h.avg_cost * h.shares;
+    if (d.price_estimate) summary.missing_quotes.push({ symbol: h.symbol, ...d.price_estimate });
+    const { cost } = d;
     const { total: div, ttm } = divs.get(`${h.symbol}\u0000${h.currency}`) || { total: 0, ttm: 0 };
-    d.current_price = q.price;
-    if (q.exchange) d.exchange = q.exchange;
-    if (q.type) d.type = q.type;
-    d.day_change = day;
-    d.day_change_twd = toTWD(day, h.currency, rate);
-    d.day_change_pct = q.change_percent;
-    d.price_session = q.session || ''; // US only, from the live feed: pre / regular / post / overnight
-    d.market_value = q.price * h.shares;
-    // Net of what selling now would cost (台股 fee + tax), like a broker app's 預估損益
-    d.unrealized_pl = (q.price - h.avg_cost) * h.shares - estSellCost(h.market, h.symbol, h.shares, q.price, discount);
-    d.pl_percent = pct(d.unrealized_pl, cost);
-    d.cost = cost;
     d.div_total = div;
     d.div_ttm = ttm;
-    d.div_return_percent = pct(d.unrealized_pl + div, cost); // 含股利報酬
-    d.yield_price = pct(ttm, d.market_value); // the last 12 months' dividends, on today's value and on cost
-    d.yield_cost = pct(ttm, cost);
-    d.cost_twd = toTWD(cost, h.currency, rate);
-    d.market_value_twd = toTWD(d.market_value, h.currency, rate);
-    d.unrealized_pl_twd = toTWD(d.unrealized_pl, h.currency, rate);
+    d.div_return_percent = pctOf(d.unrealized_pl + div, cost); // 含股利報酬
+    d.yield_price = pctOf(ttm, d.market_value); // the last 12 months' dividends, on today's value and on cost
+    d.yield_cost = pctOf(ttm, cost);
 
     summary.total_cost_twd += d.cost_twd;
     summary.total_value_twd += d.market_value_twd;
@@ -234,13 +226,13 @@ export async function listHoldings() {
     m.cost += cost;
     m.value += d.market_value;
     m.pl += d.unrealized_pl;
-    m.day += day;
+    m.day += d.day_change;
     m.div += div;
   }
 
-  summary.total_pl_percent = pct(summary.total_pl_twd, summary.total_cost_twd);
+  summary.total_pl_percent = pctOf(summary.total_pl_twd, summary.total_cost_twd);
   const withPercents = (m) => ({
-    ...m, pl_percent: pct(m.pl, m.cost), day_percent: pct(m.day, m.value - m.day) /* vs previous close */, div_return_percent: pct(m.pl + m.div, m.cost),
+    ...m, pl_percent: pctOf(m.pl, m.cost), day_percent: pctOf(m.day, m.value - m.day) /* vs previous close */, div_return_percent: pctOf(m.pl + m.div, m.cost),
   });
   const held = ['TW', 'US'].filter((k) => markets.has(k)).map((k) => markets.get(k));
   summary.markets = held.map(withPercents);
@@ -287,24 +279,31 @@ function listTransactions(req) {
   return txns.slice(0, limit).map(txnJSON);
 }
 
-/** Read and normalize a transaction body (400 on failure). */
-function decodeTxn(req) {
+/** Read and normalize a transaction body (400 on failure): your own, or a managed account's (accountID). */
+export function decodeTxn(req, accountID = null) {
   const b = body(req);
   const txn = { ...b };
   // 2330 alone would be taken for a US stock. Trades already kept under the bare code stay there,
   // so an old position can still be edited and sold.
   const typed = String(txn.symbol || '').trim().toUpperCase();
   const symbol = fullSymbol(typed, txn.market);
-  if (symbol !== typed && !db.where('stock_transactions', (t) => t.symbol === typed).length) {
-    Object.assign(txn, { symbol, market: 'TW', currency: 'TWD' });
+  if (symbol !== typed) {
+    const kept = db.where('stock_transactions', (t) => t.symbol === typed && (t.account_id ?? null) === accountID)[0];
+    Object.assign(txn, kept ? { market: kept.market, currency: kept.currency } : { symbol, market: 'TW', currency: 'TWD' });
   }
   txn.auto_fee = !!b.auto_fee;
   txn.manual_pl = !!b.manual_pl;
   return normalizeTxn(txn);
 }
 
+/** The stored columns of a decoded trade. */
+export const tradeRow = (txn) => ({
+  symbol: txn.symbol, market: txn.market, action: txn.action, shares: txn.shares, price: txn.price,
+  fee: txn.fee, tax: txn.tax, currency: txn.currency, date: txn.date, note: txn.note,
+});
+
 /** Reject a SELL that replay could not match to enough BUYs. */
-function checkCovered(res, id) {
+export function checkCovered(res, id) {
   if (res.uncovered.has(id)) {
     throw badRequest(`賣出股數超過當時持股，缺少 ${fmtShares(res.uncovered.get(id))} 股的買入紀錄`);
   }
@@ -316,10 +315,7 @@ async function recordTransaction(req) {
   applyAutoFee(txn);
 
   return db.transaction(async () => {
-    const row = db.insert('stock_transactions', {
-      symbol: txn.symbol, market: txn.market, action: txn.action, shares: txn.shares, price: txn.price,
-      fee: txn.fee, tax: txn.tax, currency: txn.currency, date: txn.date, realized_pl: 0, note: txn.note,
-    });
+    const row = db.insert('stock_transactions', { ...tradeRow(txn), realized_pl: 0 });
     txn.id = row.id;
     const res = replaySymbol(txn.symbol);
     checkCovered(res, txn.id);
@@ -336,9 +332,7 @@ async function recordTransaction(req) {
 function recordManualSell(txn) {
   if (txn.action !== 'SELL') throw badRequest('manual_pl only applies to SELL');
   const row = db.insert('stock_transactions', {
-    symbol: txn.symbol, market: txn.market, action: 'SELL', shares: txn.shares, price: txn.price,
-    fee: txn.fee, tax: txn.tax, currency: txn.currency, date: txn.date, realized_pl: txn.realized_pl,
-    pl_manual: 1, lots_consumed: 0, note: txn.note,
+    ...tradeRow(txn), realized_pl: txn.realized_pl, pl_manual: 1, lots_consumed: 0,
   });
   txn.id = row.id;
   txn.created_at = '';
@@ -360,8 +354,7 @@ async function updateTransaction(req) {
     // manual SELL keeps its flag and takes realized_pl from the client.
     const manual = old.pl_manual === 1 && txn.action === 'SELL';
     db.update('stock_transactions', id, {
-      symbol: txn.symbol, market: txn.market, action: txn.action, shares: txn.shares, price: txn.price,
-      fee: txn.fee, tax: txn.tax, currency: txn.currency, date: txn.date, note: txn.note,
+      ...tradeRow(txn),
       pl_manual: manual ? 1 : 0,
       realized_pl: manual ? txn.realized_pl : old.realized_pl,
     });
