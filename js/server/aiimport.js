@@ -22,7 +22,7 @@ import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body, isCounted, isDate, round4 } from './util.js';
 import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, expenseTWD, normalizeExpense, unhideCategory, unhideNoteTags, withFxRate } from './expenses.js';
-import { normalizeTxn, applyAutoFee, replaySymbol, ledgerOrder, fmtShares } from './ledger.js';
+import { fullSymbol, normalizeTxn, applyAutoFee, replaySymbol, ledgerOrder, fmtShares } from './ledger.js';
 import { hasProxy } from './market.js';
 import { syncPriceHistory, performance } from './twr.js';
 import { autoFill, insertSnapshot } from './assets.js';
@@ -147,18 +147,6 @@ const ACTION_WORDS = {
   sell: 'SELL', s: 'SELL', 賣: 'SELL', 賣出: 'SELL', 現賣: 'SELL', 普賣: 'SELL',
 };
 
-/** "0050" → "0050.TW" (".TWO" when that symbol is the one already in use); US tickers upper-cased. */
-function normSymbol(v, market) {
-  const s = str(v).toUpperCase().replace(/\s+/g, '');
-  if (!s || /\.(TW|TWO)$/.test(s)) return s;
-  if (market === 'TW' || /^\d{4,6}[A-Z]?$/.test(s)) {
-    const two = `${s}.TWO`;
-    const used = db.findBy('stock_holdings', 'symbol', two) || db.where('stock_transactions', (t) => t.symbol === two).length;
-    return used ? two : `${s}.TW`;
-  }
-  return s;
-}
-
 /** Rows grouped by symbol: Map(symbol → rows), in input order. */
 function bySymbol(rows) {
   const out = new Map();
@@ -197,7 +185,7 @@ const transactions = {
     const action = ACTION_WORDS[str(raw.action).toLowerCase()];
     if (!action) return { error: `看不出是買進還是賣出：${str(raw.action) || '（空白）'}` };
     const market = str(raw.market).toUpperCase();
-    const symbol = normSymbol(raw.symbol, market);
+    const symbol = fullSymbol(str(raw.symbol), market);
     if (!symbol) return { error: '缺少股票代號' };
     const fee = optAmount(raw.fee);
     const tax = optAmount(raw.tax);

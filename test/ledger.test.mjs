@@ -305,3 +305,29 @@ test('選取刪除 then 復原 trades: rows back with their ids and the holding 
   assert.equal(db.get('stock_transactions', sell.id).realized_pl, plBefore);
   assert.equal((await handle('/api/transactions/restore', { method: 'POST', body: JSON.stringify({ rows: del.rows }) })).restored, 0);
 });
+
+test('補登: a bare Taiwan code is 台股, never a US stock; amounts and year totals', async () => {
+  db._reset({});
+  const buy = await call('POST', '/api/transactions', { symbol: '2330', action: 'BUY', shares: 1000, price: 500, fee: 20, tax: 0, date: '2025-03-01' });
+  assert.deepEqual([buy.symbol, buy.market, buy.currency, buy.amount], ['2330.TW', 'TW', 'TWD', 500020]);
+  await call('POST', '/api/transactions', { symbol: '5347.TWO', action: 'BUY', shares: 10, price: 100, date: '2025-03-01' });
+  assert.equal((await call('POST', '/api/transactions', { symbol: '5347', action: 'BUY', shares: 10, price: 100, date: '2025-04-01' })).symbol, '5347.TWO');
+  assert.equal((await call('POST', '/api/transactions', { symbol: 'aapl', action: 'BUY', shares: 2, price: 100, fee: 1, date: '2026-01-02' })).currency, 'USD');
+  const sell = await call('POST', '/api/transactions', { symbol: '2330', action: 'SELL', shares: 1000, price: 600, fee: 30, tax: 1800, date: '2026-02-01' });
+  assert.equal(sell.amount, 598170);
+  assert.ok(Math.abs(sell.return_pct - 98150 / 500020 * 100) < 1e-6);
+  await call('POST', '/api/stocks', { symbol: '0050.TW', shares: 100, avg_cost: 150, date: '2026-01-01' }); // 匯入持倉: not money spent that day
+  const { txnYears } = await import('../js/server/stocks.js');
+  const years = txnYears(await call('GET', '/api/transactions'));
+  assert.deepEqual(years.map((y) => [y.year, y.count, y.money]), [
+    ['2026', 3, [{ currency: 'TWD', bought: 0, sold: 598170 }, { currency: 'USD', bought: 201, sold: 0 }]],
+    ['2025', 3, [{ currency: 'TWD', bought: 502020, sold: 0 }]],
+  ]);
+});
+
+test('trades kept under a bare code from before can still be sold and edited there', async () => {
+  db._reset({});
+  db.insert('stock_transactions', { symbol: '2330', market: 'US', currency: 'USD', action: 'BUY', shares: 10, price: 500, fee: 0, tax: 0, date: '2025-01-02', realized_pl: 0, note: '' });
+  const sell = await call('POST', '/api/transactions', { symbol: '2330', market: 'US', action: 'SELL', shares: 5, price: 600, date: '2025-02-01' });
+  assert.deepEqual([sell.symbol, sell.realized_pl], ['2330', 500]);
+});

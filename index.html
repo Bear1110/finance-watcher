@@ -495,40 +495,42 @@
 
       <!-- Transactions Sub-tab -->
       <div id="subtab-transactions" class="subtab-content">
+        <div class="chart-controls tx-controls">
+          <select id="tx-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderTransactions()"></select>
+        </div>
         <div class="card" id="tx-card">
           <div class="card-header">
             <h3>交易紀錄 <small class="card-meta" id="tx-count"></small></h3>
             <div class="header-actions">
-              <select id="tx-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderTransactions()"></select>
-              <button type="button" id="tx-symbol-chip" class="filter-chip" hidden onclick="setTxSymbol('')" title="看全部股票"></button>
-              <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
               <button class="btn btn-outline btn-sm" onclick="openAIImport('transactions')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
-              <button class="btn btn-primary btn-sm" onclick="openTxModal()">+ 補登交易</button>
+              <button class="btn btn-primary btn-sm" onclick="openTxModal()">+ 補登</button>
             </div>
           </div>
-          <p class="form-hint card-hint">平常買賣在「持倉」按買入／賣出就好；這裡補登過去的交易，點一筆可以修改或刪除；要一次刪很多筆，先選年份或搜尋，再按「選取刪除」勾選。持倉和已實現損益會依日期自動重算。</p>
+          <p class="form-hint card-hint">平常買賣在「持倉」記，這裡補登過去的。點一筆可以改或刪，持倉和損益會重算。</p>
           <div class="list-search">
-            <div class="search-field"><input type="search" id="tx-search" placeholder="搜尋代號、名稱、備註、日期" aria-label="搜尋交易紀錄" oninput="onTxSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
-            <div class="list-search-summary" id="tx-search-summary" hidden></div>
+            <div class="list-search-row">
+              <div class="search-field"><input type="search" id="tx-search" placeholder="搜尋股票、買賣、備註" aria-label="搜尋交易紀錄" oninput="onTxSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+              <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
+            </div>
+            <div class="list-search-summary"><button type="button" id="tx-symbol-chip" class="filter-chip" hidden onclick="setTxSymbol('')" title="看全部股票"></button> <span id="tx-search-summary"></span></div>
           </div>
           <div class="select-bar"></div>
           <div class="table-wrap">
-            <table class="m-list">
+            <table class="m-list tx-table">
               <thead>
                 <tr>
-                  <th data-m="top" class="sel-col" aria-label="選取"></th>
-                  <th data-m="top">日期</th>
-                  <th data-m="top">股票</th>
-                  <th data-m="top">買賣</th>
-                  <th>股數</th>
-                  <th>價格</th>
-                  <th title="手續費＋證交稅">費用</th>
-                  <th data-m="end">已實現損益</th>
-                  <th data-m="wide">備註</th>
+                  <th data-m="sel" class="sel-col" aria-label="選取"></th>
+                  <th data-m="date">日期</th>
+                  <th data-m="sym">股票</th>
+                  <th data-m="qty">股數 @ 價格</th>
+                  <th data-m="amt" title="買進：成交金額＋手續費。&#10;賣出：扣掉手續費和證交稅後拿到的。">金額 ⓘ</th>
+                  <th data-m="fee" title="手續費＋證交稅">費用 ⓘ</th>
+                  <th data-m="pl">已實現損益</th>
+                  <th data-m="note">備註</th>
                 </tr>
               </thead>
               <tbody id="tx-body">
-                <tr><td colspan="9" class="empty-state">載入中...</td></tr>
+                <tr><td colspan="8" class="empty-state">載入中...</td></tr>
               </tbody>
             </table>
           </div>
@@ -795,12 +797,14 @@
               <option value="amount">依金額</option>
             </select>
             <button type="button" id="exp-cat-chip" class="filter-chip" style="display:none" onclick="setCategoryFilter(null)" title="清除分類篩選"></button>
-            <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
             <button class="btn btn-outline btn-sm" onclick="openAIImport('expenses')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
           </div>
         </div>
         <div class="list-search">
-          <div class="search-field"><input type="search" id="exp-search" placeholder="搜尋備註、#標籤、金額（不限月份）" aria-label="搜尋收支紀錄" oninput="onExpenseSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+          <div class="list-search-row">
+            <div class="search-field"><input type="search" id="exp-search" placeholder="搜尋備註、#標籤、金額（不限月份）" aria-label="搜尋收支紀錄" oninput="onExpenseSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+            <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
+          </div>
           <div class="list-search-summary" id="exp-search-summary" hidden></div>
         </div>
         <div class="select-bar"></div>
@@ -1590,7 +1594,7 @@
         <button type="submit" form="tx-form" class="btn btn-primary btn-sm modal-header-save">儲存</button>
         <button class="modal-close" onclick="closeModal('modal-tx')">&times;</button>
       </div>
-      <form id="tx-form" onsubmit="return guardSubmit(event, submitTransaction)">
+      <form id="tx-form" oninput="updateTxForm()" onchange="updateTxForm()" onsubmit="return guardSubmit(event, submitTransaction)">
         <div class="form-group">
           <label>買賣</label>
           <select name="action" required data-segmented aria-label="買賣">
@@ -1600,7 +1604,9 @@
         </div>
         <div class="form-group">
           <label>股票代號</label>
-          <input type="text" name="symbol" required placeholder="例如 2330.TW、AAPL" autocapitalize="characters">
+          <input type="text" name="symbol" required placeholder="例如 2330、AAPL" autocapitalize="characters" autocomplete="off" list="tx-symbols">
+          <datalist id="tx-symbols"></datalist>
+          <p class="form-hint">台股打代號就好；上櫃請加 .TWO，例如 5347.TWO。</p>
         </div>
         <div class="form-group">
           <label>日期</label>
@@ -1615,16 +1621,19 @@
           <input type="number" name="price" required min="0" step="any" inputmode="decimal">
         </div>
         <div class="form-group">
-          <label>手續費</label>
-          <input data-calc name="fee" value="0">
+          <label class="inline-check"><input type="checkbox" name="auto_fee" checked> 自動估算台股手續費和證交稅</label>
         </div>
-        <div class="form-group">
-          <label>證交稅</label>
-          <input data-calc name="tax" value="0">
+        <div id="tx-fees">
+          <div class="form-group">
+            <label>手續費</label>
+            <input data-calc name="fee" value="0">
+          </div>
+          <div class="form-group">
+            <label>證交稅</label>
+            <input data-calc name="tax" value="0">
+          </div>
         </div>
-        <div class="form-group">
-          <label class="inline-check"><input type="checkbox" name="auto_fee" checked> 台股自動估算手續費／證交稅（兩者都填 0 時）</label>
-        </div>
+        <p class="form-hint tx-amount" id="tx-amount"></p>
         <div class="form-group">
           <label>備註</label>
           <input type="text" name="note" placeholder="選填">

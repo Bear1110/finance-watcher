@@ -55,7 +55,7 @@ function onRowOpen(box, open, key = 'sel') {
 }
 
 /**
- * 選取刪除 on a list (交易紀錄, 收支明細). The card has button.select-btn (span.select-btn-label) in its header
+ * 選取刪除 on a list (交易紀錄, 收支明細). The card has button.select-btn (span.select-btn-label) beside the search box
  * and an empty div.select-bar above the list (filled here); each listed row has data-sel="<id>" and a .sel-box.
  * The card's .selecting class is the mode: it shows the boxes and the bar (css).
  * render() lists the rows and calls list(records); open(id) is a tap outside the mode;

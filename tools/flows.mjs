@@ -556,6 +556,54 @@ await flow('損益頁：市場、年度、排序、點一檔', async (page) => {
   ];
 }, { width: 390, touch: true, data: realizedData });
 
+await flow('交易頁：每年合計、搜尋、補登台股代號、選取', async (page) => {
+  await page.evaluate(() => goToTab('stocks', 'transactions'));
+  await page.waitForSelector('#tx-body tr[data-sel]');
+  const years = await page.locator('#tx-body .tx-year').allInnerTexts();
+  const rows = await page.locator('#tx-body tr[data-sel]').count();
+  await page.fill('#tx-search', '賣');
+  await page.waitForFunction(() => /找到/.test(document.getElementById('tx-search-summary').textContent)); // typing is debounced
+  const sells = await page.locator('#tx-body tr[data-sel]').count();
+  const summary = await page.locator('#tx-search-summary').innerText();
+  await page.fill('#tx-search', '');
+  await page.evaluate(() => window.openTxModal());
+  const feesHidden = !(await page.locator('#tx-fees').isVisible());
+  await page.fill('#tx-form [name=symbol]', 'AAPL');
+  const feesForUS = await page.locator('#tx-fees').isVisible();
+  await page.fill('#tx-form [name=shares]', '10');
+  await page.fill('#tx-form [name=price]', '100');
+  await page.fill('#tx-form [name=fee]', '5');
+  await page.locator('#modal-tx').getByRole('radio', { name: '賣出' }).click();
+  const sellPreview = await page.locator('#tx-amount').innerText();
+  await page.locator('#modal-tx').getByRole('radio', { name: '買入' }).click();
+  await page.fill('#tx-form [name=fee]', 'abc'); // then hidden again: must not block saving
+  await page.fill('#tx-form [name=symbol]', '2330');
+  await page.fill('#tx-form [name=shares]', '1000');
+  await page.fill('#tx-form [name=price]', '500');
+  const preview = await page.locator('#tx-amount').innerText();
+  await page.locator('#tx-form').evaluate((f) => f.requestSubmit());
+  await page.waitForSelector('#modal-tx[open]', { state: 'detached' });
+  const added = await page.evaluate(async () => (await window.LocalAPI.handle('/api/transactions', { method: 'GET' })).sort((a, b) => b.id - a.id)[0]);
+  await page.locator('#tx-card .select-btn').click();
+  await page.locator('#tx-body tr[data-sel]').first().click();
+  const picked = await page.locator('#tx-body tr.selected').count();
+  const opened = await page.locator('#modal-tx[open]').count();
+  await page.evaluate(() => goToTab('expenses'));
+  await page.fill('#exp-search', '沒有這種東西');
+  const none = page.locator('#exp-search-summary', { hasText: '找到 0 筆' });
+  await none.waitFor({ timeout: 5000 }).catch(() => {});
+  return [
+    [years.length > 0 && years.every((y) => /\d{4}[\s\S]*筆/.test(y)), `每年一個標題（${years.length} 年）`],
+    [sells > 0 && sells < rows && summary.includes(`找到 ${sells} 筆`), `搜尋「賣」只剩賣出（${sells}／${rows}）`],
+    [feesHidden && feesForUS, '台股自動估費用時不顯示手續費欄，美股才顯示'],
+    [sellPreview.includes('實拿') && sellPreview.includes('995'), `改成賣出，金額跟著變（${sellPreview}）`],
+    [preview.includes('500,000'), `打完就看到金額（${preview}）`],
+    [await none.isVisible(), '收支搜尋找不到時，看得到「找到 0 筆」'],
+    [added.symbol === '2330.TW' && added.currency === 'TWD' && added.fee > 0, `只打 2330 會記成台股（${added.symbol} ${added.currency}）`],
+    [picked === 1 && !opened, '選取時點一筆是勾選，不會開視窗'],
+  ];
+});
+
 await flow('持倉：排序、點一檔看細節', async (page) => {
   await page.evaluate(() => goToTab('stocks', 'holdings'));
   const row = page.locator('#holdings-body tr[data-symbol]');

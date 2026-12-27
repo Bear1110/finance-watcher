@@ -2,8 +2,8 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { storedUSDTWDRate, toTWD, daysBetween } from './util.js';
-import { listSnapshots, afterSnapshot, tradeCash, carriedCash, netWorthOf } from './assets.js';
+import { storedUSDTWDRate, toTWD, daysBetween, tradeCash } from './util.js';
+import { listSnapshots, afterSnapshot, carriedCash, netWorthOf } from './assets.js';
 import { listHoldings } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
 import { portfolioStats } from './portfolio.js';

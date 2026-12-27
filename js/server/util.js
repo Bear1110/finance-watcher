@@ -85,6 +85,11 @@ export function normalizeSymbolMarket(obj) {
   return obj;
 }
 
+/** Cash a trade moves, in its own currency: a buy pays price + fee, a sell gets price − fee − tax. */
+export const tradeCash = (t) => (t.action === 'BUY'
+  ? -(t.shares * t.price + (t.fee || 0))
+  : t.shares * t.price - (t.fee || 0) - (t.tax || 0));
+
 /** 'YYYY-MM-DD HH:MM:SS' in local time. */
 export function fmtLocal(d) {
   const p = (n) => String(n).padStart(2, '0');

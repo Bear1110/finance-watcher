@@ -1920,6 +1920,9 @@ body[data-tab="expenses"] .fab { display: flex; }
 /* Search box above a list (收支明細, 交易紀錄) */
 .list-search { margin-bottom: 8px; }
 .list-search input { width: 100%; }
+/* the box with 選取刪除 beside it */
+.list-search-row { display: flex; align-items: center; gap: 8px; }
+.list-search-row .search-field { flex: 1; min-width: 0; }
 /* Our own ✕ (the browser's is tiny, has no pointer, and differs per browser); hidden while empty */
 .search-field { position: relative; }
 .search-field input { padding-right: 40px; }
@@ -1935,6 +1938,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 @media (hover: hover) { .search-clear:hover { color: var(--text-primary); } } /* same look as the dialogs' ✕ (.modal-close) */
 .search-clear svg { width: 16px; height: 16px; }
 .search-field input:placeholder-shown + .search-clear { display: none; }
+#tx-card .list-search-summary:not(:has(> :not([hidden], :empty))) { display: none; }
 .list-search-summary { margin-top: 6px; font-size: 0.85rem; color: var(--text-secondary); }
 .exp-day {
   display: flex;
@@ -2304,6 +2308,34 @@ div > .inline-edit:only-child { padding-left: 0; }
 
 /* 交易紀錄: tap a row to edit / delete it in the modal (cursor: the [title] rule) */
 .tx-row:focus-visible, .tab-btn:focus-visible { outline: var(--focus-outline); outline-offset: -2px; } /* inside a clipping box */
+/* 交易紀錄: a header per year. Phones: two short lines a trade and the note, the fee is in the edit window */
+.tx-controls { margin-bottom: 16px; }
+.tx-amount { margin: -4px 0 14px; }
+.tx-amount:empty { display: none; }
+.tx-year { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; font-variant-numeric: tabular-nums; }
+.tx-year small { font-size: 0.82rem; font-weight: 400; color: var(--text-secondary); }
+@media (max-width: 599px) {
+  .tx-table.m-list tr[data-sel] {
+    display: grid; gap: 4px 0;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "sel sym sym amt" "sel date qty pl" "sel note note note";
+  }
+  .tx-table.m-list tr::after { content: none; }
+  .tx-table .tx-row.selected { background: var(--red-bg); }
+  .tx-table .tx-row.selected td { background: none; }
+  .tx-table.m-list td[data-m] { margin: 0; }
+  .tx-table td[data-m="sel"] { grid-area: sel; align-self: center; padding-right: 10px; }
+  .tx-table td[data-m="sym"] { grid-area: sym; font-size: 0.95rem; }
+  .tx-table td[data-m="amt"] { grid-area: amt; font-size: 0.95rem; font-weight: 600; }
+  .tx-table td[data-m="date"] { grid-area: date; padding-right: 10px; }
+  .tx-table td[data-m="qty"] { grid-area: qty; }
+  .tx-table td[data-m="pl"] { grid-area: pl; }
+  .tx-table td:is([data-m="amt"], [data-m="pl"]) { text-align: right; padding-left: 10px; }
+  .tx-table td:is([data-m="date"], [data-m="qty"], [data-m="note"]) { color: var(--text-secondary); }
+  .tx-table td[data-m="note"] { grid-area: note; }
+  .tx-table td[data-m="fee"] { display: none; }
+  .tx-table .market-group-header td { padding: 8px 10px; background: var(--accent-subtle); }
+}
 /* 選取刪除 (ListSelect in ui/lists.js): the boxes and the bar only while the card is .selecting */
 .card:not(.selecting) .sel-col,
 .card:not(.selecting) .sel-box,

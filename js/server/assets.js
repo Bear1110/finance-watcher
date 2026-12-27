@@ -2,7 +2,7 @@
 
 import * as db from './db.js';
 import { route } from './router.js';
-import { badRequest, body, refreshAndPersistRate, cmp, storedUSDTWDRate } from './util.js';
+import { badRequest, body, refreshAndPersistRate, cmp, storedUSDTWDRate, tradeCash } from './util.js';
 import { amountField } from './amount.js';
 import { portfolioValues } from './stocks.js';
 import { performance } from './twr.js';
@@ -109,11 +109,6 @@ export function netWorthSeries({ dates, value, fx }, snaps, includeOther = true)
       stocks: value.TW[i] + value.US[i], other: includeOther ? s.other_assets || 0 : 0 }));
   });
 }
-
-/** Cash a trade moves, in its own currency: a buy pays price + fee, a sell gets price − fee − tax. */
-export const tradeCash = (t) => (t.action === 'BUY'
-  ? -(t.shares * t.price + (t.fee || 0))
-  : t.shares * t.price - (t.fee || 0) - (t.tax || 0));
 
 /**
  * The latest snapshot's cash carried forward by what the app records since: own trades

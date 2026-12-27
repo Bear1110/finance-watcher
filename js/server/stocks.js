@@ -8,9 +8,9 @@ import { fetchQuotes, invalidateCache, lastFetchTime } from './market.js';
 import { dividendsBySymbol } from './dividends.js';
 import {
   HttpError, badRequest, body, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD, fmtLocal, round2, cmp, sellCostBasis, sellReturnPct, isBonusShares,
-  daysBetween,
+  daysBetween, tradeCash,
 } from './util.js';
-import { replaySymbol, normalizeTxn, applyAutoFee, uncoveredWarnings, fmtShares } from './ledger.js';
+import { fullSymbol, replaySymbol, normalizeTxn, applyAutoFee, uncoveredWarnings, fmtShares } from './ledger.js';
 import { estSellCost } from './lots.js';
 import { amountField } from './amount.js';
 
@@ -30,11 +30,15 @@ export function holdingDetail(h) {
   };
 }
 
+/** The money that changed hands (own currency): a buy with its fee, a sell after fee and tax. */
+export const tradeAmount = (t) => round2(Math.abs(tradeCash(t)));
+
 /** Transaction as the API returns it (auto_fee/manual_pl/bonus/account_id omitted when empty). */
 export function txnJSON(t) {
   const out = {
     id: t.id, symbol: t.symbol, market: t.market, action: t.action,
     shares: t.shares, price: t.price, fee: t.fee, tax: t.tax,
+    amount: tradeAmount(t),
   };
   if (t.auto_fee) out.auto_fee = true;
   if (t.manual_pl) out.manual_pl = true;
@@ -44,20 +48,36 @@ export function txnJSON(t) {
     currency: t.currency, date: t.date, realized_pl: t.realized_pl,
     note: t.note ?? '', created_at: t.created_at ?? '',
   });
+  if (t.action === 'SELL') out.return_pct = sellReturnPct(t);
   if (t.account_id != null) out.account_id = t.account_id;
   return out;
 }
 
-/** Returns [twValueTWD, usValueTWD, totalValueTWD] of self holdings at live prices. */
 /**
  * Totals of the trades the page shows (search results): count, buys, sells, and for a single stock
- * the shares they add up to (bought − sold; null when several stocks are mixed).
+ * the shares they add up to (bought − sold; null when several stocks are mixed). `money`: paid for buys and
+ * got from sells per currency, 匯入持倉 left out (its cost is an average, not a purchase of that day).
  */
 export function txnListSummary(list) {
   const buys = list.filter((t) => t.action === 'BUY').length;
   const oneStock = new Set(list.map((t) => t.symbol)).size === 1;
   const net = oneStock ? list.reduce((sum, t) => sum + (t.action === 'BUY' ? t.shares : -t.shares), 0) : null;
-  return { count: list.length, buys, sells: list.length - buys, net_shares: net };
+  const money = ['TWD', 'USD'].map((currency) => {
+    const sum = (action) => list.reduce((s, t) => (t.currency === currency && t.action === action && !t.transfer ? s + t.amount : s), 0);
+    return { currency, bought: sum('BUY'), sold: sum('SELL') };
+  }).filter((m) => m.bought || m.sold);
+  return { count: list.length, buys, sells: list.length - buys, net_shares: net, money };
+}
+
+/** The trades grouped by year, in the order given: [{ year, list, ...txnListSummary }]. */
+export function txnYears(list) {
+  const years = new Map();
+  for (const t of list) {
+    const y = (t.date || '').slice(0, 4);
+    if (!years.has(y)) years.set(y, []);
+    years.get(y).push(t);
+  }
+  return [...years].map(([year, l]) => ({ year, list: l, ...txnListSummary(l) }));
 }
 
 /** 上次買: a real purchase, not 配股 (price 0) or 匯入持倉 (its date is when it was typed in, not bought). */
@@ -239,7 +259,7 @@ async function addHolding(req) {
   const b = body(req);
   // Importing a position is recorded as a BUY, so holdings always derive from trades.
   const txn = normalizeTxn({
-    symbol: b.symbol, market: b.market, action: 'BUY',
+    symbol: fullSymbol(b.symbol, b.market), market: b.market, action: 'BUY',
     shares: b.shares, price: amountField(b.avg_cost, '均價'), currency: b.currency, // e.g. 總成本÷股數
     date: b.date, note: b.note,
   });
@@ -271,6 +291,13 @@ function listTransactions(req) {
 function decodeTxn(req) {
   const b = body(req);
   const txn = { ...b };
+  // 2330 alone would be taken for a US stock. Trades already kept under the bare code stay there,
+  // so an old position can still be edited and sold.
+  const typed = String(txn.symbol || '').trim().toUpperCase();
+  const symbol = fullSymbol(typed, txn.market);
+  if (symbol !== typed && !db.where('stock_transactions', (t) => t.symbol === typed).length) {
+    Object.assign(txn, { symbol, market: 'TW', currency: 'TWD' });
+  }
   txn.auto_fee = !!b.auto_fee;
   txn.manual_pl = !!b.manual_pl;
   return normalizeTxn(txn);

@@ -7,6 +7,9 @@ const _namesAsked = new Set(); // shown symbols that had no name (looked up once
 /** Yahoo's .TW / .TWO suffixes mean 台股. */
 const isTW = (s) => /\.TWO?$/.test(s);
 
+/** Market of a symbol being typed: a 台股 code starts with a digit and may lack its suffix (the server adds it). */
+const typedMarket = (s) => (/^[A-Z]/i.test(s.trim()) ? 'US' : 'TW');
+
 /** 台股 code without the .TW / .TWO suffix (2330.TW → 2330); other symbols unchanged. */
 const symCode = (s) => String(s || '').replace(/\.TWO?\b/g, '');
 

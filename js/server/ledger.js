@@ -145,6 +145,18 @@ export function replaySymbol(symbol) {
   return res;
 }
 
+/** "0050" → "0050.TW" (".TWO" when that symbol is the one already in use); US tickers upper-cased. */
+export function fullSymbol(v, market) {
+  const s = String(v ?? '').toUpperCase().replace(/\s+/g, '');
+  if (!s || /\.(TW|TWO)$/.test(s)) return s;
+  if (market === 'TW' || /^\d{4,6}[A-Z]?$/.test(s)) {
+    const two = `${s}.TWO`;
+    const used = db.findBy('stock_holdings', 'symbol', two) || db.where('stock_transactions', (t) => t.symbol === two).length;
+    return used ? two : `${s}.TW`;
+  }
+  return s;
+}
+
 /** Validate and fill defaults (mutates txn). Throws 400 with a user-facing message. */
 export function normalizeTxn(txn) {
   normalizeSymbolMarket(txn);

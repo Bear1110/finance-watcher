@@ -254,15 +254,8 @@ async function submitHolding(e) {
   e.preventDefault();
   const form = e.target;
   const market = form.querySelector('[name="market"]').value;
-  let symbol = form.querySelector('[name="symbol"]').value.trim().toUpperCase();
-
-  // Auto-append .TW for Taiwan stocks if not already present
-  if (market === 'TW' && !symbol.endsWith('.TW') && !symbol.endsWith('.TWO')) {
-    symbol = symbol + '.TW';
-  }
-
   const data = {
-    symbol,
+    symbol: form.querySelector('[name="symbol"]').value.trim(), // the server adds .TW / .TWO to a 台股 code
     market,
     shares: Number(form.querySelector('[name="shares"]').value),
     avg_cost: form.querySelector('[name="avg_cost"]').value, // may be 總成本÷股數: the server works it out
@@ -347,7 +340,7 @@ async function submitTrade(e) {
     if (data.action === 'SELL' && result && result.realized_pl != null) {
       resultBox.style.display = 'block';
       resultBox.className = 'tx-result-box success';
-      resultBox.innerHTML = `賣出完成！已實現損益: <strong class="${plClass(result.realized_pl)}">${fmtTWD(result.realized_pl)}</strong>`;
+      resultBox.innerHTML = `賣出完成！已實現損益 <strong>${plSpan(result.realized_pl, v => fmtPLCur(v, result.currency))}</strong>`;
       showToast(`${stockText(data.symbol)} 賣出 ${data.shares} 股完成`, 'success');
     } else {
       showToast(`${stockText(data.symbol)} 買入 ${data.shares} 股完成`, 'success');
