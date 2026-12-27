@@ -78,9 +78,13 @@ const refreshCalcInputs = (root) => root.querySelectorAll('input[data-calc]').fo
 /** A calc field's number for the page's own hints (NaN when empty or unreadable). */
 const calcValue = (input) => calcOf(input.value.trim()).value ?? NaN;
 
+/** The markup only says data-calc: text (a sum isn't a number), number pad on phones, no autofill. Rows drawn by code call it too. */
+function setupCalcInputs(root) {
+  for (const i of root.querySelectorAll('input[data-calc]')) Object.assign(i, { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+}
+
 function initCalcInputs() {
-  // The markup only says data-calc: text (a sum isn't a number), number pad on phones, no autofill
-  for (const i of document.querySelectorAll('input[data-calc]')) Object.assign(i, { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
+  setupCalcInputs(document);
   const isCalc = (e) => e.target.matches?.('input[data-calc]');
   document.addEventListener('input', (e) => { if (isCalc(e)) updateCalcInput(e.target, true); });
   // Leaving the field (a tap elsewhere) takes the focus on mousedown, before that tap's click. Changing

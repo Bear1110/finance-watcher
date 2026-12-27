@@ -17,41 +17,54 @@ import { getProfile, missing, LABELS, CHOICES, BIG_EXPENSE_YEARS } from './profi
 
 // ---------------------------------------------------------------- data for the prompt
 
-export async function generateAutoPrompt(sections) {
-  if (!Array.isArray(sections) || sections.length === 0) {
-    sections = ['assets', 'portfolio', 'realized', 'expenses'];
-  }
-  const set = new Set(sections);
+/** Every section's numbers; each source that can't be read only drops its own part. */
+async function gatherData() {
   const soft = (p) => p.catch(() => null); // a missing quote proxy only drops that part
   const overviewP = soft(buildOverview());
   const namesP = soft(refreshNames(ownSymbols())); // names not looked up yet, so the prompt has them like the pages
   const [built, perf, xirr, lookthrough] = await Promise.all([
     overviewP,
-    set.has('portfolio') ? soft(performance()) : null,
-    set.has('portfolio') ? soft(xirrHandler()) : null,
+    soft(performance()),
+    soft(xirrHandler()),
     // Reuses the overview's holdings instead of listing (and quoting) them again
-    set.has('portfolio') ? overviewP.then((b) => b && soft(lookThroughData(b.stocks.holdings))) : null,
+    overviewP.then((b) => b && soft(lookThroughData(b.stocks.holdings))),
   ]);
-  // The data check reads only the cached price history (no network); performance() above
-  // refreshes it, so run the check after (without the portfolio section it uses what is cached).
+  // The data check reads the cached price history; performance() above refreshes it, so run the check after.
   const checks = await soft(check());
   await namesP;
   const { overview = null, stocks = null, portfolio = null } = built || {};
-  return generateFinancialPrompt({
-    sections: set,
-    names: allNames(),
-    profile: getProfile(),
+  return {
     rate: storedUSDTWDRate(),
     overview,
-    holdings: set.has('portfolio') ? stocks : null,
-    portfolio: set.has('portfolio') ? portfolio : null,
+    holdings: stocks,
+    portfolio,
     perf,
     xirr,
     lookthrough,
-    realized: set.has('realized') ? summarizeRealized() : null,
-    spending: set.has('expenses') ? spendingForPrompt(allRecords(), db.today()) : null,
+    realized: summarizeRealized(),
+    spending: spendingForPrompt(allRecords(), db.today()),
     warnings: ((checks && checks.checks) || []).filter((c) => c.level === 'warn').map((c) => c.title),
-  });
+  };
+}
+
+let _gathered = null; // the last gatherData()
+
+/** reuse: only the ticks or 關於你 changed since the last prompt, so its numbers are written out again as they are. */
+async function generateAutoPrompt(sections, reuse) {
+  if (!reuse || !_gathered) _gathered = gatherData();
+  const mine = _gathered;
+  try {
+    const data = await mine;
+    return generateFinancialPrompt({
+      ...data,
+      sections: Array.isArray(sections) && sections.length ? new Set(sections) : null,
+      names: allNames(),
+      profile: getProfile(),
+    });
+  } catch (err) {
+    if (_gathered === mine) _gathered = null; // don't hand a failure out again
+    throw err;
+  }
 }
 
 // ---------------------------------------------------------------- prompt text
@@ -389,11 +402,15 @@ export function generateFinancialPrompt(data) {
   return sb;
 }
 
+/** The prompt with the user's own question at the end (the page adds it as they type). */
+export const addQuestion = (prompt, question) => (question.trim()
+  ? `${prompt}\n# 使用者特別想問\n\n請在回覆的最前面先直接回答，再做上面的分析：\n${question.trim()}\n` : prompt);
+
 // ---------------------------------------------------------------- routes
 
 route('POST', '/api/llm/prompt', async (req) => {
   let r = {};
   try { r = body(req); } catch { /* a malformed body means no options */ }
-  return { prompt: await generateAutoPrompt(r.sections) };
+  return { prompt: await generateAutoPrompt(r.sections, r.reuse) };
 });
 

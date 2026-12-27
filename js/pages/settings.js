@@ -255,3 +255,28 @@ function initUpDown() {
   try { saved = localStorage.getItem('upDown'); } catch (e) { /* ignore */ }
   setUpDown(saved || 'green-up');
 }
+
+/** Delete every self-account trade and holding (before re-importing full statements). */
+async function clearStockData() {
+  const market = document.getElementById('clear-stock-market').value;
+  const name = { TW: '台股', US: '美股', ALL: '台股與美股' }[market];
+  try {
+    const c = await api('/api/stocks/clear', { method: 'POST', body: JSON.stringify({ market, dry: true }) });
+    // An older copy of the delete code (mixed versions right after a deploy) ignores `market`
+    if (c.market !== market) return showToast('網頁版本不一致，沒有刪除任何東西：請重新整理後再試', 'error');
+    if (!c.transactions && !c.holdings) return showToast(`沒有${name}的交易或持倉可以清除`, 'info');
+    const kept = `${market === 'ALL' ? '' : `${market === 'TW' ? '美股' : '台股'}、`}股利、資產快照、收支、代管帳戶不受影響。`;
+    const sure = await confirmTyped({
+      title: `清除${name}交易與持倉`,
+      items: [`刪除自己帳戶${name}的 <strong>${c.transactions}</strong> 筆交易（含匯入持倉、歷史損益）與 <strong>${c.holdings}</strong> 檔持倉`,
+        '試算表上的這些資料也會一起刪除，無法復原', kept],
+      note: '建議先到「備份與危險區」下載備份。',
+      word: '清除',
+    });
+    if (!sure) return;
+    await api('/api/stocks/clear', { method: 'POST', body: JSON.stringify({ market, expect: { transactions: c.transactions, holdings: c.holdings } }) });
+    showToast(`已清除 ${c.transactions} 筆交易、${c.holdings} 檔持倉`, 'success');
+  } catch (err) {
+    showToast('清除失敗: ' + err.message, 'error');
+  }
+}

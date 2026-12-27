@@ -996,106 +996,118 @@
       </div>
     </section>
 
-    <!-- ==================== LLM TAB ==================== -->
+    <!-- ==================== AI 分析 ==================== -->
+    <!-- A prompt from the user's own numbers for the AI they use (js/pages/ai.js, 關於你: js/pages/profile.js) -->
     <section id="tab-llm" class="tab-content">
       <button type="button" class="back-link" onclick="goBack()"></button>
-      <!-- 關於你: only the user knows these; they go into the prompt (js/server/profile.js) -->
-      <div class="card profile-card" id="profile-card" style="margin-bottom:20px">
-        <button type="button" class="profile-head" id="profile-head" onclick="toggleProfile()" aria-expanded="false" aria-controls="profile-form">
-          <h3>關於你</h3>
-          <span class="profile-count" id="profile-count"></span>
-          <span class="profile-saved" id="profile-saved" aria-live="polite"></span>
-          <span class="profile-chevron" aria-hidden="true">›</span>
-        </button>
-        <div class="profile-summary" id="profile-summary"></div>
-        <div class="profile-form" id="profile-form" hidden>
-          <p class="form-hint card-hint">只有你知道的資料，填了會一起放進提示詞，AI 就不用猜或每次問。都可以不填；改完自動儲存。</p>
-          <div class="settings-row">
-            <div><strong>出生年份</strong><p class="form-hint" id="pf-age-hint">用來判斷投資期限</p></div>
-            <label class="settings-input"><input type="number" class="input-sm" data-pf="birth_year" min="1900" step="1" placeholder="例如 1996"> 年</label>
+      <div class="page-head"><h2>AI 分析</h2></div>
+      <div class="grid-2 cards-top">
+        <div class="card">
+          <div class="card-header"><h3>請 AI 看我的財務</h3></div>
+          <p class="form-hint card-hint">把你的數字整理成一段提示詞，交給你常用的 AI。你按下面的按鈕，才會交給那個 AI。</p>
+          <div class="check-grid" id="ai-sections" role="group" aria-label="要給 AI 看的資料" onchange="onAISectionsChange()">
+            <label class="llm-check"><input type="checkbox" value="assets" checked>
+              <span class="check-text"><strong>資產</strong><small>淨資產、現金和股票的比例、每年怎麼成長</small></span></label>
+            <label class="llm-check"><input type="checkbox" value="portfolio" checked>
+              <span class="check-text"><strong>持股與績效</strong><small>每檔持股、集中度、股利、跟大盤比</small></span></label>
+            <label class="llm-check"><input type="checkbox" value="realized" checked>
+              <span class="check-text"><strong>已賣出的損益</strong><small>賺賠、勝率、賺的時候和賠的時候差多少</small></span></label>
+            <label class="llm-check"><input type="checkbox" value="expenses" checked>
+              <span class="check-text"><strong>收支</strong><small>今年花在哪、跟過去比、現金可撐幾個月</small></span></label>
           </div>
-          <div class="settings-row">
-            <div><strong>稅後月收入</strong><p class="form-hint">大約即可；年終或獎金另外填</p></div>
-            <div class="profile-inputs">
-              <label class="settings-input">NT$ <input type="number" class="input-sm" data-pf="income" min="0" step="1000" placeholder="每月"></label>
-              <label class="settings-input">年終 NT$ <input type="number" class="input-sm" data-pf="bonus" min="0" step="10000" placeholder="每年，選填"></label>
+          <div class="form-group ai-question">
+            <label for="ai-question">想特別問什麼（選填）</label>
+            <textarea id="ai-question" rows="2" maxlength="500" placeholder="例如：現金是不是放太多？" oninput="onAIQuestionInput()"></textarea>
+          </div>
+          <p class="form-hint" id="ai-problem" role="status" hidden></p>
+          <div id="ai-ready">
+            <div class="ai-actions" data-prompt="ai-prompt"></div>
+            <p class="form-hint" id="ai-edited" hidden>你改過提示詞，上面的選擇不會再更動它。<button type="button" class="inline-edit" onclick="setAnalysisEdited(false)">重新產生</button></p>
+            <details class="fold">
+              <summary>看提示詞<span id="ai-prompt-size"></span></summary>
+              <textarea id="ai-prompt" rows="12" aria-label="財務分析提示詞" oninput="setAnalysisEdited(true)"></textarea>
+            </details>
+          </div>
+        </div>
+
+        <!-- 關於你: only the user knows these; they go into the prompt (js/server/profile.js) -->
+        <div class="card">
+          <div class="card-header">
+            <h3>關於你 <small class="card-meta" id="profile-count"></small></h3>
+            <div class="header-actions">
+              <span class="profile-saved" id="profile-saved" aria-live="polite"></span>
+              <button type="button" class="btn btn-outline btn-sm" id="profile-toggle" onclick="setProfileOpen(!profileOpen())" aria-expanded="false" aria-controls="profile-form">填寫</button>
             </div>
           </div>
-          <div class="settings-row">
-            <div><strong>每月生活費</strong><p class="form-hint">跟設定頁同一個值；也用來算總覽的「現金可撐幾個月」</p></div>
-            <label class="settings-input">NT$ <input type="number" class="input-sm" data-pf="monthly_expense" id="pf-living" min="0" step="1000"></label>
-          </div>
-          <div class="settings-row">
-            <div><strong>收入穩定度</strong></div>
-            <div class="profile-chips" data-pf-chips="stability"></div>
-          </div>
-          <div class="settings-row">
-            <div><strong>投資目標</strong></div>
-            <div class="profile-chips" data-pf-chips="goal"></div>
-          </div>
-          <div class="settings-row">
-            <div><strong>可接受的最大跌幅</strong><p class="form-hint" id="pf-dd-hint">淨資產跌這麼多，你還能照常投入、不會賣出</p></div>
-            <label class="settings-input">− <input type="number" class="input-sm" data-pf="max_drawdown" min="1" max="100" step="5" placeholder="例如 30"> %</label>
-          </div>
-          <div class="settings-row profile-big">
-            <div><strong>未來大筆支出</strong><p class="form-hint">買房頭期款、結婚、換車、進修等；這筆錢不適合承擔股票風險</p></div>
-            <div class="profile-big-list">
-              <div id="pf-big-rows"></div>
-              <div class="profile-big-actions">
-                <button type="button" class="btn btn-outline btn-sm" onclick="addBigExpense()">＋ 新增</button>
-                <label class="inline-check"><input type="checkbox" id="pf-big-none" onchange="setNoBigExpense(this.checked)"> 未來 5 年沒有</label>
+          <p class="form-hint card-hint">只有你知道的事，會一起放進提示詞，AI 就不用猜。都可以不填，改完自動儲存。</p>
+          <div id="profile-summary"></div>
+          <div id="profile-form" hidden>
+            <div class="settings-row">
+              <div><strong>出生年份</strong><p class="form-hint" id="pf-age-hint">用來判斷投資期限</p></div>
+              <label class="settings-input"><input type="number" class="input-sm" data-pf="birth_year" min="1900" step="1" placeholder="例如 1996"> 年</label>
+            </div>
+            <div class="settings-row">
+              <div><strong>稅後月收入</strong><p class="form-hint">大約即可；年終或獎金另外填</p></div>
+              <div class="profile-inputs">
+                <label class="settings-input">NT$ <input data-calc class="input-sm" data-pf="income" placeholder="每月"></label>
+                <label class="settings-input">年終 NT$ <input data-calc class="input-sm" data-pf="bonus" placeholder="每年，選填"></label>
               </div>
             </div>
+            <div class="settings-row">
+              <div><strong>每月生活費</strong><p class="form-hint">總覽的「現金可撐幾個月」也用這個數字</p></div>
+              <label class="settings-input">NT$ <input data-calc class="input-sm" data-pf="monthly_expense" id="pf-living"></label>
+            </div>
+            <div class="settings-row">
+              <div><strong>收入穩定度</strong></div>
+              <div class="profile-chips" data-pf-chips="stability"></div>
+            </div>
+            <div class="settings-row">
+              <div><strong>投資目標</strong></div>
+              <div class="profile-chips" data-pf-chips="goal"></div>
+            </div>
+            <div class="settings-row">
+              <div><strong>可接受的最大跌幅</strong><p class="form-hint" id="pf-dd-hint">淨資產跌這麼多，你還能照常投入、不會賣出</p></div>
+              <label class="settings-input">− <input type="number" class="input-sm" data-pf="max_drawdown" min="1" max="100" step="5" placeholder="例如 30"> %</label>
+            </div>
+            <div class="settings-row profile-big">
+              <div><strong>未來大筆支出</strong><p class="form-hint">買房頭期款、結婚、換車、進修等；這筆錢不適合承擔股票風險</p></div>
+              <div class="profile-big-list">
+                <div id="pf-big-rows"></div>
+                <div class="profile-big-actions">
+                  <button type="button" class="btn btn-outline btn-sm" onclick="addBigExpense()">＋ 新增</button>
+                  <label class="inline-check"><input type="checkbox" id="pf-big-none" onchange="setNoBigExpense(this.checked)"> 未來 5 年沒有</label>
+                </div>
+              </div>
+            </div>
+            <div class="settings-row">
+              <div><strong>其他想讓 AI 知道的</strong><p class="form-hint">選填，例如扶養家人、打算換工作</p></div>
+              <textarea class="profile-note" aria-label="其他想讓 AI 知道的" data-pf="note" rows="2" maxlength="500"></textarea>
+            </div>
           </div>
-          <div class="settings-row">
-            <div><strong>其他想讓 AI 知道的</strong><p class="form-hint">選填，例如扶養家人、打算換工作</p></div>
-            <textarea class="profile-note" data-pf="note" rows="2" maxlength="500"></textarea>
-          </div>
         </div>
       </div>
+    </section>
 
-      <!-- Step 1: Select data to include -->
-      <div class="card" style="margin-bottom:20px">
-        <div class="card-header">
-          <h3>選擇分析資料</h3>
-        </div>
-        <p class="form-hint card-hint">勾選你想要提供給 AI 的資料範圍，再產生 Prompt</p>
-        <div class="llm-checkboxes">
-          <label class="llm-check"><input type="checkbox" id="llm-inc-assets" checked> 資產總覽（淨資產、配置比例、每年成長來自股價／股利／存入）</label>
-          <label class="llm-check"><input type="checkbox" id="llm-inc-portfolio" checked> 投資組合（持股、集中度、ETF 穿透、股利、報酬率與大盤比較、XIRR）</label>
-          <label class="llm-check"><input type="checkbox" id="llm-inc-realized" checked> 交易績效（已實現損益、勝率、獲利因子、賺賠比、期望值）</label>
-          <label class="llm-check"><input type="checkbox" id="llm-inc-expenses"> 收支狀況（今年收支分類、現金可撐幾個月）</label>
-        </div>
-        <div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-primary" onclick="generatePrompt()">產生 Prompt</button>
-        </div>
-      </div>
-
-      <!-- Step 2: Prompt output & actions -->
-      <div id="prompt-area" class="card" style="margin-bottom:20px;display:none">
-        <div class="card-header">
-          <h3>產生的 Prompt</h3>
-        </div>
-        <p class="form-hint card-hint">先按「複製提示詞」，或直接點一個 AI：會開新分頁，同時幫你複製好。提示詞短的話會自動帶進 ChatGPT／Claude 的對話框；長的帶不進去，在對話框貼上即可（電腦 Ctrl+V，手機長按貼上）。</p>
-        <div class="ai-actions" data-ai="analysis"></div>
-        <textarea id="generated-prompt" rows="12"></textarea>
-      </div>
-
-      <!-- AI import: format-only prompt -> the user's AI -> paste the JSON back -->
-      <div class="card" id="ai-import-card">
-        <div class="card-header">
-          <h3>AI 匯入</h3>
-        </div>
-        <p class="form-hint card-hint">把別處的資料（記帳 App 的截圖或月報表、券商對帳單、銀行餘額截圖）交給你常用的 AI 整理成固定格式，再貼回來匯入。提示詞只有格式說明；你的資料是你自己貼給 AI 的，本網站不會送出。</p>
-        <div class="llm-checkboxes" id="ai-import-kinds"></div>
-        <div id="ai-import-steps">
-          <p class="import-step">1. 選一個 AI 開啟，接著貼上你的資料或附上截圖</p>
-          <p class="form-hint card-hint">先按「複製提示詞」，或直接點一個 AI：會開新分頁，同時幫你複製好。提示詞短的話會自動帶進 ChatGPT／Claude 的對話框；長的帶不進去，在對話框貼上即可（電腦 Ctrl+V，手機長按貼上）。</p>
-          <div class="ai-actions" data-ai="import"></div>
-          <p class="import-step">2. 把 AI 的回覆整段貼在這裡</p>
-          <textarea id="ai-import-text" rows="6" placeholder="AI 回覆的 JSON（含 ```json 標記或前後說明文字都可以）"></textarea>
-          <button class="btn btn-primary" style="margin-top:8px" onclick="previewAIImport()">預覽</button>
-          <div id="ai-import-preview" class="import-preview"></div>
+    <!-- ==================== AI 匯入 ==================== -->
+    <!-- format-only prompt -> the user's AI -> paste the JSON back (js/pages/ai-import.js) -->
+    <section id="tab-import" class="tab-content">
+      <button type="button" class="back-link" onclick="goBack()"></button>
+      <div class="page-head"><h2>AI 匯入</h2></div>
+      <div class="card">
+        <p class="form-hint card-hint">把截圖、報表或對帳單交給你常用的 AI 整理，再貼回來匯入，不用一筆一筆打。資料是你自己貼給 AI 的，本網站不會送出。</p>
+        <p class="import-step">1. 要匯入什麼</p>
+        <div class="check-grid" id="ai-import-kinds" role="group" aria-label="要匯入什麼"></div>
+        <div id="ai-import-steps" hidden>
+          <p class="import-step">2. 選一個 AI，貼上提示詞，再附上你的截圖或檔案</p>
+          <div class="ai-actions" data-prompt="ai-import-prompt"></div>
+          <details class="fold">
+            <summary>看提示詞（只有格式說明和你的分類名稱）</summary>
+            <textarea id="ai-import-prompt" rows="8" aria-label="匯入用的提示詞"></textarea>
+          </details>
+          <p class="import-step">3. 把 AI 的回覆整段貼回來</p>
+          <textarea id="ai-import-text" rows="5" aria-label="AI 的回覆" placeholder="貼上後會先列出來給你看，按確認才會匯入" oninput="resetImportPreview()" onpaste="setTimeout(previewAIImport)"></textarea>
+          <button type="button" class="btn btn-outline" onclick="withBusy(this, previewAIImport)">預覽</button>
+          <div id="ai-import-preview" class="import-preview" aria-live="polite"></div>
         </div>
       </div>
     </section>
@@ -1143,10 +1155,10 @@
         <div class="annual-review-text" id="annual-saved"></div>
         <details class="fold" id="annual-make">
           <summary id="annual-make-title">請 AI 寫一份</summary>
-          <p class="import-step">1. 選一個 AI 開啟（會一起複製提示詞），或先複製再貼到 AI</p>
-          <div class="ai-actions" data-ai="annual"></div>
+          <p class="import-step">1. 選一個 AI</p>
+          <div class="ai-actions" data-prompt="annual-prompt"></div>
           <p class="form-hint" id="annual-review-note"></p>
-          <details class="annual-prompt">
+          <details class="fold">
             <summary>看提示詞</summary>
             <textarea id="annual-prompt" rows="12" aria-label="年度回顧提示詞"></textarea>
           </details>
@@ -1174,7 +1186,12 @@
       </button>
       <button type="button" class="card settings-link" onclick="goToTab('llm')">
         <span class="settings-link-icon" data-icon="sparkles"></span>
-        <span class="settings-link-text"><strong>AI 分析與匯入</strong><span>財務分析提示詞、記帳與對帳單匯入</span></span>
+        <span class="settings-link-text"><strong>AI 分析</strong><span>把你的數字整理好，請 AI 看資產、持股和收支</span></span>
+        <span class="settings-link-chevron" aria-hidden="true">›</span>
+      </button>
+      <button type="button" class="card settings-link" onclick="goToTab('import')">
+        <span class="settings-link-icon" data-icon="download"></span>
+        <span class="settings-link-text"><strong>AI 匯入</strong><span>記帳 App 截圖、對帳單、銀行餘額，請 AI 整理後匯入</span></span>
         <span class="settings-link-chevron" aria-hidden="true">›</span>
       </button>
 
@@ -1515,8 +1532,8 @@
       </div>
       <p class="form-hint">ETF 的配息只有「股利所得」和「利息所得」要扣補充保費、要報稅，賣股賺的資本利得不用。Yahoo 沒有這個比例，請 AI 幫你上網查。</p>
       <p class="import-step">1. 選一個能上網的 AI（<span id="mix-count"></span>）</p>
-      <div class="ai-actions" data-ai="mix"></div>
-      <details class="annual-prompt">
+      <div class="ai-actions" data-prompt="mix-prompt"></div>
+      <details class="fold">
         <summary>看提示詞（只有代號和日期，沒有你的股數和金額）</summary>
         <textarea id="mix-prompt" rows="8" aria-label="查 ETF 組成的提示詞"></textarea>
       </details>
@@ -1867,6 +1884,7 @@
   <script src="js/ui/stocks.js"></script>
   <script src="js/ui/lists.js"></script>
   <script src="js/ui/datacheck.js"></script>
+  <script src="js/ui/ai-links.js"></script>
   <script src="js/pages/dashboard.js"></script>
   <script src="js/pages/snapshots.js"></script>
   <script src="js/pages/holdings.js"></script>
@@ -1882,6 +1900,8 @@
   <script src="js/pages/annual.js"></script>
   <script src="js/pages/annual-tax.js"></script>
   <script src="js/pages/ai.js"></script>
+  <script src="js/pages/profile.js"></script>
+  <script src="js/pages/ai-import.js"></script>
   <script src="js/pages/settings.js"></script>
   <script src="js/pages/managed.js"></script>
   <script src="js/app.js"></script>

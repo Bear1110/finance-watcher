@@ -7,7 +7,7 @@ function dividendChoiceRow({ year, current, dividend_choice: { salary, est } }) 
   if (!est) return ['股利怎麼報比較划算', '--', `App 裡沒有 ${year - 1911} 年度的所得稅級距，沒辦法估`];
   const tip = `合併計稅：股利併入所得一起算，再抵減股利的 ${fmtNum(est.credit_pct, 1)}%（一戶最多 NT$ ${fmtNum(est.credit_max)}，抵不完可以退）。\n分開計稅（分離課稅）：股利單獨課 ${fmtNum(est.separate_pct)}%。\n這裡以單身、沒有扶養親屬、標準扣除額粗估，只算薪資和股利。`;
   const label = `<span title="${escapeAttr(tip)}" data-tip-href="${DIVIDEND_TAX_LAW}">股利怎麼報比較划算 ⓘ</span>`;
-  if (!salary.amount) return [label, '--', '沒有這一年的薪資紀錄。到 <a href="#ai" onclick="goToTab(\'llm\'); return false">AI 分析 › 關於你</a> 填「稅後月收入」就能估'];
+  if (!salary.amount) return [label, '--', '沒有這一年的薪資紀錄。到 <a href="#ai" onclick="openProfile(\'income\'); return false">AI 分析 › 關於你</a> 填「稅後月收入」就能估'];
   const extra = (v) => (v < 0 ? `少繳（或退稅）${fmtTWD(-v)}` : `多繳 ${fmtTWD(v)}`);
   const from = salary.source === 'profile' ? '「關於你」的收入' : `${current ? '今年到目前' : '這一年'}記錄的薪資、獎金`;
   return [label, est.best === 'combined' ? '合併計稅' : '分開計稅',

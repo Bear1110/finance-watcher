@@ -78,7 +78,7 @@ async function loadStressTest() {
 
   const hints = [max
     ? `細線是你能接受的跌幅（淨資產 −${max}%）。`
-    : '到 <a href="#ai" onclick="goToTab(\'llm\'); return false">AI 分析 › 關於你</a> 填「可接受的最大跌幅」，這裡會標出超過的情境。'];
+    : '到 <a href="#ai" onclick="openProfile(\'max_drawdown\'); return false">AI 分析 › 關於你</a> 填「可接受的最大跌幅」，這裡會標出超過的情境。'];
   if (st.big.length) {
     const list = st.big.map(bigExpenseLabel).join('、');
     hints.push(`${st.years} 年內的大筆支出：${list}。` + (

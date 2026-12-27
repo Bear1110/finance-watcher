@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateFinancialPrompt } from '../js/server/llm.js';
+import { addQuestion, generateFinancialPrompt } from '../js/server/llm.js';
 import { spendingForPrompt } from '../js/server/spending.js';
 import { noteTags } from '../js/server/expenses.js';
 
@@ -95,4 +95,9 @@ test('prompt 收支: history, same period last year, 平常 with flags, #標籤 
   assert.match(p, /本月至今（已過 20\/30 天）支出 NT\$ 9,000，平常一個月約 NT\$ 5,000/);
   assert.match(p, /照今年的速度，全年支出約 NT\$ /);
   assert.match(p, /## 1\. 收支與消費行為/);
+});
+
+test('addQuestion: the question goes last, a blank one changes nothing', () => {
+  assert.equal(addQuestion('提示詞', '  \n'), '提示詞');
+  assert.match(addQuestion('提示詞', ' 要買房嗎 '), /^提示詞\n# 使用者特別想問[\s\S]*要買房嗎\n$/);
 });

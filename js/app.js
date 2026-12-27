@@ -7,7 +7,7 @@
 // Every page has its own #address (ROUTES), so the browser's back button returns to the previous page
 // and a page can be bookmarked or reloaded where it was. 股票's sub-tabs are pages of their own
 // (#holdings, #transactions …): the nav highlights 股票 for them. Pages without a nav button (#managed,
-// #ai, #annual: `parent`) keep the nav tab they were opened from highlighted (opened straight from an address:
+// #ai, #import, #annual: `parent`) keep the nav tab they were opened from highlighted (opened straight from an address:
 // their parent) and their ‹ back link returns there.
 const ROUTES = {
   overview: { tab: 'dashboard' },
@@ -21,6 +21,7 @@ const ROUTES = {
   settings: { tab: 'settings' },
   managed: { tab: 'managed', parent: 'settings' },
   ai: { tab: 'llm', parent: 'settings' },
+  import: { tab: 'import', parent: 'settings' },
   annual: { tab: 'annual', parent: 'settings' },
 };
 const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
@@ -101,7 +102,10 @@ let appStarted = false;
 function onPrivacyChange() {
   if (!appStarted) return;
   const tab = document.body.dataset.tab || 'dashboard';
-  if (tab === 'annual' && _annualFacts) drawAnnual(); // working the year out again takes a while: mask at once
+  // From what is already loaded: working it out again takes a while, and would drop what is half typed
+  if (tab === 'annual' && _annualFacts) drawAnnual();
+  else if (tab === 'llm' && _profile) renderProfileSummary();
+  else if (tab === 'import' && _aiImportParsed) drawImportPreview();
   else onTabActivated(tab);
 }
 
@@ -134,7 +138,8 @@ function onTabActivated(tab) {
     }
     case 'expenses': return loadExpenses();
     case 'managed': loadManagedAccounts(); break;
-    case 'llm': loadProfile(); initAIImport(); break;
+    case 'llm': buildAnalysisPrompt(); return loadProfile();
+    case 'import': return loadAIImport();
     case 'annual': return loadAnnual();
     case 'settings': loadSettings(); loadDataCheck(); break;
   }
@@ -174,6 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initSegmented();
   initExpenseDefaults();
   renderAISites();
+  initAnalysis();
 
   // Draw the page the address names (once the cached stock names are in, so it draws with them)
   loadStockNames().finally(navigate);

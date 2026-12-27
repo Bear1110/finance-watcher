@@ -635,8 +635,6 @@ select option {
 #annual-cash > .fold { margin-top: 12px; }
 #annual-make { margin-top: 16px; }
 /* 年度回顧: its Markdown shown as headings and lists (reviewHTML) */
-.annual-prompt { margin: 8px 0 16px; }
-.annual-prompt textarea, #annual-review, #mix-text { width: 100%; margin-top: 8px; }
 .tax-value { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .annual-review-text { max-width: 46em; overflow-wrap: anywhere; color: var(--text-primary); font-size: 0.9rem; line-height: 1.7; }
 .annual-review-text h4 { margin: 14px 0 4px; font-size: 0.95rem; color: var(--text-heading); }
@@ -1091,6 +1089,11 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
   border: 1px solid var(--border-color);
   transition: background 0.2s;
 }
+/* Options with a line on what each one covers, side by side where they fit */
+.check-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 8px; }
+.check-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.check-text strong { font-weight: 500; }
+.check-text small { font-size: 0.78rem; color: var(--text-secondary); }
 
 @media (hover: hover) {
   .llm-check:hover {
@@ -1659,13 +1662,14 @@ body[data-tab="expenses"] .fab { display: flex; }
   }
 }
 
-/* --- AI import --- */
+/* --- AI 分析, AI 匯入 --- */
 .ai-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.ai-status { flex-basis: 100%; margin: 2px 0 0; min-height: 1.4em; font-size: 0.85rem; color: var(--green); }
+.ai-status { flex-basis: 100%; margin: 2px 0 0; min-height: 1.4em; font-size: 0.85rem; color: var(--text-secondary); }
+.ai-status.done { color: var(--green); }
 .ai-status.error { color: var(--red); }
 
 .import-step {
@@ -1673,6 +1677,11 @@ body[data-tab="expenses"] .fab { display: flex; }
   font-weight: 600;
   color: var(--text-primary);
 }
+
+.ai-question { margin-block: 16px; }
+.ai-actions ~ .fold, #ai-edited { margin-top: 8px; }
+#ai-import-text + .btn { margin-top: 8px; }
+.import-done { margin: 0; color: var(--green); }
 
 .import-preview { margin-top: 16px; }
 .import-preview .table-wrap { margin: 8px 0 12px; }
@@ -2149,6 +2158,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 /* --- Settings › 生活費 / 其他資產 --- */
 .settings-input { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--text-secondary); }
 .settings-input input { width: 8em; }
+.settings-input:has(> [data-calc]) { flex-wrap: wrap; } /* the sum's result goes on its own line */
 .other-name { margin: 0; align-items: flex-start; }
 .other-name > span { display: flex; flex-direction: column; }
 .other-name input[type=checkbox] { margin-top: 3px; }
@@ -2259,18 +2269,7 @@ div > .inline-edit:only-child { padding-left: 0; }
 .import-card .llm-checkboxes { margin: 8px 0 12px; }
 
 /* ---- AI 分析 › 關於你 ---- */
-.profile-head {
-  display: flex; align-items: center; gap: 10px; width: 100%;
-  background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; cursor: pointer;
-}
-.profile-head h3 { margin: 0; }
-.profile-count { font-size: 0.8rem; color: var(--text-muted); }
 .profile-saved { font-size: 0.8rem; color: var(--green); }
-.profile-chevron { margin-left: auto; color: var(--text-muted); font-size: 1.2rem; transition: transform 0.2s; }
-.profile-card.open .profile-chevron { transform: rotate(90deg); }
-.profile-summary { margin-top: 10px; color: var(--text-secondary); line-height: 1.7; }
-.profile-missing { font-size: 0.82rem; color: var(--text-muted); }
-.profile-form { margin-top: 12px; }
 .profile-inputs { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .profile-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip-sm { padding: 5px 12px; font-size: 0.85rem; }

@@ -16,6 +16,8 @@ test('profile: saved as one setting, 生活費 shared with the dashboard setting
   assert.deepEqual(p.big_expenses, []); // answered "none", unlike null
   assert.deepEqual(missing(p), ['stability', 'goal']);
   assert.equal(updateProfile({ income: '' }).income, null); // clearing a field
+  assert.equal(updateProfile({ income: '50,000+12000' }).income, 62000); // a typed sum
+  assert.throws(() => updateProfile({ income: '五萬' }), /稅後月收入看不懂/);
   assert.throws(() => updateProfile({ stability: 'rich' }), /選項不正確/);
   assert.throws(() => updateProfile({ big_expenses: [{ year: year + 2, amount: 0 }] }), /金額/);
   assert.throws(() => updateProfile({ birth_year: '1800' }), /出生年份/);

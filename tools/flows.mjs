@@ -765,6 +765,76 @@ await flow('鍵盤操作', async (page) => {
   ];
 }, { width: 1440, height: 900, touch: false });
 
+const promptReady = (page) => page.waitForFunction(() => document.getElementById('ai-prompt').value, null, { timeout: 20000 });
+
+await flow('AI 分析', async (page) => {
+  await page.evaluate(() => window.goToTab('llm'));
+  await promptReady(page);
+  const prompt = () => page.locator('#ai-prompt').inputValue();
+  const all = await prompt();
+  await page.fill('#ai-question', '現金是不是太多');
+  const asked = await prompt();
+  await page.locator('#ai-sections input[value=expenses]').uncheck();
+  await promptReady(page);
+  const fewer = await prompt();
+  await page.locator('#profile-toggle').click();
+  await page.locator('[data-pf=income]').fill('50000+12000');
+  await page.locator('[data-pf=income]').blur();
+  await page.waitForFunction(() => document.getElementById('ai-prompt').value.includes('62,000'), null, { timeout: 20000 });
+  await page.locator('#ai-ready summary').click();
+  await page.fill('#ai-prompt', '我自己改的');
+  await page.locator('#ai-sections input[value=assets]').uncheck();
+  await page.waitForTimeout(500);
+  const edited = await prompt();
+  await reloadApp(page);
+  await promptReady(page);
+  const ticks = await page.$$eval('#ai-sections input:checked', (l) => l.map((c) => c.value).join());
+  for (const v of ['portfolio', 'realized']) await page.locator(`#ai-sections input[value=${v}]`).uncheck();
+  const none = await page.locator('#ai-problem').isVisible() && !(await page.locator('#ai-ready').isVisible());
+  return [
+    [/資產總覽/.test(all) && /收支/.test(all) && !/undefined|NaN/.test(all), `打開就有提示詞，不用再按產生（${all.length} 字）`],
+    [asked.startsWith(all) && asked.includes('現金是不是太多'), '想問的問題馬上接在後面'],
+    [!/收支與消費行為/.test(fewer) && fewer.includes('現金是不是太多'), '取消勾選，提示詞跟著變，問題還在'],
+    [edited === '我自己改的', '自己改過的提示詞不會被蓋掉'],
+    [ticks === 'portfolio,realized', `勾選記在這台裝置（${ticks}）`],
+    [none, '一項都沒勾時說明原因，不給空的提示詞'],
+  ];
+});
+
+await flow('AI 匯入', async (page) => {
+  await page.evaluate(() => window.goToTab('expenses'));
+  const before = await count(page, '/api/expenses');
+  await page.evaluate(() => window.openAIImport('expenses'));
+  await page.waitForSelector('#ai-import-steps:not([hidden])');
+  const ticked = await page.$$eval('#ai-import-kinds input:checked', (l) => l.map((c) => c.value).join());
+  const back = await page.locator('#tab-import .back-link').innerText();
+  const reply = '```json\n{"expenses":[{"date":"2026-01-03","type":"expense","category":"交通","amount":123,"note":"流程測試"}]}\n```';
+  await page.evaluate((text) => { // a real paste: the event comes before the text is in
+    const box = document.getElementById('ai-import-text');
+    box.dispatchEvent(new Event('paste'));
+    box.value = text;
+  }, reply);
+  const confirm = page.locator('#ai-import-preview .btn-primary');
+  await confirm.waitFor();
+  await page.locator('#ai-import-text').press('End');
+  await page.locator('#ai-import-text').press('Space');
+  const gone = await confirm.count() === 0;
+  await page.getByRole('button', { name: '預覽' }).click();
+  await confirm.dblclick();
+  await page.waitForTimeout(800);
+  const after = await count(page, '/api/expenses');
+  const said = await page.locator('body').innerText();
+  // the second tap may already have landed on it
+  if (await page.locator('#tab-import').isVisible()) await page.getByRole('button', { name: '看收支' }).click();
+  await page.waitForTimeout(500);
+  return [
+    [ticked === 'expenses' && back === '‹ 收支', `從收支打開：只勾收支，返回也是回收支（${ticked}、${back}）`],
+    [gone, '貼上就自動預覽；之後改了文字，舊的預覽不能再按確認'],
+    [after === before + 1, `連按兩下只匯入一次（${before} → ${after}）`],
+    [said.includes('已匯入收支 1 筆') && await page.locator('#tab-expenses').isVisible(), '說明匯入幾筆，可以直接去看'],
+  ];
+});
+
 await browser.close();
 server.close();
 console.log(failed ? `\n${failed} 項失敗` : '\n全部通過');

@@ -5,7 +5,8 @@
 // 解析刻意寬鬆：允許 ```json 圍欄、前後說明文字、中文的類型、幣別與買賣寫法。
 //
 // 每種可匯入的資料是 KINDS 裡的一項：
-//   label, example, prompt()          提示詞裡的說明與範例
+//   label, from                       名稱、通常是什麼資料（勾選項下面的小字）
+//   example, prompt()                 提示詞裡的說明與範例
 //   context()                         每次解析算一次的共用資料（選用）
 //   normalize(raw, ctx)               一筆 → { row } 或 { error }
 //   prepare(res)  (async，選用)        判斷重複之前的整批處理（例如股票分割換算）
@@ -71,6 +72,7 @@ function expenseCategories() {
 
 const expenses = {
   label: '收支',
+  from: '記帳 App 的截圖、月報表',
   example: [
     { date: '2026-10-05', type: 'expense', category: '飲食', amount: 1200, currency: 'TWD', note: '' },
     { date: '2026-10-05', type: 'income', category: '薪資', amount: 118000, currency: 'TWD', note: '' },
@@ -159,6 +161,7 @@ function bySymbol(rows) {
 
 const transactions = {
   label: '股票交易',
+  from: '券商對帳單、交易明細',
   example: [
     { date: '2025-10-13', symbol: '0050', market: 'TW', action: 'BUY', shares: 1000, price: 60.6, fee: 86, tax: 0, currency: 'TWD', realized_pl: null, note: '委託書號 FG995' },
     { date: '2026-01-15', symbol: 'NVDA', market: 'US', action: 'SELL', shares: 10, price: 200, fee: 1, tax: 0, currency: 'USD', realized_pl: 350, note: '' },
@@ -413,6 +416,7 @@ const transactions = {
 
 const snapshots = {
   label: '資產快照',
+  from: '銀行、券商的餘額截圖',
   example: [
     { date: '2026-10-31', cash_twd: 519921, cash_usd: 325.5, note: '台新 300,000；國泰 219,921；Firstrade 美金 325.5' },
   ],
@@ -578,7 +582,7 @@ export async function parseImport(text, kinds = Object.keys(KINDS), mode = 'add'
 
 // ---------------------------------------------------------------- routes
 
-route('GET', '/api/ai-import/kinds', () => Object.entries(KINDS).map(([id, k]) => ({ id, label: k.label })));
+route('GET', '/api/ai-import/kinds', () => Object.entries(KINDS).map(([id, k]) => ({ id, label: k.label, from: k.from })));
 
 route('POST', '/api/ai-import/prompt', (req) => ({ prompt: buildPrompt(body(req).kinds || []) }));
 

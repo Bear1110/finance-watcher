@@ -9,6 +9,7 @@ import * as db from './db.js';
 import { route } from './router.js';
 import { badRequest, body } from './util.js';
 import { portfolioData } from './portfolio.js';
+import { amountField } from './amount.js';
 
 const KEY = 'profile';
 
@@ -68,7 +69,7 @@ function clean(k, v) {
       return n;
     }
     case 'income': case 'bonus': case 'monthly_expense': {
-      const n = Number(v);
+      const n = amountField(v, LABELS[k] || '年終');
       if (!(n > 0)) throw badRequest('金額要大於 0');
       return n;
     }
@@ -84,7 +85,7 @@ function clean(k, v) {
       if (!Array.isArray(v)) throw badRequest('big_expenses 要是陣列');
       return v.map((e) => {
         const y = Number(e.year);
-        const amt = Number(e.amount);
+        const amt = amountField(e.amount, '大筆支出');
         if (!(Number.isInteger(y) && y >= year && y <= year + 50)) throw badRequest('大筆支出的年份不正確');
         if (!(amt > 0)) throw badRequest('大筆支出的金額要大於 0');
         return { year: y, amount: amt, what: String(e.what || '').slice(0, 40) };

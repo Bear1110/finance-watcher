@@ -43,6 +43,9 @@ function rememberSelect(id, key) {
   });
 }
 
+/** The values ticked in a list of checkboxes. */
+const checkedValues = (id) => [...document.querySelectorAll(`#${id} input:checked`)].map(cb => cb.value);
+
 /** A search box's words, lowercased (every one must match). */
 const searchWords = (inputId) => document.getElementById(inputId).value.trim().toLowerCase().split(/\s+/).filter(Boolean);
 

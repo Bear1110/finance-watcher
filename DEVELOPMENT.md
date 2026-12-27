@@ -52,8 +52,8 @@
 使用者在 AI 那邊貼上自己的資料或截圖 → 把回覆貼回來 → `/api/ai-import/parse` 預覽 → `/api/ai-import/commit` 寫入。
 
 回覆格式是一個外框分區：`{ "format": "finance-watcher-import", "version": 1, "expenses": [...] }`。
-目前有收支（`expenses`）與股票交易（`transactions`）。新增一種（股利、資產快照…）只要在 `aiimport.js` 的 `KINDS`
-登記一項（介面見檔案開頭說明），再在 `pages/ai.js` 的 `IMPORT_COLUMNS` 補上預覽欄位。
+目前有收支（`expenses`）、股票交易（`transactions`）與資產快照（`asset_snapshots`）。新增一種（例如股利）只要在 `aiimport.js` 的 `KINDS`
+登記一項（介面見檔案開頭說明），再在 `pages/ai-import.js` 的 `IMPORT_COLUMNS` 補上預覽欄位、`IMPORT_PAGES` 補上匯入後看哪一頁。
 
 股票交易的特別處理：
 - 分割：成交價約為當日（已還原分割的）收盤價整數倍時，視為分割前的交易，換算成分割後的股數與價格（需要行情代理）
@@ -203,7 +203,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 - 開視窗時焦點放哪由 `openModal` 處理（`focusFirstField`）：有滑鼠的電腦放在第一個欄位，手機放在視窗本身；要從別的欄位開始就在開完後自己 `focus()`（例如收支先填金額）。
 - **滑過效果（`:hover`）一律包在 `@media (hover: hover)` 裡**：手機點一下會一直留著 :hover，看起來像選到。`test/hover.test.mjs` 會擋沒包的。
 - 離開欄位時不要立刻改下面的版面（收起 ＋−×÷、多一行訊息）：手機上點別的按鈕時焦點在按下那一刻就離開，版面一跳點擊就落空，要等點擊結束再改（見 `initCalcInputs` 的 `afterTap`）。
-- 單一勾選框（勾選＋一句說明）用 `<label class="inline-check">`；一組選項清單用 `.llm-check`。
+- 單一勾選框（勾選＋一句說明）用 `<label class="inline-check">`；一組選項清單用 `.llm-check`；每項要多一行說明時外面包 `.check-grid`、文字包 `<span class="check-text"><strong>名稱</strong><small>說明</small></span>`。
 - **金額欄位可以打算式**（`120+85`、`1860/3`、`總成本÷股數`）：收支、股利、手續費、稅、均價、現金、市值、其他資產這類「錢」的欄位用 `<input data-calc>`（不要 `type="number"`；文字框、手機數字鍵盤由 `initCalcInputs` 設定）。底下會自動出現計算結果，手機點進欄位時多一排 ＋−×÷。送出時傳原本打的文字，由 `js/server/*` 用 `amount.js` 的 `amountField` 算（也擋負數；編輯時原本就是負數的可以照存，畫面上則是開啟／填入表單時的值可以照存）；畫面自己要用數字（例如換算台幣的提示）就用 `calcValue(input)`。股數、成交價、匯率、百分比、年份維持一般數字框。`test/ui.test.mjs` 會擋沒標的金額欄位。
 - **寫入防呆**：會寫資料的表單一律 `onsubmit="return guardSubmit(event, submitX)"`（儲存中不能再送、按鈕顯示忙碌；`test/ui.test.mjs` 會擋），表單外的寫入按鈕用 `onclick="withBusy(this, fn)"`。刪掉就回不來、又影響很多筆的動作（清除資料、清除交易）用 `confirmTyped({ title, items, word })`：列出影響、要打字才能按；一次刪多筆後用 `undoToast` 給 15 秒「復原」（server 端 `db.takeWhere` 取回刪掉的列、`db.insertMissing` 放回）。
 - 清單要一次刪多筆（交易紀錄、收支明細）用 `ui/lists.js` 的 `ListSelect`：紅框「選取刪除」按鈕（不常用，有搜尋框就放在搜尋框旁邊 `.list-search-row`，不要跟主要按鈕擠在標題列；選取中變實心藍「完成」），清單上方放空的 `<div class="select-bar">`（「全選列出的 N 筆」＋「刪除 N 筆」由它產生），每列有 `data-sel` 和 `.sel-box`，點一列的動作交給它的 `open`（不要在列上寫 onclick）；只刪目前列出的，刪除前用 `confirm` 說明會刪什麼。
@@ -213,7 +213,7 @@ node tools/shots.mjs . /tmp/shots after   # 360／390／768／1440 各頁截圖�
 
 ### 版面
 
-- **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。
+- **每個畫面一個網址**（`app.js` 的 `ROUTES`）：`#overview`、`#holdings`、`#transactions`、`#expenses`、`#settings`、`#ai`、`#import`… 瀏覽器的上一頁回到上一個畫面，重新整理、加書籤也停在同一頁。換頁一律走 `go("路由")`／`goToTab(tab, sub)`（改網址 → `hashchange` → `navigate()`），不要直接切 class；新的頁面或子分頁要加進 `ROUTES`。每個網址記住自己捲到哪（上一頁、按分頁回去回到原位），從卡片或連結特地過去的（`goToTab`）從最上面開始。視窗（`<dialog>`）和篩選不進網址。
 - **手機（`pointer: coarse`）可以點的東西至少 44×44px**：規則在 `style.css` 檔尾（放最後，元件自己的 min-width 才蓋不掉）；句子或表格裡的按鈕用負的上下 margin，點擊範圍夠大但不撐高那一行；要一起分寬度的一排（底部分頁、快照月份）在那裡設 `min-width: 0`。`tools/shots.mjs` 會列出還不到 44px 的。
 - 鍵盤：全站一致的焦點框 `--focus-outline`（不要 `outline: none`；在會裁切的框裡用負的 `outline-offset`）。
 - 資料新不新要看得到：淨資產卡片底部的資料狀態（`renderDataStatus`）分開寫各市場報價、匯率各自上次成功的時間，缺報價或匯率太舊變 ⚠；雲端同步看右上角，不重複。只有讀取失敗會放到總覽最上面：保留上次的數字並說明是幾點的資料，不要清成 0。「沒有資料」和「真的是 0」要分開（收支圖沒紀錄的月份不畫，server 給 `no_data`）。
