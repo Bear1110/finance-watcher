@@ -275,7 +275,7 @@ function expensesSection(data) {
     sb += '\n';
   }
   if (t.vague) sb += `「其他支出」和未分類佔今年支出 ${f(t.vague.pct, 0)}%（NT$ ${money(t.vague.amount)}），這部分看不出花在哪。\n`;
-  sb += '有 #標籤 的紀錄（旅行、專案）是使用者標記的一次性支出：「平常」與各項比較都不含它們，另外列在最後。\n\n';
+  sb += '有 #標籤 的紀錄（旅行、專案）是使用者標記的一次性支出：「平常」與各項比較都不含它們（只有全年預估含），另外列在最後。\n\n';
 
   sb += '### 歷年收支（含 #標籤）\n| 年度 | 收入 | 支出 | 結餘 | 儲蓄率 |\n|---|---|---|---|---|\n';
   for (const y of yr.history.years) {
@@ -293,7 +293,7 @@ function expensesSection(data) {
     if (yr.prev.partial) sb += `去年這段期間沒有記滿（紀錄從 ${yr.prev.first} 才開始），比較只供參考。\n`;
     sb += `支出 NT$ ${money(t.plain)}（去年同期 ${money(t.prev_plain)}，${pct(t.plain_change)}）；工作收入 NT$ ${money(t.work)}（去年同期 ${money(t.prev_work)}，${pct(t.work_change)}）\n`;
     if (t.creep) sb += '→ 支出成長明顯比工作收入快。\n';
-    if (t.projected_change != null) sb += `照今年的速度，全年支出約 NT$ ${money(t.projected)}（去年全年 ${money(t.prev_year_plain)}，${pct(t.projected_change)}，不含 #標籤）\n`;
+    if (t.projected_change != null) sb += `照今年的速度，全年支出約 NT$ ${money(t.projected)}（含 #標籤；已花 ${money(t.expense)}，剩下的天數約 ${money(t.projected_rest)}；去年全年 ${money(t.prev_year)}，${pct(t.projected_change)}）\n`;
     sb += `「明顯變動」＝增減 ${RULES.move_pct}% 以上且超過 NT$${money(RULES.move_min)}；增加時註明主要是次數變多還是每筆變貴。\n`;
     if (yr.prev.counts_comparable === false) sb += '注意：兩段期間記的筆數差很多（例如有些月份整月記成一筆），筆數與每筆平均不能拿來比較。\n';
     sb += '| 分類 | 今年至今 | 筆數 | 每筆平均 | 去年同期 | 筆數 | 每筆平均 | 變化 | 明顯變動 |\n|---|---|---|---|---|---|---|---|---|\n';

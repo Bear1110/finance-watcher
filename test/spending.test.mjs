@@ -186,8 +186,14 @@ test('year: no "why" when one year was recorded as a record a month; pace for th
   assert.equal(r.prev.counts_comparable, false);
   const shop = r.categories.find((c) => c.category === '購物');
   assert.deepEqual([shop.move, shop.why], ['up', null]); // 28 records → 1 says nothing about price
-  assert.equal(r.totals.projected, 29000 / 91 * 365);
-  assert.equal(r.totals.prev_year_plain, 8400 + 50000);
+  // the whole year: what is spent, #標籤 included, plus the 274 days left at the pace without them
+  assert.equal(r.totals.projected_rest, 29000 / 91 * 274);
+  assert.equal(r.totals.projected, r.totals.expense + r.totals.projected_rest);
+  assert.equal(r.totals.prev_year, 8400 + 50000);
+  const trip = spendingInsights([...records, rec('2026-02-01', 40000, '娛樂', 'expense', '#旅行'), rec('2025-10-01', 7000, '娛樂', 'expense', '#旅行')], { year: 2026, month: 0, today: '2026-04-01' }).totals;
+  assert.equal(trip.projected, r.totals.projected + 40000);
+  assert.equal(trip.prev_year, 8400 + 50000 + 7000);
+  assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-12-31' }).totals.projected, undefined); // nothing left to estimate
   assert.equal(r.totals.vague.category, '其他支出');
   assert.equal(spendingInsights(records, { year: 2026, month: 0, today: '2026-02-01' }).totals.projected, undefined); // too early in the year
   const late = records.filter((e) => e.date !== '2025-01-05').concat(rec('2025-02-05', 100000, '薪資', 'income'));

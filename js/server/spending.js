@@ -143,7 +143,8 @@ const earliest = (records) => records.reduce((mn, e) => (e.date < mn ? e.date : 
  * per expense category whether it moved (move up/down: ±20% and NT$3,000+; why: 'count' more often /
  * 'price' more each time; only when both years have about as many records: prev.counts_comparable), whether
  * spending outgrew work income (totals.creep) and, from the year's 60th day while it is in progress, the whole
- * year at this pace (totals.projected) against last year's (totals.prev_year_plain, projected_change).
+ * year (totals.projected: spent so far, #標籤 included, + projected_rest: the days left at this year's pace without
+ * #標籤) against last year's (totals.prev_year, projected_change).
  * A month that would be high but cost about as much the same month last year is a yearly bill (yearly: last
  * year's amount) instead. days: how far into a period in progress today is. totals.vague: 其他支出 and
  * 未分類 when they carry 15%+ of the spending (category: the bigger of the two, to look at).
@@ -271,10 +272,11 @@ export function spendingInsights(records, { year, month = 0, today, history = tr
     totals.creep = totals.plain_change > 0 && totals.work_change != null && totals.plain_change - totals.work_change >= CREEP_PTS;
     // at this year's pace, against last year's whole year: only once there is enough of this year to
     // go on (one January bill × 365 says nothing) and when last year was recorded from its start
-    if (days && days.done >= MIN_PACE_DAYS && first <= `${year - 1}-01-31`) {
-      totals.projected = (totals.plain / days.done) * days.total;
-      totals.prev_year_plain = recs.reduce((s, e) => s + (e.date.startsWith(`${year - 1}-`) && isExpense(e) && !isTagged(e) ? e.amount_twd : 0), 0);
-      totals.projected_change = pctChange(totals.projected, totals.prev_year_plain);
+    if (days && days.done >= MIN_PACE_DAYS && days.done < days.total && first <= `${year - 1}-01-31`) {
+      totals.projected_rest = (totals.plain / days.done) * (days.total - days.done);
+      totals.projected = totals.expense + totals.projected_rest; // never below what is already spent
+      totals.prev_year = recs.reduce((s, e) => s + (e.date.startsWith(`${year - 1}-`) && isExpense(e) ? e.amount_twd : 0), 0);
+      totals.projected_change = pctChange(totals.projected, totals.prev_year);
     }
   }
 

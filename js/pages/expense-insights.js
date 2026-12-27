@@ -16,7 +16,8 @@ function insightTip(ins) {
       + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不算進平常，另外列出。'
     : '跟去年同一段日期比（今年還沒過完時只比到今天）。\n'
       + '工作收入＝薪資＋獎金；股利這類不一定每年都有的收入不算。\n'
-      + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不拿來比，另外列出。';
+      + '有 #標籤 的紀錄（旅行、專案）算一次性支出：不拿來比，另外列出。\n'
+      + '全年預估＝今年已經花的（含 #標籤）＋剩下的天數照今年平均每天花的（不含 #標籤）。';
 }
 const ymText = (ym) => `${ym.slice(0, 4)}/${Number(ym.slice(5, 7))}`;
 const insightCat = (c) => `<strong>${escapeHtml(catDisplay(c.category))}</strong>`;
@@ -39,7 +40,7 @@ function renderInsights(ins) {
     items.push({ level: 'warn', cat: v.category, html: `「其他支出」和未分類佔支出 ${v.pct.toFixed(0)}%（${fmtTWD(v.amount)}），比較時看不出錢花在哪；點這行看「${escapeHtml(catLabel(v.category))}」的紀錄，可以改成更明確的分類` });
   }
   if (ins.tags.length) {
-    items.push({ level: 'info', html: `一次性（#標籤）不算在內：${ins.tags.slice(0, 3).map(t => `${tagLink(t.tag)} ${fmtTWD(t.amount)}`).join('、')}${ins.tags.length > 3 ? ` 等 ${ins.tags.length} 個` : ''}` });
+    items.push({ level: 'info', html: `一次性（#標籤）不拿來比：${ins.tags.slice(0, 3).map(t => `${tagLink(t.tag)} ${fmtTWD(t.amount)}`).join('、')}${ins.tags.length > 3 ? ` 等 ${ins.tags.length} 個` : ''}` });
   }
   document.getElementById('exp-insight-list').innerHTML = items.map(i => i.cat == null
     ? `<li class="insight insight-${i.level}"><span>${i.html}</span></li>`
@@ -77,11 +78,11 @@ function yearInsights(ins) {
   }
   const out = [];
   if (ins.prev.partial) out.push({ level: 'info', html: `${ins.year - 1} 年從 ${mdText(ins.prev.first)} 才開始記，比較只供參考` });
-  let line = `支出 ${fmtTWD(t.plain)}，去年同期 ${fmtTWD(t.prev_plain)}（${changePct(t.plain_change)}）`;
+  let line = `支出${ins.tags.length ? '（不含 #標籤）' : ''} ${fmtTWD(t.plain)}，去年同期 ${fmtTWD(t.prev_plain)}（${changePct(t.plain_change)}）`;
   if (t.work_change != null) line += `；工作收入 ${changePct(t.work_change)}`;
   out.push({ level: 'info', html: line });
   if (t.projected_change != null) {
-    out.push({ level: 'info', html: `照今年的速度，全年約 ${fmtTWD(t.projected)}（去年全年 ${fmtTWD(t.prev_year_plain)}，${changePct(t.projected_change)}）` });
+    out.push({ level: 'info', html: `含 #標籤，全年預估 ${fmtTWD(t.projected)}：已花 ${fmtTWD(t.expense)}，剩下 ${ins.days.total - ins.days.done} 天約 ${fmtTWD(t.projected_rest)}；去年全年 ${fmtTWD(t.prev_year)}（${changePct(t.projected_change)}）` });
   }
   if (t.creep) out.push({ level: 'warn', html: `支出增加得比工作收入快（${changePct(t.plain_change)} 對 ${changePct(t.work_change)}）` });
   const bigger = (a, b) => Math.abs(b.plain - b.prev) - Math.abs(a.plain - a.prev);
