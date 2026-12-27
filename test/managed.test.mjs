@@ -142,7 +142,7 @@ test('expense stats: actuals per month with USD converted', async () => {
 test('settings are saved and included in the backup', async () => {
   await handle('/api/settings', { method: 'PUT', body: JSON.stringify({ usd_twd_rate: 31.5 }) });
   assert.equal((await handle('/api/settings')).usd_twd_rate, '31.5');
-  const { buildBackup } = await import('../js/server/settings.js');
+  const { buildBackup } = await import('../js/server/backup.js');
   const bk = buildBackup();
   assert.equal(bk.format, 'finance-watcher-backup');
   assert.ok(bk.tables.settings.some((r) => r.key === 'usd_twd_rate' && r.value === '31.5'));

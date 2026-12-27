@@ -23,7 +23,7 @@
 | `amount.js` | 讀使用者打或貼上的金額：去掉幣別符號、全形轉半形、算式（`120000+35000`，金額欄位的 `data-calc`，存檔時用 `amountField` 讀）；收支幣別清單 `EXPENSE_CURRENCIES` 也在這裡（`expenses.js` 轉出）；畫面即時結果、存檔和 AI 匯入共用 |
 | `ledger.js` / `lots.js` | 自有帳戶交易的 FIFO 重播（持倉、已實現損益）；`lots.js` 是批次規則，績效的逐日持有成本也用它 |
 | `stocks.js` | 持倉、交易、已實現損益；個股視窗（點持倉、總覽近期交易、已實現損益、股利紀錄、持股分布的股票名稱）的最近交易、上次買賣（`/api/stocks/{symbol}/activity`） |
-| `assets.js` / `expenses.js` / `dividends.js` / `managed.js` / `settings.js` / `reports.js` / `llm.js` / `export.js` | 各功能頁 |
+| `assets.js` / `expenses.js` / `dividends.js` / `managed.js` / `llm.js` / `settings.js` / `backup.js`（備份與還原） | 各功能頁 |
 | `twr.js` / `twr_calc.js` / `performance.js` / `datacheck.js` | 投資績效（TWR / XIRR）與資料檢查 |
 | `market.js` | 報價、匯率、歷史股價、股利歷史、ETF 前十大成分股 |
 | `portfolio.js` / `lookthrough.js` | 分析頁：集中度（ETF 本身不標集中，看拆開後最大的公司）、美元佔比；穿透持股（ETF 拆成分股，跟直接持有合併並記下來源） |

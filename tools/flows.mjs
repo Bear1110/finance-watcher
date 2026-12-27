@@ -2,7 +2,7 @@
 // 用法：node tools/flows.mjs [網站資料夾，預設目前目錄] [截圖資料夾，選填]
 // 環境變數與不連外的說明見 tools/harness.mjs。
 
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { serve, launch, seededContext } from './harness.mjs';
 
 const [ROOT = '.', OUT] = process.argv.slice(2);
@@ -335,7 +335,7 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
   await page.fill('#annual-review', '## 一句話總結\n- **存了不少**');
   const paste = await page.locator('#annual-review').isVisible(); // no review yet: the steps are open
   await page.locator('#tab-annual .form-actions .btn-primary').dblclick();
-  await page.waitForTimeout(1200);
+  await page.waitForFunction(() => !document.getElementById('annual-review-delete').hidden && !document.getElementById('annual-make').open, null, { timeout: 10000 }).catch(() => {});
   const masked = await page.evaluate(() => { togglePrivacy(); const t = document.getElementById('annual-body').innerText; togglePrivacy(); return t; });
   const saved = await page.evaluate(async () => (await window.LocalAPI.handle('/api/annual/reviews', { method: 'GET' })));
   const html = await page.locator('.annual-review-text').first().innerHTML();
@@ -832,6 +832,56 @@ await flow('AI 匯入', async (page) => {
     [gone, '貼上就自動預覽；之後改了文字，舊的預覽不能再按確認'],
     [after === before + 1, `連按兩下只匯入一次（${before} → ${after}）`],
     [said.includes('已匯入收支 1 筆') && await page.locator('#tab-expenses').isVisible(), '說明匯入幾筆，可以直接去看'],
+  ];
+});
+
+await flow('設定', async (page) => {
+  page.on('dialog', (d) => d.accept());
+  await page.evaluate(() => window.goToTab('settings'));
+  const checks = page.locator('#data-check-list');
+  await checks.getByText('項沒問題').waitFor({ timeout: 20000 });
+  const okHidden = await checks.locator('.check-ok').first().isHidden();
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  // 其他資產: the form comes and goes
+  await page.locator('#tab-settings').getByRole('button', { name: '＋ 新增' }).click();
+  await page.fill('#other-form [name=other_name]', '車子');
+  await page.fill('#other-form [name=other_value]', '300000+50000');
+  await page.locator('#other-form [type=submit]').click();
+  await page.locator('#other-list', { hasText: '車子' }).waitFor();
+  const other = [await page.locator('#other-list').innerText(), await page.locator('#other-form').isHidden(), await page.locator('#other-include-row').isVisible()];
+  // 起算日: a year being typed isn't saved, the finished date is
+  const start = () => page.evaluate(async () => (await api('/api/settings')).perf_start_date || '');
+  await page.fill('#perf-start-date', '0202-03-04');
+  await page.waitForTimeout(1000);
+  const half = await start();
+  await page.fill('#perf-start-date', '2025-03-04');
+  await page.locator('#perf-start-clear').waitFor({ timeout: 10000 });
+  const full = await start();
+  // 顯示: remembered
+  await page.locator('#tab-settings').getByRole('radio', { name: '大', exact: true }).click();
+  await page.locator('#tab-settings').getByRole('radio', { name: '紅漲綠跌' }).click();
+  await reloadApp(page);
+  const look = await page.evaluate(() => [document.documentElement.classList.contains('font-l'), document.documentElement.dataset.updown].join());
+  // 備份 → 還原
+  const before = await count(page, '/api/expenses');
+  const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#tab-settings').getByRole('button', { name: '下載', exact: true }).click()]);
+  const path = await file.path();
+  await page.evaluate(async () => { const [e] = await api('/api/expenses'); await api(`/api/expenses/${e.id}`, { method: 'DELETE' }); });
+  await page.setInputFiles('#backup-file', { name: 'backup.json', mimeType: 'application/json', buffer: await readFile(path) });
+  await page.getByRole('button', { name: '還原勾選的類別' }).click();
+  await page.fill('#danger-input', '還原');
+  await page.locator('#danger-ok').click();
+  await page.waitForTimeout(600);
+  const after = await count(page, '/api/expenses');
+  await page.setInputFiles('#backup-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('oops') });
+  const bad = await page.locator('#backup-preview').innerText();
+  return [
+    [okHidden, `沒問題的檢查收成一行（整頁 ${height}px）`],
+    [/350,000/.test(other[0]) && other[1] && other[2], '其他資產按「新增」才出現表單，金額可以打算式，存好收起來'],
+    [half === '' && full === '2025-03-04', `起算日打完才存，打到一半的年份不會存（${half || '沒存'} → ${full}）`],
+    [look === 'true,red-up', `字體和漲跌顏色重新整理後還在（${look}）`],
+    [after === before, `下載備份、刪一筆、還原後回到原本的筆數（${after}／${before}）`],
+    [bad.includes('不是本網站的備份檔'), '選錯檔案會說明'],
   ];
 });
 

@@ -1174,35 +1174,37 @@
     <section id="tab-settings" class="tab-content settings-page">
       <!-- Pages kept out of the main nav -->
       <h2 class="settings-group">更多功能</h2>
-      <button type="button" class="card settings-link" onclick="goToTab('managed')">
-        <span class="settings-link-icon" data-icon="users"></span>
-        <span class="settings-link-text"><strong>代管帳戶</strong><span>代他人保管的現金與持股，不計入總覽</span></span>
-        <span class="settings-link-chevron" aria-hidden="true">›</span>
-      </button>
-      <button type="button" class="card settings-link" onclick="goToTab('annual')">
-        <span class="settings-link-icon" data-icon="calendar"></span>
-        <span class="settings-link-text"><strong>年度總覽</strong><span>一年的淨資產、收支、投資，請 AI 寫年度回顧並存起來</span></span>
-        <span class="settings-link-chevron" aria-hidden="true">›</span>
-      </button>
-      <button type="button" class="card settings-link" onclick="goToTab('llm')">
-        <span class="settings-link-icon" data-icon="sparkles"></span>
-        <span class="settings-link-text"><strong>AI 分析</strong><span>把你的數字整理好，請 AI 看資產、持股和收支</span></span>
-        <span class="settings-link-chevron" aria-hidden="true">›</span>
-      </button>
-      <button type="button" class="card settings-link" onclick="goToTab('import')">
-        <span class="settings-link-icon" data-icon="download"></span>
-        <span class="settings-link-text"><strong>AI 匯入</strong><span>記帳 App 截圖、對帳單、銀行餘額，請 AI 整理後匯入</span></span>
-        <span class="settings-link-chevron" aria-hidden="true">›</span>
-      </button>
+      <div class="card settings-links">
+        <button type="button" class="settings-link" onclick="goToTab('managed')">
+          <span class="settings-link-icon" data-icon="users"></span>
+          <span class="settings-link-text"><strong>代管帳戶</strong><span>幫別人保管的現金與持股，不算進你的淨資產</span></span>
+          <span class="settings-link-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="settings-link" onclick="goToTab('annual')">
+          <span class="settings-link-icon" data-icon="calendar"></span>
+          <span class="settings-link-text"><strong>年度總覽</strong><span>一年的淨資產、收支、投資，和 AI 寫的回顧</span></span>
+          <span class="settings-link-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="settings-link" onclick="goToTab('llm')">
+          <span class="settings-link-icon" data-icon="sparkles"></span>
+          <span class="settings-link-text"><strong>AI 分析</strong><span>請 AI 看你的資產、持股和收支</span></span>
+          <span class="settings-link-chevron" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="settings-link" onclick="goToTab('import')">
+          <span class="settings-link-icon" data-icon="download"></span>
+          <span class="settings-link-text"><strong>AI 匯入</strong><span>把截圖、對帳單整理成紀錄</span></span>
+          <span class="settings-link-chevron" aria-hidden="true">›</span>
+        </button>
+      </div>
 
-      <h2 class="settings-group">資料來源</h2>
+      <h2 class="settings-group">資料</h2>
       <div class="card" data-tour="cloud">
         <div class="card-header"><h3><span class="i" data-icon="cloud"></span>帳號與同步</h3></div>
         <div id="cloud-account" class="text-muted">--</div>
         <div class="settings-actions">
           <button type="button" class="btn btn-primary btn-sm" id="cloud-signin-btn" onclick="cloudSignIn()">用 Google 登入</button>
-          <button type="button" class="btn btn-outline btn-sm" id="cloud-sync-btn" onclick="cloudSyncNow()">立即同步</button>
-          <a class="btn btn-outline btn-sm" id="cloud-sheet-link" target="_blank" rel="noopener" style="display:none">開啟試算表</a>
+          <button type="button" class="btn btn-outline btn-sm" id="cloud-sync-btn" onclick="withBusy(this, cloudSyncNow)">立即同步</button>
+          <a class="btn btn-outline btn-sm" id="cloud-sheet-link" target="_blank" rel="noopener" hidden>開啟試算表</a>
           <button type="button" class="btn btn-outline btn-sm" id="cloud-signout-btn" onclick="cloudSignOut()">登出</button>
         </div>
         <p class="form-hint">紀錄存在你自己雲端硬碟的「Finance Watcher 財務紀錄」試算表。網站只能存取它自己建立的那份檔案，作者看不到任何人的資料。沒登入時資料只存在這台裝置的瀏覽器。</p>
@@ -1210,33 +1212,33 @@
       <div class="card">
         <div class="card-header">
           <h3><span class="i" data-icon="check"></span>資料健康檢查</h3>
-          <button type="button" class="btn btn-outline btn-sm" onclick="loadDataCheck()">重新檢查</button>
+          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" onclick="withBusy(this, loadDataCheck)">重新檢查</button></div>
         </div>
-        <div class="form-group" id="perf-start-group">
-          <label>績效起算日</label>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            <input type="date" id="perf-start-date" class="input-sm">
-            <button type="button" class="btn btn-primary btn-sm" onclick="savePerfStartDate()">儲存</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="savePerfStartDate('')">清除</button>
-            <button type="button" class="btn btn-outline btn-sm" id="perf-start-suggest" style="display:none" onclick="applySuggestedStart()"></button>
+        <div id="data-check-list"></div>
+        <div class="settings-row">
+          <div><strong>績效從哪天開始算</strong><p class="form-hint">早期紀錄不完整時，從這天起算會比較準。留空就從第一筆交易開始。</p></div>
+          <div class="settings-inline">
+            <input type="date" id="perf-start-date" class="input-sm" min="1990-01-01" aria-label="績效從哪天開始算" onchange="onPerfStartInput(this)">
+            <button type="button" class="btn btn-outline btn-sm" id="perf-start-clear" onclick="withBusy(this, () => savePerfStartDate(''))" hidden>清除</button>
+            <button type="button" class="btn btn-outline btn-sm" id="perf-start-suggest" onclick="withBusy(this, () => savePerfStartDate(this.dataset.date))" hidden></button>
           </div>
-          <span class="form-hint">總覽的「全部」績效、折線圖、月報酬都從這天開始算，避開紀錄不完整的早期資料。留空 = 從第一筆交易開始。</span>
         </div>
-        <div id="data-check-list"><p class="text-muted">檢查中…</p></div>
       </div>
-      <h2 class="settings-group">內容管理</h2>
       <div class="card">
-        <div class="card-header"><h3><span class="i" data-icon="briefcase"></span>其他資產</h3></div>
-        <p class="form-hint card-hint">房子、車子、勞退、保單解約金等不常變動的資產。自己填目前大約的價值，偶爾更新就好；之後記的快照會一起記下當時的總額。每一列的勾勾決定那一筆算不算進淨資產，不勾就只是記下來。</p>
-        <label class="inline-check"><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 計入總覽的淨資產（含走勢與每年成長）</label>
-        <div id="other-list"></div>
-        <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)">
+        <div class="card-header">
+          <h3><span class="i" data-icon="briefcase"></span>其他資產</h3>
+          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" onclick="openOtherAssetForm()">＋ 新增</button></div>
+        </div>
+        <p class="form-hint card-hint">房子、車子、勞退、保單等不常變動的資產。填目前大約的價值，偶爾更新就好。</p>
+        <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)" hidden>
           <input type="hidden" name="other_id">
-          <input type="text" name="other_name" class="input-sm" placeholder="名稱，例如 自住房" required>
-          <input data-calc name="other_value" class="input-sm" placeholder="目前價值 NT$" required>
+          <input type="text" name="other_name" class="input-sm" aria-label="名稱" placeholder="名稱，例如 自住房" required>
+          <input data-calc name="other_value" class="input-sm" aria-label="目前價值" placeholder="目前價值 NT$" required>
           <button type="submit" class="btn btn-primary btn-sm">新增</button>
-          <button type="button" class="btn btn-outline btn-sm" id="other-cancel" onclick="resetOtherAssetForm()" hidden>取消</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="closeOtherAssetForm()">取消</button>
         </form>
+        <div id="other-list"></div>
+        <label class="inline-check" id="other-include-row" hidden><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 上面勾選的算進淨資產（含走勢與每年成長）</label>
       </div>
       <div class="card" id="cat-settings">
         <div class="card-header">
@@ -1248,25 +1250,46 @@
             </select>
           </div>
         </div>
-        <p class="form-hint card-hint">意思一樣的分類（例如「餐飲」和「飲食」）可以合併，舊紀錄會一起改過去。用不到的分類可以隱藏，記帳時就不會出現；之後又記到這個分類會自動恢復。</p>
-        <div id="cat-settings-list"></div>
+        <p class="form-hint card-hint">意思一樣的分類可以合併，舊紀錄會一起改；用不到的可以隱藏，之後又記到會自動恢復。</p>
+        <details class="fold">
+          <summary id="cat-settings-title">看分類</summary>
+          <div id="cat-settings-list"></div>
+        </details>
       </div>
+      <div class="card">
+        <div class="card-header"><h3><span class="i" data-icon="database"></span>備份與還原</h3></div>
+        <div class="settings-row">
+          <div><strong>下載備份</strong><p class="form-hint">把資料存成一個檔案。清除資料或大量匯入前，建議先下載。</p>
+            <details class="fold" onchange="onBackupGroupsChange()">
+              <summary id="backup-part-title">只下載一部分</summary>
+              <div class="llm-checkboxes backup-groups" id="backup-groups"></div>
+            </details>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="withBusy(this, downloadBackup)">下載</button>
+        </div>
+        <div class="settings-row">
+          <div><strong>從備份還原</strong><p class="form-hint">選之前下載的檔案，可以挑要還原哪幾類。</p></div>
+          <label class="btn btn-outline btn-sm">選擇檔案<input type="file" id="backup-file" accept=".json,application/json" onchange="onBackupFile(this)" hidden></label>
+        </div>
+        <div id="backup-preview" aria-live="polite"></div>
+      </div>
+
       <h2 class="settings-group">這台裝置</h2>
       <div class="card">
         <div class="card-header"><h3><span class="i" data-icon="type"></span>顯示</h3></div>
         <div class="settings-row">
           <div><strong>字體大小</strong></div>
-          <div class="font-size-ctrl-settings">
-            <button class="font-btn" data-font="m" onclick="setFontSize('m')">標準</button>
-            <button class="font-btn" data-font="l" onclick="setFontSize('l')">大</button>
-          </div>
+          <select id="font-size" data-segmented aria-label="字體大小" onchange="setFontSize(this.value)">
+            <option value="m">標準</option>
+            <option value="l">大</option>
+          </select>
         </div>
         <div class="settings-row">
-          <div><strong>漲跌顏色</strong><p class="form-hint">台股習慣紅漲綠跌，美股習慣綠漲紅跌。只影響這台裝置。</p></div>
-          <div class="font-size-ctrl-settings" id="updown-ctrl">
-            <button class="font-btn" data-updown="red-up" onclick="setUpDown('red-up')"><span class="updown-swatch" style="--c: var(--red)"></span>紅漲綠跌</button>
-            <button class="font-btn" data-updown="green-up" onclick="setUpDown('green-up')"><span class="updown-swatch" style="--c: var(--green)"></span>綠漲紅跌</button>
-          </div>
+          <div><strong>漲跌顏色</strong><p class="form-hint">台股習慣紅漲綠跌，美股習慣綠漲紅跌。現在是 <span class="positive">▲ 漲</span> <span class="negative">▼ 跌</span></p></div>
+          <select id="updown" data-segmented aria-label="漲跌顏色" onchange="setUpDown(this.value)">
+            <option value="green-up">綠漲紅跌</option>
+            <option value="red-up">紅漲綠跌</option>
+          </select>
         </div>
       </div>
       <div class="card">
@@ -1276,7 +1299,7 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="installApp()"><span class="i" data-icon="download"></span>加到主畫面</button>
         </div>
         <div class="settings-row">
-          <div><strong>版本</strong> <span id="settings-version" class="text-muted">--</span><p class="form-hint">主畫面 App 沒有重新整理鈕時，用「重新載入」拿到最新版。</p></div>
+          <div><strong>版本</strong> <span id="settings-version" class="text-muted">--</span><p class="form-hint">畫面怪怪的時候，重新載入會拿到最新版。</p></div>
           <button type="button" class="btn btn-outline btn-sm" onclick="reloadApp()">重新載入</button>
         </div>
         <div class="settings-row">
@@ -1284,33 +1307,14 @@
           <button type="button" class="btn btn-outline btn-sm" onclick="startTour()">開始導覽</button>
         </div>
         <div class="settings-row">
-          <div><strong>隱私權與條款</strong><p class="form-hint">資料怎麼存、向 Google 要了哪些權限，以及使用條款。</p></div>
+          <div><strong>隱私權與原始碼</strong><p class="form-hint">資料怎麼存、向 Google 要了哪些權限；程式碼公開，可以自己確認。</p></div>
           <div class="settings-inline">
             <a class="btn btn-outline btn-sm" href="privacy.html" target="_blank" rel="noopener">隱私權政策</a>
             <a class="btn btn-outline btn-sm" href="terms.html" target="_blank" rel="noopener">服務條款</a>
-          </div>
-        </div>
-        <div class="settings-row">
-          <div><strong>原始碼</strong><p class="form-hint">程式碼公開在 GitHub，可以自己確認網站怎麼處理資料，也歡迎回報問題或建議。</p></div>
-          <div class="settings-inline">
             <a class="btn btn-outline btn-sm" href="https://github.com/Bear1110/finance-watcher" target="_blank" rel="noopener">GitHub</a>
             <a class="btn btn-outline btn-sm" href="https://github.com/Bear1110/finance-watcher/issues" target="_blank" rel="noopener">回報問題</a>
           </div>
         </div>
-      </div>
-      <h2 class="settings-group">備份與危險區</h2>
-      <div class="card">
-        <div class="card-header"><h3><span class="i" data-icon="database"></span>備份與還原</h3></div>
-        <div class="settings-row">
-          <div><strong>下載備份／匯出</strong><p class="form-hint">把勾選的資料存成一個 JSON 檔。全選就是完整備份；只勾一部分可以單獨匯出（例如只有收支）。清除或大量匯入前建議先下載完整備份。</p>
-            <div class="llm-checkboxes backup-groups" id="backup-groups"></div></div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="downloadBackup()">下載</button>
-        </div>
-        <div class="settings-row">
-          <div><strong>匯入備份</strong><p class="form-hint">選擇本網站匯出的 JSON 檔，可以挑要匯入哪幾類；匯入的類別會<strong>取代</strong>目前那一類的資料，沒勾的不受影響。</p></div>
-          <label class="btn btn-outline btn-sm">選擇檔案<input type="file" id="import-file" accept=".json,application/json" hidden></label>
-        </div>
-        <div id="import-preview"></div>
       </div>
       <div class="card danger-zone">
         <div class="card-header"><h3><span class="i" data-icon="alert"></span>危險區</h3></div>
@@ -1903,6 +1907,9 @@
   <script src="js/pages/profile.js"></script>
   <script src="js/pages/ai-import.js"></script>
   <script src="js/pages/settings.js"></script>
+  <script src="js/pages/other-assets.js"></script>
+  <script src="js/pages/categories.js"></script>
+  <script src="js/pages/backup.js"></script>
   <script src="js/pages/managed.js"></script>
   <script src="js/app.js"></script>
   <script src="js/tour.js"></script>

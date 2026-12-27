@@ -230,11 +230,6 @@ export function saveNow() {
   dirty.clear();
 }
 
-/** Approximate bytes this device's records take in localStorage (UTF-16). */
-export function storedBytes() {
-  try { return (storage()?.getItem(STORAGE_KEY)?.length ?? 0) * 2; } catch { return 0; }
-}
-
 // Listeners hear about each changed table once per task, not once per row.
 const changedTables = new Set();
 function notify(table) {

@@ -155,11 +155,14 @@ function fillForm(form, values) {
   refreshCalcInputs(form);
 }
 
-async function saveSetting(key, value) {
+/** Saves one setting ('' clears it) and says so; true when it worked. */
+async function saveSetting(key, value, message = '已儲存') {
   try {
-    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ [key]: value === '' ? '' : String(Number(value)) }) });
-    showToast('已儲存', 'success');
+    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ [key]: value }) });
+    showToast(message, 'success');
+    return true;
   } catch (err) {
     showToast('儲存失敗: ' + err.message, 'error');
+    return false;
   }
 }

@@ -108,15 +108,12 @@ async function loadDashboard() {
 function renderAlerts(alerts) {
   const el = document.getElementById('dash-alerts');
   el.hidden = !alerts.length;
-  const one = a => {
-    const action = CHECK_ACTIONS[a.action];
-    return `<div class="dash-alert dash-alert-${a.level}">
+  const one = a => `<div class="dash-alert dash-alert-${a.level}">
       <span class="dash-alert-icon" aria-hidden="true">${CHECK_ICONS[a.level]}</span>
       <span class="dash-alert-text">${a.symbol ? `${stockHTML(a.symbol)} ` : ''}${escapeHtml(a.text)}</span>
-      ${action ? `<button type="button" class="btn btn-outline btn-sm" onclick="CHECK_ACTIONS['${a.action}'][1]()">${action[0]}</button>` : ''}
+      ${checkActionBtn(a)}
       ${checkItemsHtml(a, true)}
     </div>`;
-  };
   const [first, ...rest] = alerts;
   el.innerHTML = !first ? '' : one(first) + fold(`還有 ${rest.length} 項提醒`, rest.map(one).join(''));
 }

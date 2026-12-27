@@ -141,7 +141,7 @@ function onTabActivated(tab) {
     case 'llm': buildAnalysisPrompt(); return loadProfile();
     case 'import': return loadAIImport();
     case 'annual': return loadAnnual();
-    case 'settings': loadSettings(); loadDataCheck(); break;
+    case 'settings': return loadSettings();
   }
 }
 
@@ -168,8 +168,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // privacy mode, so drawing now could show amounts the user chose to hide.
   if (!window.LocalAPI || typeof window.togglePrivacy !== 'function') return showLoadFailure();
   appStarted = true;
-  initFontSize();
-  initUpDown();
+  initDisplay();
   applyIcons();
   initTapTips();
   initCalcInputs();

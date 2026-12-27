@@ -30,7 +30,10 @@ async function loadDataCheckBadge() {
 
 const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
 const CHECK_ACTIONS = {
-  start_date: ['設定起算日', () => document.getElementById('perf-start-date').focus()],
+  start_date: ['設定起算日', async () => {
+    if (routeName() !== 'settings') await goToTab('settings');
+    document.getElementById('perf-start-date').focus();
+  }],
   transactions: ['到交易', () => goToTab('stocks', 'transactions')],
   dividends: ['到股利', () => goToTab('stocks', 'dividends')],
   assets: ['新增快照', () => openSnapshotModal()],
@@ -42,49 +45,6 @@ const CHECK_ACTIONS = {
   }],
   settings: ['去設定', () => goToTab('settings')],
 };
-
-async function loadDataCheck() {
-  const list = document.getElementById('data-check-list');
-  if (!list) return;
-  list.innerHTML = '<p class="text-muted">檢查中…</p>';
-  let d;
-  try {
-    invalidateDataCheck(); // the settings page always rechecks
-    d = await getDataCheck();
-  } catch (err) {
-    list.innerHTML = `<p class="negative">檢查失敗：${err.message}</p>`;
-    return;
-  }
-  document.getElementById('perf-start-date').value = d.start_setting || '';
-  const sug = document.getElementById('perf-start-suggest');
-  sug.dataset.date = d.suggested_start || '';
-  sug.style.display = d.suggested_start && d.suggested_start !== d.start_setting ? '' : 'none';
-  sug.textContent = `套用建議：${d.suggested_start}（匯入持倉後第一筆實際交易）`;
-
-  const order = { warn: 0, info: 1, ok: 2 };
-  list.innerHTML = (d.checks || []).slice().sort((a, b) => order[a.level] - order[b.level]).map(c => {
-    const action = CHECK_ACTIONS[c.action];
-    return `<div class="check-item check-${c.level}">
-      <div class="check-title"><span class="check-icon">${CHECK_ICONS[c.level] || ''}</span><span>${escapeHtml(c.title)}</span>
-        ${action ? `<button type="button" class="btn btn-outline btn-sm" onclick="CHECK_ACTIONS['${c.action}'][1]()">${action[0]}</button>` : ''}</div>
-      ${c.detail ? `<div class="check-detail">${escapeHtml(c.detail)}</div>` : ''}
-      ${checkItemsHtml(c)}
-    </div>`;
-  }).join('');
-}
-
-async function savePerfStartDate(value) {
-  const v = value !== undefined ? value : document.getElementById('perf-start-date').value;
-  try {
-    await api('/api/settings', { method: 'PUT', body: JSON.stringify({ perf_start_date: v }) });
-    showToast(v ? `績效起算日已設為 ${v}` : '已清除績效起算日', 'success');
-    loadDataCheck();
-  } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
-  }
-}
-
-function applySuggestedStart() {
-  const date = document.getElementById('perf-start-suggest').dataset.date;
-  if (date) savePerfStartDate(date);
-}
+/** The button of a check or reminder ({ action }) that has somewhere to go. */
+const checkActionBtn = ({ action: key }) => (CHECK_ACTIONS[key]
+  ? `<button type="button" class="btn btn-outline btn-sm" onclick="CHECK_ACTIONS['${key}'][1]()">${CHECK_ACTIONS[key][0]}</button>` : '');

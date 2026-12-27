@@ -1,4 +1,4 @@
-// 設定：安裝、字級、漲跌顏色、收支分類、其他資產。
+// 設定：加到主畫面、資料健康檢查、顯示、清除股票資料。其他資產、收支分類、備份各有一個檔，雲端同步在 js/main.js。
 
 // 加到主畫面：Chrome / Edge / Android 會先發出 beforeinstallprompt，留著等使用者按按鈕再跳安裝；
 // Safari、Firefox 沒有這個事件，就照裝置顯示步驟。已經從主畫面開啟、或剛從這個分頁裝好時整列不顯示。
@@ -40,220 +40,82 @@ async function installApp() {
   openModal('modal-install');
 }
 
-async function loadSettings() {
-  try {
-    window.renderCloudStatus?.();
-    document.getElementById('install-row').hidden = isStandaloneApp();
-
-    // Version
-    try {
-      const ver = await api('/api/version');
-      document.getElementById('settings-version').textContent = 'v' + (ver.version || '?');
-    } catch (_) {}
-
-    loadOtherAssets();
-    loadCategorySettings();
-
-    markFontSize();
-  } catch (err) {
-    // Settings may not exist yet
-  }
+function loadSettings() {
+  window.renderCloudStatus?.();
+  document.getElementById('install-row').hidden = isStandaloneApp();
+  api('/api/version').then(v => { document.getElementById('settings-version').textContent = `v${v.version}`; }).catch(() => {});
+  loadDataCheck(); // slow: fills in by itself
+  return Promise.all([loadOtherAssets(), loadCategorySettings(), loadBackupGroups()]);
 }
 
-// ============================================================
-// Settings › 收支分類
-// ============================================================
+let _checkRun = 0; // the check being shown: an older, slower one isn't drawn over it
 
-let _catSettings = null;
-let _catMerging = null; // the category whose row shows 合併到 [select]
-
-async function loadCategorySettings() {
+/** 資料健康檢查: what needs a look is listed, what is fine is folded into one line. */
+async function loadDataCheck() {
+  const list = document.getElementById('data-check-list');
+  list.innerHTML = '<p class="form-hint"><span class="spinner" aria-hidden="true"></span>檢查中…</p>';
+  const run = ++_checkRun;
+  let d;
   try {
-    _catSettings = await api('/api/expenses/categories');
+    invalidateDataCheck(); // this page always rechecks
+    d = await getDataCheck();
+    if (run !== _checkRun) return;
   } catch (err) {
-    document.getElementById('cat-settings-list').innerHTML = `<p class="form-hint">${escapeHtml(err.message)}</p>`;
+    if (run !== _checkRun) return;
+    list.innerHTML = `<p class="import-error">檢查失敗：${escapeHtml(err.message)}</p>`;
     return;
   }
-  _hiddenCats = hiddenCatKeys(_catSettings);
-  renderCategorySettings();
+  renderPerfStart(d);
+  const of = (level) => d.checks.filter(c => c.level === level);
+  const ok = of('ok');
+  list.innerHTML = [...of('warn'), ...of('info')].map(checkRow).join('') +
+    fold(`<span class="status-ok">✓</span> ${ok.length} 項沒問題`, ok.map(checkRow).join(''));
 }
 
-function renderCategorySettings() {
-  if (!_catSettings) return;
-  const type = document.getElementById('cat-settings-type').value;
-  const list = _catSettings[type];
-  document.getElementById('cat-settings-list').innerHTML = list.map(c => {
-    const name = escapeAttr(c.name);
-    const label = escapeHtml(catDisplay(c.name));
-    const meta = c.count ? `${c.count} 筆` : '沒用過';
-    if (_catMerging === c.name) {
-      const targets = list.filter(x => x.name !== c.name && !x.hidden);
-      return `<div class="cat-set-row merging">
-          <span class="cat-set-name">${label}</span>
-          <label class="cat-set-merge">併到 <select class="input-sm" data-keep-select id="cat-merge-to">${targets.map(x => `<option value="${escapeAttr(x.name)}">${escapeHtml(catDisplay(x.name))}</option>`).join('')}</select></label>
-          <span class="cat-set-actions">
-            <button type="button" class="btn btn-outline btn-sm" onclick="setCatMerging(null)">取消</button>
-            <button type="button" class="btn btn-primary btn-sm" data-cat="${name}" onclick="mergeCategory(this.dataset.cat)">合併</button>
-          </span>
-        </div>`;
-    }
-    return `<div class="cat-set-row${c.hidden ? ' is-hidden' : ''}">
-        <span class="cat-set-name">${label}${c.hidden ? ' <small class="text-muted">（已隱藏）</small>' : ''}</span>
-        <span class="cat-set-meta">${meta}</span>
-        <span class="cat-set-actions">
-          ${c.count ? `<button type="button" class="btn btn-outline btn-sm" data-cat="${name}" onclick="setCatMerging(this.dataset.cat)">合併到…</button>` : ''}
-          <button type="button" class="btn btn-outline btn-sm" data-cat="${name}" onclick="toggleCategoryHidden(this.dataset.cat, ${!c.hidden})">${c.hidden ? '顯示' : '隱藏'}</button>
-        </span>
-      </div>`;
-  }).join('');
+function checkRow(c) {
+  return `<div class="check-item check-${c.level}">
+      <div class="check-title"><span class="check-icon">${CHECK_ICONS[c.level]}</span><span>${escapeHtml(c.title)}</span>
+        ${checkActionBtn(c)}</div>
+      ${c.detail ? `<div class="check-detail">${escapeHtml(c.detail)}</div>` : ''}
+      ${checkItemsHtml(c)}
+    </div>`;
 }
 
-function setCatMerging(name) {
-  _catMerging = name;
-  renderCategorySettings();
+/** 績效起算日, and the date the data suggests when it isn't the one set. */
+function renderPerfStart(d) {
+  const input = document.getElementById('perf-start-date');
+  if (document.activeElement !== input) input.value = d.start_setting || ''; // still being typed: writing it back would start the month over
+  document.getElementById('perf-start-clear').hidden = !d.start_setting;
+  const btn = document.getElementById('perf-start-suggest');
+  btn.hidden = !d.suggested_start || d.suggested_start === d.start_setting;
+  btn.dataset.date = d.suggested_start || '';
+  btn.textContent = `改成 ${fullDate(d.suggested_start)}（匯入持倉後的第一筆交易）`;
 }
 
-async function mergeCategory(from) {
-  const type = document.getElementById('cat-settings-type').value;
-  const to = document.getElementById('cat-merge-to').value;
-  const n = _catSettings[type].find(c => c.name === from)?.count || 0;
-  if (!to || !confirm(`把「${from}」的 ${n} 筆紀錄都改成「${to}」？「${from}」之後不會出現在記帳視窗。`)) return;
-  try {
-    const r = await api('/api/expenses/merge-category', { method: 'POST', body: JSON.stringify({ type, from, to }) });
-    showToast(`已把 ${r.moved} 筆紀錄改成「${to}」`, 'success');
-    _catMerging = null;
-    loadCategorySettings();
-  } catch (err) {
-    showToast('合併失敗: ' + err.message, 'error');
-  }
+async function savePerfStartDate(date) {
+  const saved = await saveSetting('perf_start_date', date, date ? `績效改從 ${fullDate(date)} 開始算` : '績效改從第一筆交易開始算');
+  if (saved) await loadDataCheck();
 }
 
-async function toggleCategoryHidden(name, hidden) {
-  const type = document.getElementById('cat-settings-type').value;
-  try {
-    await api('/api/expenses/hide-category', { method: 'POST', body: JSON.stringify({ type, name, hidden }) });
-    loadCategorySettings();
-  } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
-  }
-}
+/** Typed by keyboard, a date changes with every part of it: wait for the last one (min: a year still being typed is 0002). */
+const onPerfStartInput = debounce((input) => { if (input.validity.valid) savePerfStartDate(input.value); }, 700);
 
-// ============================================================
-// Settings › 其他資產
-// ============================================================
-
-let _otherAssets = [];
-async function loadOtherAssets() {
-  const [list, settings] = await Promise.all([api('/api/other-assets').catch(() => []), api('/api/settings').catch(() => ({}))]);
-  _otherAssets = list;
-  const include = settings.include_other_assets !== '0';
-  document.getElementById('other-include').checked = include;
-  // Each row's own tick only matters while the setting above is on
-  document.getElementById('other-list').innerHTML = list.map(a => { const on = a.counted !== 0; return `
-    <div class="settings-row">
-      <label class="inline-check other-name">
-        <input type="checkbox" ${on ? 'checked' : ''} ${include ? '' : 'disabled'} onchange="setOtherCounted(${a.id}, this.checked)" aria-label="${escapeAttr(a.name)} 計入淨資產">
-        <span><strong>${escapeHtml(a.name)}</strong><span class="form-hint">${on ? '' : '不計入淨資產 · '}更新於 ${a.updated || '--'}</span></span>
-      </label>
-      <div class="other-actions">
-        <span class="other-value${on && include ? '' : ' text-muted'}">${fmtTWD(a.value)}</span>
-        ${rowBtn('edit', `editOtherAsset(${a.id})`)}
-        ${rowBtn('delete', `deleteOtherAsset(${a.id})`)}
-      </div>
-    </div>`; }).join('');
-  resetOtherAssetForm();
-}
-
-async function saveOtherInclude(on) {
-  await saveSetting('include_other_assets', on ? '1' : '0');
-  loadOtherAssets();
-}
-
-async function setOtherCounted(id, on) {
-  try {
-    await api(`/api/other-assets/${id}/counted`, { method: 'PUT', body: JSON.stringify({ counted: on }) });
-    showToast(on ? '已計入淨資產' : '已改成不計入淨資產', 'success');
-    loadOtherAssets();
-  } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
-  }
-}
-
-function resetOtherAssetForm() {
-  const f = document.getElementById('other-form');
-  f.reset();
-  f.other_id.value = '';
-  f.querySelector('[type=submit]').textContent = '新增';
-  document.getElementById('other-cancel').hidden = true;
-}
-
-function editOtherAsset(id) {
-  const a = _otherAssets.find(x => x.id === id);
-  if (!a) return;
-  const f = document.getElementById('other-form');
-  fillForm(f, { other_id: a.id, other_name: a.name, other_value: a.value });
-  f.querySelector('[type=submit]').textContent = '更新';
-  document.getElementById('other-cancel').hidden = false;
-  f.other_value.focus();
-}
-
-async function submitOtherAsset(e) {
-  e.preventDefault();
-  const f = e.target;
-  const id = f.other_id.value;
-  try {
-    await api(id ? `/api/other-assets/${id}` : '/api/other-assets', {
-      method: id ? 'PUT' : 'POST',
-      body: JSON.stringify({ name: f.other_name.value, value: f.other_value.value }),
-    });
-    showToast(id ? '已更新' : '已新增', 'success');
-    loadOtherAssets();
-  } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
-  }
-}
-
-async function deleteOtherAsset(id) {
-  if (!confirm('確定要刪除這筆資產嗎？')) return;
-  try {
-    await api(`/api/other-assets/${id}`, { method: 'DELETE' });
-    loadOtherAssets();
-  } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
-  }
-}
-
-/** 字體大小: 'm' 標準 (14px) or 'l' 大 (17px). The old 's' 小 was removed: it reads as 標準. */
-const savedFontSize = () => (localStorage.getItem('fontSize') === 'l' ? 'l' : 'm');
-
+/** 字體大小: 'm' 標準 (14px) or 'l' 大 (17px). */
 function setFontSize(size) {
-  document.documentElement.classList.remove('font-s', 'font-m', 'font-l');
-  document.documentElement.classList.add('font-' + size);
-  localStorage.setItem('fontSize', size);
-  markFontSize();
-}
-
-function markFontSize() {
-  const size = savedFontSize();
-  document.querySelectorAll('.font-btn[data-font]').forEach(b => b.classList.toggle('active', b.dataset.font === size));
-}
-
-function initFontSize() {
-  setFontSize(savedFontSize());
+  document.documentElement.classList.toggle('font-l', size === 'l');
 }
 
 /** Up/down colors: 'green-up' (default) or 'red-up' (Taiwan / Asia). Pure CSS: <html data-updown>. */
 function setUpDown(mode) {
-  if (mode === 'red-up') document.documentElement.dataset.updown = 'red-up';
-  else delete document.documentElement.dataset.updown;
-  try { localStorage.setItem('upDown', mode); } catch (e) { /* ignore */ }
-  document.querySelectorAll('#updown-ctrl .font-btn').forEach(b => b.classList.toggle('active', b.dataset.updown === mode));
+  document.documentElement.dataset.updown = mode;
 }
 
-function initUpDown() {
-  let saved = null;
-  try { saved = localStorage.getItem('upDown'); } catch (e) { /* ignore */ }
-  setUpDown(saved || 'green-up');
+/** 顯示: both remembered on this device, applied before the first page is drawn. */
+function initDisplay() {
+  rememberSelect('font-size', 'fontSize');
+  rememberSelect('updown', 'upDown');
+  setFontSize(document.getElementById('font-size').value);
+  setUpDown(document.getElementById('updown').value);
 }
 
 /** Delete every self-account trade and holding (before re-importing full statements). */
@@ -270,7 +132,7 @@ async function clearStockData() {
       title: `清除${name}交易與持倉`,
       items: [`刪除自己帳戶${name}的 <strong>${c.transactions}</strong> 筆交易（含匯入持倉、歷史損益）與 <strong>${c.holdings}</strong> 檔持倉`,
         '試算表上的這些資料也會一起刪除，無法復原', kept],
-      note: '建議先到「備份與危險區」下載備份。',
+      note: '建議先到「備份與還原」下載備份。',
       word: '清除',
     });
     if (!sure) return;

@@ -94,7 +94,6 @@ html {
   scroll-behavior: smooth;
 }
 
-html.font-m { font-size: 14px; }
 html.font-l { font-size: 17px; }
 
 body {
@@ -149,30 +148,6 @@ a { color: var(--accent); text-decoration: none; }
   scrollbar-width: none;
 }
 .nav-tabs::-webkit-scrollbar { display: none; }
-
-.font-size-ctrl-settings {
-  display: flex;
-  gap: 8px;
-}
-
-.font-btn {
-  padding: 8px 16px;
-  border: 1px solid var(--border-color);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 500;
-  transition: all 0.2s;
-}
-
-@media (hover: hover) {
-  .font-btn:hover {
-    border-color: var(--accent);
-    color: var(--text-primary);
-  }
-}
 
 .tab-btn,
 .privacy-toggle {
@@ -1055,7 +1030,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 
 /* The picked button of every toggle group (font size, chips, segmented/chart toggles): one solid calm
    blue. After their :hover rules, which set a bright border at the same specificity. */
-:is(.font-btn, .chip-btn, .chart-type-btn).active {
+:is(.chip-btn, .chart-type-btn).active {
   background: var(--accent-fill);
   color: var(--on-accent-fill);
   border-color: var(--accent-fill);
@@ -1243,7 +1218,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 
 .check-warn .check-icon { color: var(--yellow); }
 .check-info .check-icon { color: var(--accent); }
-.check-ok .check-icon { color: var(--green); }
+.check-ok .check-icon, .status-ok { color: var(--green); }
 .check-ok { opacity: 0.75; }
 
 .check-detail {
@@ -1737,7 +1712,12 @@ body[data-tab="expenses"] .fab { display: flex; }
 
 .settings-page > .card { margin: 0; }
 
+.settings-page > .settings-links { padding-block: 4px; }
+.settings-link + .settings-link { border-top: 1px solid var(--divider); }
 .settings-link {
+  background: none;
+  border: 0;
+  padding: 10px 4px;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -1748,7 +1728,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   cursor: pointer;
 }
 
-@media (hover: hover) { .settings-link:hover { border-color: var(--accent); } }
+@media (hover: hover) { .settings-link:hover { background: var(--bg-card-hover); } }
 .settings-link-icon { width: 26px; height: 26px; color: var(--accent); flex-shrink: 0; }
 .settings-link-text { flex: 1; display: flex; flex-direction: column; gap: 2px; }
 .settings-link-text span { font-size: 0.82rem; color: var(--text-secondary); }
@@ -1782,8 +1762,7 @@ body[data-tab="expenses"] .fab { display: flex; }
   gap: 8px;
 }
 
-.settings-inline input { flex: 1 1 220px; min-width: 0; }
-.settings-page .form-group + .form-group { margin-top: 14px; }
+.settings-inline input { width: auto; min-width: 0; }
 
 .danger-zone { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 .danger-zone h3 { color: var(--red); }
@@ -2160,11 +2139,10 @@ body[data-tab="expenses"] .fab { display: flex; }
 .settings-input input { width: 8em; }
 .settings-input:has(> [data-calc]) { flex-wrap: wrap; } /* the sum's result goes on its own line */
 .other-name { margin: 0; align-items: flex-start; }
-.other-name > span { display: flex; flex-direction: column; }
 .other-name input[type=checkbox] { margin-top: 3px; }
 .other-actions { display: flex; align-items: center; gap: 0.5rem; }
 .other-value { font-weight: 600; font-variant-numeric: tabular-nums; margin-right: 0.25rem; }
-.other-form { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-top: 12px; border-top: 1px solid var(--border-color); }
+.other-form { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-bottom: 12px; }
 .other-form input[type=text] { flex: 1 1 8em; }
 
 /* --- 總覽 --- */
@@ -2259,14 +2237,11 @@ div > .inline-edit:only-child { padding-left: 0; }
 .perf-guide b { color: var(--text-primary); }
 .perf-guide .form-hint { margin: 0; }
 
-.updown-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--c); vertical-align: middle; }
-
 /* Backup / import: which data groups, as compact wrapping chips */
-.backup-groups, #import-groups { flex-direction: row; flex-wrap: wrap; gap: 6px; }
-.backup-groups .llm-check, #import-groups .llm-check { padding: 6px 10px; font-size: 0.85rem; gap: 6px; }
-.backup-groups { margin-top: 8px; }
-.import-card { padding: 12px; }
-.import-card .llm-checkboxes { margin: 8px 0 12px; }
+.backup-groups { flex-direction: row; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.backup-groups .llm-check { padding: 6px 10px; font-size: 0.85rem; gap: 6px; }
+.settings-row .fold { margin-top: 8px; }
+#data-check-list { margin-bottom: 12px; }
 
 /* ---- AI 分析 › 關於你 ---- */
 .profile-saved { font-size: 0.8rem; color: var(--green); }

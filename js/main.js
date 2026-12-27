@@ -3,13 +3,11 @@
 
 import * as db from './server/db.js';
 import { route, handle } from './server/router.js';
-import { badRequest, body } from './server/util.js';
 import { calcInfo } from './server/amount.js';
 import { VERSION } from './version.js';
 import { watchForUpdate } from './update.js';
 import { initTabbar } from './tabbar.js';
 import * as sync from './cloud/sync.js';
-import { BACKUP_FORMAT, BACKUP_GROUPS } from './server/settings.js';
 
 // Route registration happens on import.
 import './server/assets.js';
@@ -31,6 +29,7 @@ import { addQuestion } from './server/llm.js';
 import './server/annual.js';
 import './server/managed.js';
 import './server/settings.js';
+import './server/backup.js';
 import './server/aiimport.js';
 import './server/profile.js';
 import './server/names.js';
@@ -40,102 +39,6 @@ import { txnListSummary, txnYears, tradeAmount } from './server/stocks.js';
 db.load();
 
 route('GET', '/api/version', () => ({ version: VERSION }));
-
-// ---------------------------------------------------------------- import
-
-
-/** Validate an import file and count rows per table. */
-function validateBackup(data) {
-  if (!data || typeof data !== 'object' || data.format !== BACKUP_FORMAT || typeof data.tables !== 'object') {
-    throw badRequest('不是本網站的備份檔');
-  }
-  const counts = {};
-  for (const t of db.SYNCED_TABLES) {
-    const rows = data.tables[t];
-    if (rows === undefined) continue;
-    if (!Array.isArray(rows)) throw badRequest(`${t} 格式錯誤`);
-    counts[t] = rows.length;
-  }
-  if (!Object.keys(counts).length) throw badRequest('檔案裡沒有任何資料表');
-  return counts;
-}
-
-// Replaces every table present in the file. Rows keep their ids so references
-// (account_id) stay valid.
-route('POST', '/api/import', async (req) => {
-  const data = body(req);
-  const counts = validateBackup(data);
-  await db.transaction(async () => {
-    for (const t of Object.keys(counts)) {
-      const rows = data.tables[t];
-      db.removeWhere(t, () => true);
-      for (const r of rows) db.insert(t, r);
-    }
-  });
-  return { status: 'imported', counts };
-});
-
-/** Checkboxes for BACKUP_GROUPS; counts: { table: rows } shows how many each group holds. */
-function groupChecks(groups, counts) {
-  return groups.map((g) => {
-    const n = counts ? g.tables.reduce((s, t) => s + (counts[t] || 0), 0) : null;
-    return `<label class="llm-check"><input type="checkbox" value="${g.key}" checked> ${g.label}${n == null ? '' : `（${n} 筆）`}</label>`;
-  }).join('');
-}
-const checkedGroups = (box) => [...box.querySelectorAll('input:checked')].map((i) => i.value);
-
-document.getElementById('backup-groups').innerHTML = groupChecks(BACKUP_GROUPS);
-
-let pendingImport = null;
-
-function onImportFile(e) {
-  const file = e.target.files?.[0];
-  const box = document.getElementById('import-preview');
-  pendingImport = null;
-  box.innerHTML = '';
-  if (!file) return;
-  const reader = new FileReader();
-  reader.onload = () => {
-    try {
-      const data = JSON.parse(reader.result);
-      const counts = validateBackup(data);
-      pendingImport = data;
-      const present = BACKUP_GROUPS.filter((g) => g.tables.some((t) => t in counts));
-      box.innerHTML = `<div class="card import-card">
-        <div>${data.exported_at ? `匯出時間：${escapeHtml(data.exported_at)}` : ''}</div>
-        <p class="form-hint">檔案裡有這些資料，勾選要匯入的類別：</p>
-        <div class="llm-checkboxes" id="import-groups">${groupChecks(present, counts)}</div>
-        <button type="button" class="btn btn-primary btn-sm" id="import-confirm">取代所選類別並匯入</button>
-      </div>`;
-      document.getElementById('import-confirm').onclick = confirmImport;
-    } catch (err) {
-      box.innerHTML = `<p class="text-danger">${escapeHtml(err.message)}</p>`;
-    }
-  };
-  reader.readAsText(file);
-}
-
-async function confirmImport() {
-  if (!pendingImport) return;
-  const keys = checkedGroups(document.getElementById('import-groups'));
-  if (!keys.length) return window.showToast?.('請至少勾選一類', 'error');
-  const chosen = BACKUP_GROUPS.filter((g) => keys.includes(g.key));
-  if (!confirm(`匯入會取代目前的「${chosen.map((g) => g.label).join('、')}」（登入時也會同步到試算表），確定嗎？`)) return;
-  // Send only the chosen groups' tables: the importer replaces exactly the tables it receives
-  const tables = {};
-  for (const g of chosen) for (const t of g.tables) if (t in pendingImport.tables) tables[t] = pendingImport.tables[t];
-  try {
-    const res = await handle('/api/import', { method: 'POST', body: { ...pendingImport, tables } });
-    const total = Object.values(res.counts).reduce((a, b) => a + b, 0);
-    window.showToast?.(`已匯入 ${total} 筆`, 'success');
-    pendingImport = null;
-    document.getElementById('import-preview').innerHTML = '';
-    document.getElementById('import-file').value = '';
-    window.fwRefresh?.();
-  } catch (err) {
-    window.showToast?.('匯入失敗：' + err.message, 'error');
-  }
-}
 
 // ---------------------------------------------------------------- cloud UI
 
@@ -171,13 +74,13 @@ function renderCloudStatus() {
     : email ? `${email}（${STATUS_TEXT[st.status]}${st.lastSync ? `，上次同步 ${st.lastSync.toLocaleTimeString()}` : ''}）` +
       (st.error ? `\n同步失敗：${st.error}` : '') // the pill's title has it too, but phones can't hover
     : '尚未登入';
-  document.getElementById('cloud-signin-btn').style.display = configured && st.status !== 'synced' && st.status !== 'syncing' ? '' : 'none';
+  document.getElementById('cloud-signin-btn').hidden = !(configured && st.status !== 'synced' && st.status !== 'syncing');
   document.getElementById('cloud-signin-btn').textContent = email ? '重新連線' : '用 Google 登入';
-  document.getElementById('cloud-sync-btn').style.display = sync.auth.hasValidToken() ? '' : 'none';
-  document.getElementById('cloud-signout-btn').style.display = email ? '' : 'none';
+  document.getElementById('cloud-sync-btn').hidden = !sync.auth.hasValidToken();
+  document.getElementById('cloud-signout-btn').hidden = !email;
   const link = document.getElementById('cloud-sheet-link');
   const url = sync.sheetURL();
-  link.style.display = url ? '' : 'none';
+  link.hidden = !url;
   if (url) link.href = url;
 }
 
@@ -240,12 +143,6 @@ function cloudSignOut() {
   window.fwRefresh?.();
 }
 
-function downloadBackup() {
-  const keys = checkedGroups(document.getElementById('backup-groups'));
-  if (!keys.length) return window.showToast?.('請至少勾選一類', 'error');
-  window.api(`/api/settings/backup?groups=${keys.join(',')}`).catch((e) => window.showToast?.('匯出失敗：' + e.message, 'error'));
-}
-
 async function clearLocalData() {
   const signedIn = !!sync.auth.getEmail();
   const pendingN = db.pendingCount();
@@ -270,7 +167,7 @@ function fwRefresh() {
 Object.assign(window, {
   LocalAPI: { handle }, fwDataEpoch: db.dataEpoch,
   fwRefresh, renderCloudStatus, cloudSignIn, cloudSyncNow, cloudSignOut,
-  onSyncPillClick, downloadBackup, clearLocalData, reloadApp,
+  onSyncPillClick, clearLocalData, reloadApp,
   EXPENSE_CATEGORIES, EXPENSE_CURRENCIES,
   expenseListSummary, expensePeriod, recentDays, txnListSummary, txnYears, tradeAmount, // 搜尋結果、選的月份、最近 7 天、每年買賣的合計：頁面篩選，加總在 js/server
   addQuestion, // AI 分析：想問的問題接在提示詞後面
@@ -280,7 +177,6 @@ Object.assign(window, {
 window.localApiReady = Promise.resolve();
 window.calcInfo = calcInfo; // 算式欄位的即時結果（ui/forms.js initCalcInputs）跟存檔用同一個算法
 
-document.getElementById('import-file')?.addEventListener('change', onImportFile);
 sync.onStatus(renderCloudStatus);
 sync.onStatus(updateAutoReconnect);
 db.onChange(() => { window.invalidatePerf?.(); window.invalidateDataCheck?.(); }); // trades, dividends, settings: derived data is stale
