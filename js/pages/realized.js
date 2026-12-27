@@ -48,7 +48,7 @@ function renderRealizedYears(years) {
   document.getElementById('rpl-years').innerHTML = years.map(y => `
     <button type="button" class="cat-row rpl-year${y.year === picked ? ' active' : ''}" aria-pressed="${y.year === picked}" onclick="pickRealizedYear('${y.year}')">
       <strong>${y.year}</strong>
-      <span class="source-bar cat-track" aria-hidden="true"><span style="width:${Math.abs(y.total) / max * 100}%;--cat-color:var(--${y.total < 0 ? 'red' : 'green'})"></span></span>
+      <span class="source-bar cat-track" aria-hidden="true"><span style="width:${Math.abs(y.total) / max * 100}%;--cat-color:var(--${y.total < 0 ? 'down' : 'up'})"></span></span>
       <strong>${plSpan(y.total, fmtPL)}</strong>
       <span class="rpl-year-parts">${[y.trades ? `賣股 ${plSpan(y.realized, signedWan)}` : '', y.dividends ? `股利 ${plSpan(y.dividends, signedWan)}` : ''].filter(Boolean).join(' · ')}</span>
     </button>`).join('');

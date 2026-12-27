@@ -625,14 +625,20 @@ select option {
 .ds-warn .ds-icon { color: var(--yellow); }
 .data-status .ds-warn { padding: 6px 10px; border-radius: 8px; background: var(--yellow-bg); color: var(--text-primary); }
 .ds-action { display: inline-flex; align-items: center; background: none; border: 0; padding: 0 2px; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
-/* 年度總覽: saved reviews fold per year, their Markdown shown as headings and lists (reviewHTML) */
+/* A page's own title with what picks its content (年度總覽's year) */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px; margin: 4px 0 14px; }
+.page-head h2 { margin: 0; font-size: 1.15rem; }
+.is-loading { opacity: 0.5; transition: opacity 0.2s; }
+.annual-change { margin: 0; font-variant-numeric: tabular-nums; }
+.annual-change strong { font-size: 1.6rem; }
+.annual-parts { --cat-cols: 6.2rem minmax(0, 1fr) auto; margin-top: 12px; }
+#annual-cash > .fold { margin-top: 12px; }
+#annual-make { margin-top: 16px; }
+/* 年度回顧: its Markdown shown as headings and lists (reviewHTML) */
 .annual-prompt { margin: 8px 0 16px; }
 .annual-prompt textarea, #annual-review, #mix-text { width: 100%; margin-top: 8px; }
-.annual-saved { border-top: 1px solid var(--divider); padding: 10px 0; }
 .tax-value { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.annual-saved:first-child { border-top: none; }
-.annual-saved > summary { cursor: pointer; font-weight: 600; display: flex; align-items: center; gap: 8px; }
-.annual-review-text { overflow-wrap: anywhere; margin-top: 4px; color: var(--text-primary); font-size: 0.9rem; line-height: 1.7; }
+.annual-review-text { max-width: 46em; overflow-wrap: anywhere; color: var(--text-primary); font-size: 0.9rem; line-height: 1.7; }
 .annual-review-text h4 { margin: 14px 0 4px; font-size: 0.95rem; color: var(--text-heading); }
 .annual-review-text p { margin: 4px 0; }
 .annual-review-text ul { margin: 4px 0; padding-left: 1.3em; }
@@ -1167,7 +1173,7 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 
 .rpl-controls { margin-bottom: 16px; }
 /* 每年損益: year, bar, amount; what it's made of under the bar */
-#rpl-years { grid-template-columns: 3rem minmax(0, 1fr) auto; }
+#rpl-years { --cat-cols: 3rem minmax(0, 1fr) auto; }
 .rpl-year { font-variant-numeric: tabular-nums; }
 .rpl-year > :nth-child(3) { text-align: right; }
 .rpl-year-parts { grid-column: 2 / -1; font-size: 0.8rem; color: var(--text-secondary); }
@@ -1521,7 +1527,7 @@ body { overflow-x: clip; }
 /* Category ranking: name, bar, amount, share */
 .cat-rank {
   display: grid;
-  grid-template-columns: 6.2rem minmax(0, 1fr) auto auto; /* the rows share them, so the bars are equally long */
+  grid-template-columns: var(--cat-cols, 6.2rem minmax(0, 1fr) auto auto); /* the rows share them, so the bars are equally long */
   gap: 2px 10px;
 }
 .cat-rank > * { grid-column: 1 / -1; }
@@ -1532,7 +1538,7 @@ body { overflow-x: clip; }
   align-items: center;
   gap: 2px 10px;
   width: 100%;
-  padding: 7px 8px;
+  padding: 7px 0;
   border: none;
   border-radius: var(--radius-sm);
   background: none;
@@ -1540,10 +1546,10 @@ body { overflow-x: clip; }
   font: inherit;
   font-size: 0.88rem;
   text-align: left;
-  cursor: pointer;
 }
+button.cat-row { padding-inline: 8px; cursor: pointer; }
 
-@media (hover: hover) { .cat-row:hover { background: var(--accent-subtle); } }
+@media (hover: hover) { button.cat-row:hover { background: var(--accent-subtle); } }
 .cat-row.active { background: var(--accent-subtle); box-shadow: inset 0 0 0 1px var(--accent); }
 
 .cat-name {

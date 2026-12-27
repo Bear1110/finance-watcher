@@ -74,7 +74,10 @@ function setStat(id, html, sub = '') {
   if (subEl) subEl.innerHTML = sub;
 }
 
-/** One number in a .facts grid (個股 window, 績效's risk): label, value, and a line under it. */
+/** A folded part of a card; nothing inside, nothing shown. */
+const fold = (title, html) => (html ? `<details class="fold"><summary>${title}</summary>${html}</details>` : '');
+
+/** One number in a .facts grid: label, value, and a line under it. */
 const fact = (label, value, sub, tip = '') =>
   `<div><span${tip ? ` title="${tip}"` : ''}>${label}${tip ? ' ⓘ' : ''}</span><strong>${value}</strong><span>${sub}</span></div>`;
 

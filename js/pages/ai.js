@@ -218,6 +218,7 @@ document.addEventListener('click', (e) => {
   const button = block && e.target.closest('[data-site], [data-copy]');
   if (!button) return;
   const prompt = AI_PROMPTS[block.dataset.ai]();
+  if (!prompt) { e.preventDefault(); setAIStatus(block, '提示詞還在準備，等一下再按一次', false); return; }
   const site = AI_SITES.find(s => s.name === button.dataset.site);
   const q = encodeURIComponent(prompt);
   const prefilled = site && site.prefill && q.length <= AI_LINK_MAX;

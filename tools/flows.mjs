@@ -326,9 +326,17 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
   await page.evaluate(() => window.goToTab('annual'));
   await page.waitForFunction(() => document.getElementById('annual-prompt').value.length > 0);
   const prompt = await page.locator('#annual-prompt').inputValue();
+  const thisYear = new Date().getFullYear();
+  await page.fill('#annual-review', '今年的回覆');
+  await page.evaluate((y) => loadAnnual(y - 1), thisYear);
+  const other = await page.locator('#annual-review').inputValue();
+  await page.evaluate((y) => loadAnnual(y), thisYear);
+  const kept = await page.locator('#annual-review').inputValue();
   await page.fill('#annual-review', '## 一句話總結\n- **存了不少**');
+  const paste = await page.locator('#annual-review').isVisible(); // no review yet: the steps are open
   await page.locator('#tab-annual .form-actions .btn-primary').dblclick();
   await page.waitForTimeout(1200);
+  const masked = await page.evaluate(() => { togglePrivacy(); const t = document.getElementById('annual-body').innerText; togglePrivacy(); return t; });
   const saved = await page.evaluate(async () => (await window.LocalAPI.handle('/api/annual/reviews', { method: 'GET' })));
   const html = await page.locator('.annual-review-text').first().innerHTML();
   return [
@@ -336,6 +344,10 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
     [saved.length === 1, `存了一份回顧（${saved.length}）`],
     [html.includes('<h4>') && html.includes('<strong>存了不少</strong>'), '回顧的標題、粗體照 Markdown 顯示'],
     [await page.locator('#annual-review').inputValue() === '', '存好後貼上的框清空'],
+    [masked.includes('****') && !/NT\$ ?\d/.test(masked), '按眼睛，金額馬上遮住'],
+    [other === '' && kept === '今年的回覆', '貼到一半換年份，不會存到別的年份，換回來還在'],
+    [paste && !(await page.locator('#annual-review').isVisible()) && await page.locator('#annual-review-delete').isVisible(), '存好後直接看到回顧，重寫的步驟收起來'],
+    [/股價漲跌[\s\S]*存入與其他/.test(await page.locator('#annual-worth').innerText()) && /花在哪裡[\s\S]*固定支出/.test(await page.locator('#annual-cash').innerText()), '看得到淨資產變化的來源、錢花在哪裡、固定支出'],
     [await page.locator('#annual-tax-card').isVisible() && !/undefined|NaN/.test(await page.locator('#annual-tax-card').innerText()), '有股利的年份列出報稅資料'],
     [/股利怎麼報比較划算[\s\S]*股利所得超過約[\s\S]*合併計稅/.test(await page.locator('#annual-tax-card').innerText()), '報稅資料列出股利合併或分開計稅哪個划算'],
   ];

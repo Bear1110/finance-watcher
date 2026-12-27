@@ -99,7 +99,10 @@ let appStarted = false;
 
 /** Called by togglePrivacy() (index.html): redraw so every formatted number picks up the mode. */
 function onPrivacyChange() {
-  if (appStarted) onTabActivated(document.body.dataset.tab || 'dashboard');
+  if (!appStarted) return;
+  const tab = document.body.dataset.tab || 'dashboard';
+  if (tab === 'annual' && _annualFacts) drawAnnual(); // working the year out again takes a while: mask at once
+  else onTabActivated(tab);
 }
 
 /** Phone left open overnight: when the page comes back, the pages about today and this month move to the new day. */

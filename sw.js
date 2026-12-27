@@ -2,7 +2,7 @@
 // Google 的 API、登入、Yahoo 代理一律不經快取。
 // 採「網路優先」，一般部署會自動拿到新版；SHELL 清單有增減時請把 VERSION 加一。
 
-const VERSION = 'v21'; // 網站版本見 js/version.js
+const VERSION = 'v22'; // 網站版本見 js/version.js
 const CACHE = `finance-watcher-${VERSION}`;
 const SHELL = [
   './',
@@ -28,6 +28,7 @@ const SHELL = [
   'js/pages/expense-recent.js',
   'js/pages/expense-insights.js',
   'js/pages/annual.js',
+  'js/pages/annual-tax.js',
   'js/pages/ai.js',
   'js/pages/settings.js',
   'js/pages/managed.js',
@@ -52,6 +53,8 @@ const SHELL = [
   'js/server/ledger.js',
   'js/server/llm.js',
   'js/server/annual.js',
+  'js/server/annual_prompt.js',
+  'js/server/annual_tax.js',
   'js/server/incometax.js',
   'js/server/lookthrough.js',
   'js/server/lots.js',

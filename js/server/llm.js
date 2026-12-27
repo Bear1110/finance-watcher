@@ -243,7 +243,7 @@ function realizedSection(data) {
 
 const MOVE_TEXT = { up: '增加', down: '減少', count: '增加：次數變多', price: '增加：每筆變貴' };
 const md = (date) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
-const rateText = (v) => (v == null ? '--' : `${f(v, 1)}%`);
+export const rateText = (v) => (v == null ? '--' : `${f(v, 1)}%`);
 const avg = (amount, count) => (count ? money(amount / count) : '--');
 
 /** 收支: the same comparisons as the 收支 page's「跟過去的自己比」(spending.js), plus the recent months. */

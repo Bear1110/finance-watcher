@@ -90,6 +90,11 @@ export const tradeCash = (t) => (t.action === 'BUY'
   ? -(t.shares * t.price + (t.fee || 0))
   : t.shares * t.price - (t.fee || 0) - (t.tax || 0));
 
+export const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
+
+/** A filter: rows dated in one year. */
+export const inYear = (year) => (r) => typeof r.date === 'string' && r.date.startsWith(`${year}-`);
+
 export const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; // m is 1-based
 export const daysInMonth = (y, m) => new Date(y, m, 0).getDate(); // m is 1-based
 /** The month i months before today's: [y, m (1-based), 'YYYY-MM']. */

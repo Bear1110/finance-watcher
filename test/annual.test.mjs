@@ -2,7 +2,9 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import * as db from '../js/server/db.js';
 import { handle } from '../js/server/router.js';
-import { yearCashflow, yearInvesting, yearReturns, annualPrompt, taxSummary, usdGainsTWD, yearSalary } from '../js/server/annual.js';
+import { yearCashflow, yearInvesting, yearReturns } from '../js/server/annual.js';
+import { taxSummary, usdGainsTWD, yearSalary } from '../js/server/annual_tax.js';
+import { annualPrompt } from '../js/server/annual_prompt.js';
 import { noteTags } from '../js/server/expenses.js';
 
 beforeEach(() => db._reset());
@@ -26,10 +28,14 @@ test('yearCashflow: totals, 儲蓄率, categories against last year, biggest one
   assert.equal(c.months, 12);
   assert.equal(Math.round(c.saving_rate), Math.round((720000 - 293000) / 720000 * 100));
   assert.deepEqual(c.categories.map((x) => [x.category, x.amount, x.prev]), [['居住', 240000, 0], ['旅遊', 50000, 0], ['餐飲', 3000, 2000]]);
+  assert.equal(c.categories[1].plain, 0); // #旅行: shown, not compared
   assert.equal(c.largest[0].amount, 50000);
   assert.equal(c.prev.income, 500000);
   // 房租 12 months is fixed; the #旅行 one-off and the single 餐飲 aren't
   assert.deepEqual(c.fixed.map((f) => [f.category, f.months, f.total]), [['居住', 12, 240000]]);
+  assert.equal(c.fixed_total, 240000);
+  assert.equal(c.categories[2].change, 50); // 餐飲 2,000 → 3,000
+  assert.equal(c.categories[0].change, null); // nothing last year
   assert.equal(c.up_to, null);
 });
 
@@ -86,7 +92,7 @@ test('yearReturns: from the last close of last year to the last close of the yea
 
 const facts = {
   year: 2026, today: '2026-12-25', current: true, rate: 32, fx_daily: true,
-  net_worth: { from: '2025-12-31', to: '2026-12-25', start: 1_000_000, change: 300_000, price: 150_000, dividends: 30_000, other: 0, savings: 120_000, end: 1_300_000, investing: 180_000 },
+  net_worth: { from: '2025-12-31', to: '2026-12-25', start: 1_000_000, change: 300_000, price: 150_000, dividends: 30_000, other: 0, savings: 120_000, end: 1_300_000, change_pct: 30 },
   prev_net_worth: null,
   cashflow: yearCashflow([], 2026, '2026-12-25'),
   investing: { TW: { buys: 0, sells: 0, trades: 0, realized: 0, dividends: 30_000, withheld: 0, biggest_dividend: 30_000 }, US: { trades: 0, dividends: 0 }, dividend_symbols: [{ symbol: '0050.TW', amount: 30_000 }], total: { dividends: 30_000, withheld: 0, realized: 0 } },
@@ -146,6 +152,7 @@ test('deleting a review returns it, 復原 puts it back unless that year has a n
   const { years, default: def } = await call('GET', '/api/annual/years');
   assert.ok(years.includes(Number(db.today().slice(0, 4))));
   assert.ok(years.includes(def));
+  assert.ok(years.includes(2025), 'a year with only a review can still be opened');
 });
 
 test('taxSummary: 台股 dividends before the premium; 海外所得 = 美股 dividends before withholding + gains (a loss counts as 0)', () => {
