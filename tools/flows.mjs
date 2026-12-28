@@ -4,6 +4,7 @@
 
 import { mkdir, readFile } from 'node:fs/promises';
 import { serve, launch, seededContext } from './harness.mjs';
+import { buildFixture } from './fixture.mjs';
 
 const [ROOT = '.', OUT] = process.argv.slice(2);
 if (OUT) await mkdir(OUT, { recursive: true });
@@ -917,6 +918,17 @@ await flow('設定', async (page) => {
   ];
 });
 
+/** The fixture with two years of 2330 closes in the cache. */
+function withCloses() {
+  const data = buildFixture();
+  const cost = 580;
+  data.cache.price_history = Array.from({ length: 700 }, (_, i) => {
+    const date = new Date(Date.now() - (699 - i) * 864e5).toISOString().slice(0, 10);
+    return { symbol: '2330.TW', date, close: cost + i * 0.6, adj_close: cost + i * 0.6 };
+  });
+  return data;
+}
+
 await flow('走勢圖：滑動看數字、放大、點名稱隱藏；每月長條可以點', async (page) => {
   await page.waitForFunction(() => _charts.get('chart-asset-trend')?.spec.dates.length > 100); // 每月快照先頂著，等每天的資料
   const read = (id) => page.locator(`#${id} .chart-read`).innerText();
@@ -957,6 +969,24 @@ await flow('走勢圖：滑動看數字、放大、點名稱隱藏；每月長�
     [month === '1', '點長條，換到那個月'],
   ];
 }, { width: 390, touch: true });
+
+await flow('個股的走勢圖：買賣點、均價', async (page) => {
+  await page.evaluate(() => openStockModal('2330.TW'));
+  await page.waitForFunction(() => _charts.get('chart-stock')?.spec);
+  await page.evaluate(() => document.getElementById('stock-modal-chart').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const box = await page.locator('#chart-stock .chart-plot').boundingBox();
+  const x = await page.evaluate(() => { const c = _charts.get('chart-stock'); return c.time.logicalToCoordinate(c.spec.marks.find((m) => m.shape === 'down').i); });
+  await page.touchscreen.tap(box.x + x - 5, box.y + 80); // a finger next to the arrow
+  const read = await page.locator('#chart-stock .chart-read').innerText();
+  const unknown = page.locator('#stock-modal-chart');
+  await page.evaluate(() => { closeModal('modal-stock'); return openStockModal('9999.TW'); });
+  await unknown.waitFor({ state: 'hidden' });
+  return [
+    [/賣 200 股 @ NT\$950/.test(read), `點箭頭附近，寫出那筆交易（${read.replace(/\s+/g, ' ').slice(0, 40)}）`],
+    [/現在的均價\s*NT\$580/.test(read), '有現在的均價'],
+    [true, '查不到股價的股票不放空的圖'],
+  ];
+}, { width: 390, touch: true, data: withCloses() });
 
 await flow('代管帳戶', async (page) => {
   page.on('dialog', (d) => d.accept());

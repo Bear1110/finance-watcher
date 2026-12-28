@@ -74,8 +74,8 @@ export function txnYears(list) {
 /** 上次買: a real purchase, not 配股 (price 0) or 匯入持倉 (its date is when it was typed in, not bought). */
 const isPurchase = (t) => t.action === 'BUY' && !isBonusShares(t) && t.is_transfer !== 1;
 
-/** Own-account trades (of one stock when `symbol` is given), newest first: 交易紀錄 and the 個股 window. */
-function ownTrades(symbol) {
+/** Own-account trades (of one stock when `symbol` is given), newest first: 交易紀錄, the 個股 window and its chart. */
+export function ownTrades(symbol) {
   return db.where('stock_transactions', (t) => t.account_id == null && (!symbol || t.symbol === symbol))
     .sort((a, b) => cmp(b.date, a.date) || cmp(b.created_at, a.created_at) || b.id - a.id);
 }

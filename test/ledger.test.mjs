@@ -7,6 +7,7 @@ const db = await import('../js/server/db.js');
 const { replaySymbol } = await import('../js/server/ledger.js');
 const { handle } = await import('../js/server/router.js');
 await import('../js/server/stocks.js');
+await import('../js/server/twr.js');
 
 beforeEach(() => db._reset());
 
@@ -246,6 +247,25 @@ test('stock activity: latest trades, last real purchase, realized P&L and divide
   assert.equal(a.currency, 'TWD');
 });
 
+test('stock history: a trade sits on the bar of its day, or the last one before a day off', async () => {
+  const bars = ['2026-03-05', '2026-03-06', '2026-03-09'];
+  for (const [i, date] of bars.entries()) db.insert('price_history', { symbol: 'A.TW', date, close: 60 + i, adj_close: 60 + i });
+  insertTxns('A.TW',
+    { action: 'BUY', shares: 10, price: 60, date: '2026-03-01' }, // before the first bar
+    { action: 'BUY', shares: 10, price: 62, date: '2026-03-07' }, // Saturday
+    { action: 'SELL', shares: 5, price: 63, date: '2026-03-09' },
+  );
+  insertTxns('B.TW', { action: 'BUY', shares: 1, price: 10, date: '2026-03-06' });
+  db.insert('stock_transactions', { symbol: 'A.TW', market: 'TW', currency: 'TWD', action: 'BUY', shares: 5, price: 65, fee: 0, tax: 0, realized_pl: 0, date: '2026-03-06', account_id: 9 }); // 代管帳戶
+  replaySymbol('A.TW');
+  const h = await handle('/api/stocks/A.TW/history', { method: 'GET' }); // no proxy in tests: the cached closes
+  assert.deepEqual(h.dates, bars);
+  assert.deepEqual(h.closes, [60, 61, 62]);
+  assert.deepEqual(h.trades.map((t) => [t.action, t.bar]), [['BUY', 0], ['BUY', 1], ['SELL', 2]]);
+  assert.equal(h.avg_cost, holding('A.TW').avg_cost);
+  assert.deepEqual((await handle('/api/stocks/C.TW/history', { method: 'GET' })).dates, []);
+});
+
 test('holdings without a quote are priced at the last cached close, else the average cost — never 0', async () => {
   db.insert('stock_holdings', { symbol: 'A.TW', market: 'TW', currency: 'TWD', shares: 10, avg_cost: 50 });
   db.insert('stock_holdings', { symbol: 'B.TW', market: 'TW', currency: 'TWD', shares: 2, avg_cost: 30 });
@@ -282,6 +302,7 @@ test('holdings carry their own dividends: return with dividends, yield on value 
 
 test('quote status per market: a fresh market does not hide a stale or missing one', async () => {
   const { quoteStatus } = await import('../js/server/stocks.js');
+await import('../js/server/twr.js');
   const holdings = [{ symbol: 'A.TW', market: 'TW' }, { symbol: 'B.TW', market: 'TW' }, { symbol: 'C', market: 'US' }];
   const quotes = { 'A.TW': { fetched_at: '2026-12-24T05:30:00Z' }, C: { fetched_at: '2026-12-24T06:00:00Z', price_at: '2026-12-24T05:59:00Z' } };
   assert.deepEqual(quoteStatus(holdings, quotes), [
@@ -318,6 +339,7 @@ test('補登: a bare Taiwan code is 台股, never a US stock; amounts and year t
   assert.ok(Math.abs(sell.return_pct - 98150 / 500020 * 100) < 1e-6);
   await call('POST', '/api/stocks', { symbol: '0050.TW', shares: 100, avg_cost: 150, date: '2026-01-01' }); // 匯入持倉: not money spent that day
   const { txnYears } = await import('../js/server/stocks.js');
+await import('../js/server/twr.js');
   const years = txnYears(await call('GET', '/api/transactions'));
   assert.deepEqual(years.map((y) => [y.year, y.count, y.money]), [
     ['2026', 3, [{ currency: 'TWD', bought: 0, sold: 598170 }, { currency: 'USD', bought: 201, sold: 0 }]],

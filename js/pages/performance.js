@@ -172,21 +172,35 @@ function renderPerfChart() {
     return at(vals).map(v => (v == null || !base ? null : (v / base - 1) * 100));
   };
   const [value, cost, unrealized, realized] = ['value', 'cost', 'unrealized', 'realized'].map(k => s[k][seg]);
-  let lines, axis = { tick: wanTick, tip: fmtPL };
+  let lines, marks, axis = { tick: wanTick, tip: fmtPL };
   if (mode === 'twr') {
     const bench = _perfData.benchmarks.find(b => b.symbol === perfPick('bench'));
     lines = [
       ...perfRows().filter(r => seg === 'ALL' || r.seg === seg).map(r => chartLine(r.name, rebased(s.growth[r.seg]), r.color, r)),
       chartLine(bench.label, rebased(s.bench[bench.symbol]), BENCH_COLORS[0], { dash: 'dotted' }),
     ];
+    marks = drawdownMarks(p.markets[seg], at(s.dates));
     axis = PCT_AXIS;
   } else if (mode === 'value') {
     lines = [chartLine('市值', at(value), THEME.accent), chartLine('持有成本', at(cost), THEME['text-secondary'], { dash: 'dashed' })];
     axis.tip = fmtTWD;
   } else {
-    lines = [chartLine('未實現損益', at(unrealized), seriesColor('income')), chartLine('累計已實現', at(realized), seriesColor('expense'))];
+    lines = [chartLine('未實現損益', at(unrealized), cssVar('--up'), { under: cssVar('--down') }), chartLine('累計已實現', at(realized), THEME.accent)];
   }
-  drawLines('chart-perf', { dates: at(s.dates), lines, ...axis });
+  drawLines('chart-perf', { dates: at(s.dates), lines, marks, ...axis });
+}
+
+/** 最大跌幅 on the return line: the high it fell from and the low it reached (the same numbers as renderPerfRisk). */
+function drawdownMarks(r, dates) {
+  if (!r.dd_peak) return [];
+  const day = (d) => dates.findLastIndex(x => x <= d); // a weekend isn't drawn: the Friday before
+  const [peak, trough] = [day(r.dd_peak), day(r.dd_trough)];
+  if (peak < 0 || trough <= peak) return [];
+  const fall = fmtPct(r.max_drawdown);
+  return [
+    { i: peak, shape: 'dot', color: THEME['text-secondary'], note: '最大跌幅從這天的高點開始' },
+    { i: trough, shape: 'up', color: THEME['text-secondary'], note: `最大跌幅 ${fall} 的最低點`, text: fall },
+  ];
 }
 
 /** Sortino: negative loses money, 2 and up is strong. */

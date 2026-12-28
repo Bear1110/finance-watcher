@@ -37,13 +37,14 @@ const loadChartLib = () => (_chartLib ||= new Promise((resolve, reject) => {
 const _charts = new Map(); // element id -> its LineChart
 const _draws = new Map();  // element id -> its latest spec
 
-/** One line of a chart. dash: 'dashed' | 'dotted'; hidden: off until its name is tapped; area: filled below. */
-const chartLine = (label, data, color, { dash, hidden = false, area = false } = {}) => ({ label, data, color, dash, hidden, area });
+/** One line of a chart. dash: 'dashed' | 'dotted'; hidden: off until its name is tapped; area: filled below; under: its color below 0, filled to the 0 line. */
+const chartLine = (label, data, color, { dash, hidden = false, area = false, under } = {}) => ({ label, data, color, dash, hidden, area, under });
 
 /**
  * Draws daily lines in a .line-chart element, or empties it with null. Once the numbers around it are on screen: on a
  * phone a chart takes longer than the rest of its page. The latest call for an element wins; the same content isn't redrawn.
- * spec: { dates, lines (chartLine), tick (axis label), tip (value above the chart), sub?: (i) => text next to the date }
+ * spec: { dates, lines (chartLine), tick (axis label), tip (value above the chart), sub?: (i) => text next to the date,
+ *   marks?: signs on the first line, by date: [{ i, shape: 'up' | 'down' | 'dot', color, note (next to the date), text? (on the chart) }] }
  */
 async function drawLines(id, spec) {
   _draws.set(id, spec);
@@ -78,10 +79,10 @@ class LineChart {
     this.time = this.chart.timeScale();
     this.time.subscribeVisibleLogicalRangeChange(() => { this.allBtn.hidden = this.fits(); });
     this.chart.subscribeCrosshairMove(p => {
-      if (p.logical != null && p.point) this.show(p.logical);
+      if (p.logical != null && p.point) this.show(this.near(p.logical));
       else if (!this.touch) this.show();
     });
-    this.allBtn.onclick = (e) => { e.stopPropagation(); this.time.fitContent(); };
+    this.allBtn.onclick = () => this.time.fitContent();
     this.read.onclick = (e) => {
       const label = e.target.closest('button')?.dataset.line;
       if (label) this.toggle(label);
@@ -100,9 +101,10 @@ class LineChart {
   initPointer() {
     const x = (e) => e.clientX - this.plot.getBoundingClientRect().left;
     // Touch: with everything in view there is nothing to drag, so sliding reads the days; zoomed in it drags, and a tap reads
-    this.plot.addEventListener('pointerdown', e => { this.touch = e.pointerType === 'touch'; this.wheel = true; });
+    this.plot.addEventListener('pointerdown', e => { this.touch = e.pointerType === 'touch'; this.wheel = true; if (e.isPrimary) this.downAt = e.clientX; });
     this.plot.addEventListener('pointermove', e => { if (e.pointerType === 'touch' && e.isPrimary && this.fits()) this.point(x(e)); });
-    this.plot.addEventListener('click', e => { if (this.touch) this.point(x(e)); });
+    // Not `click`: the chart library keeps a tap from becoming one. Two fingers: only the first counts, and a pinch moves it
+    this.plot.addEventListener('pointerup', e => { if (this.touch && e.isPrimary && Math.abs(e.clientX - this.downAt) < 8 && !this.allBtn.contains(e.target)) this.point(x(e)); });
     // The wheel scrolls the page until the chart is clicked (Ctrl + wheel, or a pinch on a trackpad, zooms right away)
     this.plot.addEventListener('pointerleave', () => { this.wheel = false; });
     this.plot.addEventListener('wheel', e => { if (!this.wheel && !e.ctrlKey && !e.metaKey) e.stopPropagation(); }, { capture: true, passive: true });
@@ -124,17 +126,22 @@ class LineChart {
   isShown(line) { return this.shown[line.label] ?? !line.hidden; }
 
   draw(spec) {
-    const content = JSON.stringify([spec.dates, spec.lines, privacyOn()]);
+    const content = JSON.stringify([spec.dates, spec.lines, spec.marks, privacyOn()]);
     if (content === this.content) return;
     // New quotes while zoomed in: stays where it is
     const range = this.spec?.dates[0] === spec.dates[0] && !this.fits() ? this.time.getVisibleLogicalRange() : null;
     this.content = content;
     this.spec = spec;
     this.series.forEach(s => this.chart.removeSeries(s));
-    const { AreaSeries, LineSeries, LineStyle } = LightweightCharts;
+    const { AreaSeries, BaselineSeries, LineSeries, LineStyle } = LightweightCharts;
     this.series = spec.lines.map(line => {
-      const s = this.chart.addSeries(line.area ? AreaSeries : LineSeries, {
-        ...(line.area ? { lineColor: line.color, topColor: line.color + '59', bottomColor: line.color + '00' } : { color: line.color }),
+      const [type, colors] = line.under ? [BaselineSeries, {
+        baseValue: { type: 'price', price: 0 }, topLineColor: line.color, bottomLineColor: line.under,
+        topFillColor1: line.color + '4d', topFillColor2: line.color + '0d', bottomFillColor1: line.under + '0d', bottomFillColor2: line.under + '4d',
+      }] : line.area ? [AreaSeries, { lineColor: line.color, topColor: line.color + '59', bottomColor: line.color + '00' }]
+        : [LineSeries, { color: line.color }];
+      const s = this.chart.addSeries(type, {
+        ...colors,
         lineWidth: 2, lineStyle: { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }[line.dash] ?? LineStyle.Solid,
         visible: this.isShown(line), priceLineVisible: false, lastValueVisible: false,
         pointMarkersVisible: spec.dates.length < 40,
@@ -145,6 +152,11 @@ class LineChart {
     });
     // The 0 line stands out: above it the period made money
     this.series[0].createPriceLine({ price: 0, color: THEME['text-secondary'] + '99', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' });
+    if (spec.marks?.length) {
+      LightweightCharts.createSeriesMarkers(this.series[0], spec.marks.map(m => ({
+        time: spec.dates[m.i], color: m.color, text: m.text, ...CHART_MARKS[m.shape],
+      })));
+    }
     if (range) this.time.setVisibleLogicalRange(range);
     else this.time.fitContent();
     this.show();
@@ -154,22 +166,30 @@ class LineChart {
   point(x) {
     const at = this.time.coordinateToLogical(x);
     if (at == null) return;
-    const i = Math.min(Math.max(at, 0), this.spec.dates.length - 1);
+    const i = this.near(Math.min(Math.max(at, 0), this.spec.dates.length - 1));
     const n = this.spec.lines.findIndex(l => this.isShown(l) && l.data[i] != null);
     if (n >= 0) this.chart.setCrosshairPosition(this.spec.lines[n].data[i], this.spec.dates[i], this.series[n]);
     this.show(i);
   }
 
+  /** Day `i`, or the marked day closest to it within a few pixels: years of days leave a day less than a pixel. */
+  near(i) {
+    const reach = 8 / this.time.options().barSpacing;
+    const days = (this.spec.marks || []).map(m => m.i).filter(d => Math.abs(d - i) <= reach);
+    return days.length ? days.reduce((a, b) => (Math.abs(b - i) < Math.abs(a - i) ? b : a)) : i;
+  }
+
   /** The values of day `i` above the chart; the last day when nothing is pointed at. */
   show(i = this.spec.dates.length - 1) {
-    const { dates, lines, tip, sub } = this.spec;
+    const { dates, lines, tip, sub, marks = [] } = this.spec;
     if (!dates[i]) return;
     const value = (l) => (l.data[i] == null ? '--' : tip(l.data[i]));
-    const when = `<div class="chart-when">${fullDate(dates[i])}${sub ? `　${escapeHtml(sub(i))}` : ''}</div>`;
+    const notes = [sub?.(i), ...marks.filter(m => m.i === i).map(m => m.note)].filter(Boolean);
+    const when = `<div class="chart-when">${fullDate(dates[i])}${notes.length ? `　${escapeHtml(notes.join('、'))}` : ''}</div>`;
     this.read.innerHTML = lines.length === 1 ? `<div class="chart-big">${value(lines[0])}</div>${when}`
       : `${when}<div class="chart-values">${lines.map(l => `
         <button type="button" data-line="${escapeAttr(l.label)}" aria-pressed="${this.isShown(l)}" title="${escapeAttr(l.label)}：點一下顯示或隱藏">
-          <span class="chart-name"><i style="border-top:2px ${l.dash || 'solid'} ${l.color}"></i>${escapeHtml(l.label)}</span><b>${value(l)}</b>
+          <span class="chart-name"><i style="border-top:2px ${l.dash || 'solid'} ${l.color}${l.under ? `;border-image:linear-gradient(90deg,${l.color} 50%,${l.under} 50%) 1` : ''}"></i>${escapeHtml(l.label)}</span><b>${value(l)}</b>
         </button>`).join('')}</div>`;
   }
 
@@ -188,6 +208,13 @@ class LineChart {
     this.read.parentElement.innerHTML = '';
   }
 }
+
+/** The signs of a chart's marks: a rise or a buy below the line, a fall or a sell above it. */
+const CHART_MARKS = {
+  up: { shape: 'arrowUp', position: 'belowBar' },
+  down: { shape: 'arrowDown', position: 'aboveBar' },
+  dot: { shape: 'circle', position: 'inBar', size: 0.6 },
+};
 
 /** Date axis: 2026, 3月, 3/15, by how far it is zoomed in. */
 function chartDateTick(date, type) {

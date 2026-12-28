@@ -1,6 +1,6 @@
 // Loads the inputs for the time-weighted-return math
 // (twr_calc.js), keeps the local daily-close cache, and serves
-// GET /api/stocks/performance.
+// GET /api/stocks/performance and /api/stocks/{symbol}/history.
 
 import * as db from './db.js';
 import { route } from './router.js';
@@ -11,6 +11,7 @@ import {
   computePerformance, perfSegments, benchValues, benchReturn, entryIndex, versusBench, addDays, addDate, rollingYear, rollingSummary, yearlyCosts,
 } from './twr_calc.js';
 import { listSnapshots, netWorthSeries } from './assets.js';
+import { ownTrades, txnJSON } from './stocks.js';
 import { includeOtherAssets } from './other_assets.js';
 
 // How long cached daily closes are trusted before the last week is refetched
@@ -201,6 +202,25 @@ export function perfOrigin(txns) {
 }
 
 /**
+ * GET /api/stocks/{symbol}/history
+ * 個股 window's chart: daily closes since the first trade (a year at least), each trade on the bar of its
+ * day (the last one before it on a day off), and the average cost of what is held (0 when none is).
+ */
+export async function stockHistory(symbol) {
+  const trades = ownTrades(symbol).filter((t) => isDate(t.date)).reverse();
+  const yearAgo = addDate(db.today(), -1, 0, 0);
+  const from = trades.length && trades[0].date < yearAgo ? trades[0].date : yearAgo;
+  const bars = (await syncPriceHistory({ [symbol]: from }))[symbol] || [];
+  const holding = db.findBy('stock_holdings', 'symbol', symbol);
+  return {
+    dates: bars.map((b) => b.date),
+    closes: bars.map((b) => b.close),
+    avg_cost: holding?.shares > 0 ? holding.avg_cost : 0,
+    trades: bars.length ? trades.map((t) => ({ ...txnJSON(t), bar: Math.max(bars.findLastIndex((b) => b.date <= t.date), 0) })) : [],
+  };
+}
+
+/**
  * GET /api/stocks/performance
  * Time-weighted return of the self stock portfolio in TWD per period and
  * market, with drawdown, volatility, a monthly heatmap, the daily series for
@@ -330,4 +350,5 @@ export async function performance() {
   };
 }
 
+route('GET', '/api/stocks/{symbol}/history', (req) => stockHistory(req.params.symbol));
 route('GET', '/api/stocks/performance', performance);

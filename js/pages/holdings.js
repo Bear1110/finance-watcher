@@ -71,7 +71,10 @@ async function openStockModal(symbol) {
   document.getElementById('stock-modal-count').textContent = '';
   document.getElementById('stock-modal-all').hidden = true;
   document.getElementById('stock-modal-tx').innerHTML = '<tr><td colspan="5" class="empty-state">載入中...</td></tr>';
+  drawLines('chart-stock', null);
+  document.getElementById('stock-modal-chart').hidden = false;
   openModal('modal-stock');
+  loadStockChart(symbol);
   try {
     const a = await api(`/api/stocks/${encodeURIComponent(symbol)}/activity`);
     if (_stockModalSym === symbol) renderStockModal(a);
@@ -79,6 +82,31 @@ async function openStockModal(symbol) {
     if (_stockModalSym !== symbol) return; // another stock was opened meanwhile
     document.getElementById('stock-modal-tx').innerHTML = `<tr><td colspan="5" class="empty-state">載入失敗：${escapeHtml(err.message)}</td></tr>`;
   }
+}
+
+/** The closes with every trade and the average cost on them; no chart when there are no closes (offline, unknown to Yahoo). */
+async function loadStockChart(symbol) {
+  const h = await api(`/api/stocks/${encodeURIComponent(symbol)}/history`).catch(() => null);
+  if (_stockModalSym !== symbol) return; // another stock was opened meanwhile
+  document.getElementById('stock-modal-chart').hidden = !(h?.dates.length > 1);
+  if (!(h?.dates.length > 1)) return;
+  const { currency } = h.trades[0] || heldStock(symbol) || {};
+  const price = v => fmtPrice(v, currency);
+  const mark = (t) => {
+    const imported = t.transfer || t.bonus;
+    const what = t.transfer ? '匯入持倉' : t.bonus ? '配股' : t.action === 'BUY' ? '買' : '賣';
+    return {
+      i: t.bar, note: `${what} ${fmt(t.shares)} 股${t.bonus ? '' : ` @ ${price(t.price)}`}`,
+      ...(imported ? { shape: 'dot', color: THEME['text-secondary'] }
+        : t.action === 'BUY' ? { shape: 'up', color: cssVar('--up') } : { shape: 'down', color: cssVar('--down') }),
+    };
+  };
+  drawLines('chart-stock', {
+    dates: h.dates,
+    lines: [chartLine('收盤價', h.closes, THEME.accent, { area: true }),
+      ...(h.avg_cost ? [chartLine('現在的均價', h.dates.map(() => h.avg_cost), THEME['text-secondary'], { dash: 'dashed' })] : [])],
+    marks: h.trades.map(mark), tick: v => fmtNum(v, v < 100 ? 2 : 0), tip: price,
+  });
 }
 
 function renderStockModal(a) {

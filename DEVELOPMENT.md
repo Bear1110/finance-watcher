@@ -25,7 +25,7 @@
 | `util.js` | 共用的請求解析、回應、日期與數字格式 |
 | `amount.js` | 讀使用者打或貼上的金額：去掉幣別符號、全形轉半形、算式（`120000+35000`，金額欄位的 `data-calc`，存檔時用 `amountField` 讀）；收支幣別清單 `EXPENSE_CURRENCIES` 也在這裡（`expenses.js` 轉出）；畫面即時結果、存檔和 AI 匯入共用 |
 | `ledger.js` / `lots.js` | 自有帳戶交易的 FIFO 重播（持倉、已實現損益）；`lots.js` 是批次規則，績效的逐日持有成本也用它 |
-| `stocks.js` | 持倉、交易、已實現損益；個股視窗（點持倉、總覽近期交易、已實現損益、股利紀錄、持股分布的股票名稱）的最近交易、上次買賣（`/api/stocks/{symbol}/activity`） |
+| `stocks.js` | 持倉、交易、已實現損益；個股視窗（點持倉、總覽近期交易、已實現損益、股利紀錄、持股分布的股票名稱）的最近交易、上次買賣（`/api/stocks/{symbol}/activity`）；它的走勢圖（收盤價、買賣點、均價）在 `twr.js` 的 `/api/stocks/{symbol}/history` |
 | `assets.js` / `expenses.js` / `dividends.js` / `managed.js` / `llm.js` / `settings.js` / `backup.js`（備份與還原） | 各功能頁 |
 | `managed_history.js` | 代管帳戶每天的價值：持股 × 當天收盤價＋現金（從目前餘額往回推），所以不用記快照 |
 | `twr.js` / `twr_calc.js` / `performance.js` / `datacheck.js` | 投資績效（TWR / XIRR）與資料檢查 |
@@ -215,7 +215,7 @@ node tools/updates.mjs               # 建置後的網站：離線打開、有�
 - 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。不要寫 `background: var(--accent)`（`test/ui.test.mjs` 會擋）。
 - 金額與百分比用 `fmtTWD` / `fmtPL` / `fmtPct` / `fmtWan`（隱私模式自動遮蔽），正負色用 `plSpan(v, fmt)` / `plClass(v)`，不要自己 `toLocaleString`。
 - 長條用 `.source-bar.cat-track`；多個來源堆疊加 `.lt-stack`，顏色 `--lt-0`…`--lt-5`（`--lt-5` 是「其他」）。列表的一列用 `.pf-row`（`.pf-row-head` / `.pf-row-sub`）。
-- 折線圖用 `drawLines` + `chartLine`（% 的加 `...PCT_AXIS`），大盤線顏色用 `BENCH_COLORS`。數字顯示在圖的上方，不用跳出的小框。長條圖用網頁本身畫（`.month-bars`），不用圖表庫。
+- 折線圖用 `drawLines` + `chartLine`（% 的加 `...PCT_AXIS`），大盤線顏色用 `BENCH_COLORS`。數字顯示在圖的上方，不用跳出的小框。線上的記號（買賣點、最大跌幅）用 `marks`，正負分色用 `under`。長條圖用網頁本身畫（`.month-bars`），不用圖表庫。
 - 彈出視窗用 `<dialog class="modal-overlay">` 包 `.modal`，開關一律用 `openModal(id)` / `closeModal(id)`（瀏覽器內建：Esc 關閉、焦點留在視窗裡、背景不能操作）。開著的視窗在瀏覽器最上層，z-index 蓋不過它：要浮在視窗上面的東西（訊息、點 ⓘ 的說明小框）做成 `popover` 並用 `raise(el)` 拉到最前面。
 - 彈出視窗的表單是**一欄、由上往下讀**，照使用者想的順序排欄位；儲存列（`.form-actions`）固定在視窗底部，長表單捲動時也按得到。
 - 開視窗時焦點放哪由 `openModal` 處理（`focusFirstField`）：有滑鼠的電腦放在第一個欄位，手機放在視窗本身；要從別的欄位開始就在開完後自己 `focus()`（例如收支先填金額）。

@@ -38,6 +38,7 @@
 }
 
 /* 個股 window */
+#stock-modal-chart { margin: 1rem 0; }
 .stock-modal-sub { font-size: 0.95rem; color: var(--text-heading); margin-bottom: 0.5rem; }
 #modal-stock .btn-buy { margin-left: auto; } /* 買／賣 on the right, Google 財經 on the left */
 
