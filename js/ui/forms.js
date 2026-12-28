@@ -105,8 +105,25 @@ function initCalcInputs() {
   document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));
 }
 
+/**
+ * A double tap on a save button: when the save is done before the second tap, that tap would land on
+ * whatever moved under the finger (年度回顧: it opened 請 AI 重寫 again). A click on the same spot
+ * within half a second of the one that started a save does nothing.
+ */
+let _tap = null; // the last click by hand { x, y, t, saved }: `saved` when it started a save
+document.addEventListener('click', (e) => {
+  if (!e.detail) return; // the keyboard, or a script
+  if (_tap?.saved && e.timeStamp - _tap.t < 500 && Math.hypot(e.clientX - _tap.x, e.clientY - _tap.y) < 10) {
+    e.preventDefault();
+    e.stopPropagation();
+    return;
+  }
+  _tap = { x: e.clientX, y: e.clientY, t: e.timeStamp, saved: false };
+}, true);
+
 /** Busy look for a button that started a save: can't be pressed again, a spinner in place of its icon. */
 function setBusy(btn, on) {
+  if (on && _tap) _tap.saved = true;
   btn.disabled = on;
   if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
   if (on) btn.insertAdjacentHTML('afterbegin', '<span class="spinner" aria-hidden="true"></span>');
