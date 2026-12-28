@@ -137,10 +137,12 @@ function renderManagedChart() {
   since.setMonth(since.getMonth() - months);
   const from = months ? localDateStr(since) : '';
   const idx = weekdayIndexes(dates, Math.max(dates.findIndex(d => d >= from), 0));
-  lineChart('chart-mng', idx.map(i => dates[i]), [
-    chartLine('總價值', idx.map(i => total[i]), THEME.accent, 2),
-    chartLine('股票市值', idx.map(i => stock[i]), THEME.yellow, 1.5, [4, 2]),
-  ], { tick: wanTick, tip: fmtTWD });
+  const at = vals => idx.map(i => vals[i]);
+  drawLines('chart-mng', {
+    dates: at(dates),
+    lines: [chartLine('總價值', at(total), THEME.accent), chartLine('股票市值', at(stock), THEME.yellow, { dash: 'dashed' })],
+    tick: wanTick, tip: fmtTWD,
+  });
 }
 
 // ---------- 以前手動記的快照 ----------

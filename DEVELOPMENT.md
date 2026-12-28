@@ -165,7 +165,7 @@ node tools/updates.mjs               # 建置後的網站：離線打開、有�
 數字先出來，慢的東西在後面補：
 
 - 報價：剛打開時先用這台裝置上次看到的報價（`?quotes=saved`，存在 `fw.quotes.v1`）顯示並標「更新中…」，新報價回來再換上
-- 圖表：`js/ui/charts.js` 的 `drawAfterPaint`／`drawLines` 等數字顯示後才載入 Chart.js、畫圖；內容沒變就不重畫
+- 圖表：`js/ui/charts.js` 的 `drawLines` 等數字顯示後才載入 Lightweight Charts、畫圖；內容沒變就不重畫
 - 外部的字型、程式不可以擋住畫面：樣式檔用 `media="print" onload`，程式庫放 `vendor/`
 
 量速度時要讓報價「慢慢回來」，不能只擋掉：擋掉會立刻失敗，看不出在等誰。
@@ -175,7 +175,7 @@ node tools/updates.mjs               # 建置後的網站：離線打開、有�
 `index.html` 開頭的 Content-Security-Policy 限制網頁只能連到列出的網域，就算有惡意程式碼混進來也很難把資料送出去。
 
 - 新增外部服務（換 Yahoo 代理網址、加新 API）時，要同步更新 `connect-src`，不然請求會被瀏覽器擋下來
-- Chart.js 放在 `vendor/chart-4.4.1.js`，跟網站一起發布（以前從 jsDelivr 載入，那邊慢的話整頁都要等）。升級時用 npm 官方套件的 `dist/chart.umd.js`（刪掉最後一行 sourceMappingURL），檔名的版本要一起換，`js/ui/charts.js`、`sw.js` 也要改
+- 走勢圖的 Lightweight Charts（TradingView，Apache-2.0）放在 `vendor/`，跟網站一起發布（從別的網站載入，那邊慢的話圖就出不來）。升級時用 npm 官方套件的 `dist/lightweight-charts.standalone.production.js`，檔名的版本要一起換，`js/ui/charts.js`、`sw.js` 也要改。授權要求標示出處：圖上的標誌關掉了，改寫在「設定 › 關於」，那一行和連結不能刪
 
 ## 部署
 
@@ -215,7 +215,7 @@ node tools/updates.mjs               # 建置後的網站：離線打開、有�
 - 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。不要寫 `background: var(--accent)`（`test/ui.test.mjs` 會擋）。
 - 金額與百分比用 `fmtTWD` / `fmtPL` / `fmtPct` / `fmtWan`（隱私模式自動遮蔽），正負色用 `plSpan(v, fmt)` / `plClass(v)`，不要自己 `toLocaleString`。
 - 長條用 `.source-bar.cat-track`；多個來源堆疊加 `.lt-stack`，顏色 `--lt-0`…`--lt-5`（`--lt-5` 是「其他」）。列表的一列用 `.pf-row`（`.pf-row-head` / `.pf-row-sub`）。
-- % 折線圖用 `pctLineChart` / `pctLine`，大盤線顏色用 `BENCH_COLORS`。
+- 折線圖用 `drawLines` + `chartLine`（% 的加 `...PCT_AXIS`），大盤線顏色用 `BENCH_COLORS`。數字顯示在圖的上方，不用跳出的小框。長條圖用網頁本身畫（`.month-bars`），不用圖表庫。
 - 彈出視窗用 `<dialog class="modal-overlay">` 包 `.modal`，開關一律用 `openModal(id)` / `closeModal(id)`（瀏覽器內建：Esc 關閉、焦點留在視窗裡、背景不能操作）。開著的視窗在瀏覽器最上層，z-index 蓋不過它：要浮在視窗上面的東西（訊息、點 ⓘ 的說明小框）做成 `popover` 並用 `raise(el)` 拉到最前面。
 - 彈出視窗的表單是**一欄、由上往下讀**，照使用者想的順序排欄位；儲存列（`.form-actions`）固定在視窗底部，長表單捲動時也按得到。
 - 開視窗時焦點放哪由 `openModal` 處理（`focusFirstField`）：有滑鼠的電腦放在第一個欄位，手機放在視窗本身；要從別的欄位開始就在開完後自己 `focus()`（例如收支先填金額）。

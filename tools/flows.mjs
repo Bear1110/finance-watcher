@@ -409,7 +409,7 @@ await flow('績效頁：期間和市場管整頁', async (page) => {
   await tab.getByRole('radio', { name: 'SPY' }).click();
   const vs = await text('#perf-vs-label');
   for (const mode of ['市值', '損益']) await tab.getByRole('radio', { name: mode }).click();
-  const note = await text('#perf-chart-note');
+  const note = await text('#chart-perf');
   // 沒有交易時，走勢的按鈕還在：按了不能出錯（JS 錯誤由 flow 檢查）
   await page.evaluate(() => { _perfData = { periods: [] }; showNoPerf('沒有'); });
   await tab.getByRole('radio', { name: '市值' }).click();
@@ -916,6 +916,47 @@ await flow('設定', async (page) => {
     [bad.includes('不是本網站的備份檔'), '選錯檔案會說明'],
   ];
 });
+
+await flow('走勢圖：滑動看數字、放大、點名稱隱藏；每月長條可以點', async (page) => {
+  await page.waitForFunction(() => _charts.get('chart-asset-trend')?.spec.dates.length > 100); // 每月快照先頂著，等每天的資料
+  const read = (id) => page.locator(`#${id} .chart-read`).innerText();
+  const last = await read('chart-asset-trend');
+  const all = page.locator('#chart-asset-trend .chart-all');
+  await page.evaluate(() => document.getElementById('chart-asset-trend').scrollIntoView({ block: 'center', behavior: 'instant' }));
+  const box = await page.locator('#chart-asset-trend .chart-plot').boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const y = box.y + 100;
+  const touch = (type, ...xs) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: xs.map((x, id) => ({ x: box.x + x, y, id })) });
+  await touch('touchStart', 60);
+  for (let x = 70; x <= 130; x += 10) await touch('touchMove', x);
+  await touch('touchEnd');
+  const slid = await read('chart-asset-trend');
+  await touch('touchStart', 130, 170);
+  for (let d = 10; d <= 80; d += 10) await touch('touchMove', 130 - d, 170 + d);
+  await touch('touchEnd');
+  await all.waitFor();
+  await all.tap();
+  await all.waitFor({ state: 'hidden' });
+  await page.touchscreen.tap(3, box.y - 100);
+  const back = await read('chart-asset-trend');
+  await page.evaluate(() => window.goToTab('stocks', 'performance'));
+  const tw = page.locator('#chart-perf button[data-line="台股"]');
+  await tw.tap();
+  const off = await tw.getAttribute('aria-pressed');
+  await page.evaluate(() => renderPerf());
+  await page.getByRole('radio', { name: '報酬率' }).waitFor();
+  const still = await tw.getAttribute('aria-pressed');
+  await page.evaluate(() => window.goToTab('expenses'));
+  await page.locator('#chart-exp-monthly [data-month="1"]').tap();
+  const month = await page.locator('#exp-month-filter').inputValue();
+  return [
+    [slid !== last && slid.includes('NT$'), `手指滑過去，上面的數字跟著變（${slid.replace(/\s+/g, ' ').slice(0, 30)}）`],
+    [true, '兩指放大後有「看全部」，按了回到全部'],
+    [back === last, '點別的地方，回到最新的數字'],
+    [off === 'false' && still === 'false', '點名稱藏起那條線，重畫後還是藏著'],
+    [month === '1', '點長條，換到那個月'],
+  ];
+}, { width: 390, touch: true });
 
 await flow('代管帳戶', async (page) => {
   page.on('dialog', (d) => d.accept());

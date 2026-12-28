@@ -88,7 +88,6 @@ let _expStats = null;          // /api/expenses/stats of the selected year
 let _expPeriod = null;         // expensePeriod(): the selected month (or year) of it
 let _expInsights = null;       // /api/expenses/insights of the selected period (spending.js)
 let _expAll = [];              // /api/expenses
-let _expMonthlyChart = null;
 
 function initMonthSelector() {
   const select = document.getElementById('exp-month-filter');
@@ -128,7 +127,7 @@ window.addEventListener('online', () => {
   page.addEventListener('touchstart', (e) => {
     const t = e.touches[0];
     const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
-    start = e.touches.length === 1 && !edge && !e.target.closest('input, select, textarea, button, canvas, .chart-type-toggle, .table-wrap, .modal')
+    start = e.touches.length === 1 && !edge && !e.target.closest('input, select, textarea, button, .chart-type-toggle, .table-wrap, .modal')
       ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
   }, { passive: true });
   page.addEventListener('touchend', (e) => {
@@ -257,58 +256,23 @@ function catRowSub(c, month) {
 function renderMonthlyChart(stats, month) {
   document.getElementById('exp-monthly-note').textContent = stats.months.some(m => !m.no_data)
     ? '點長條看那個月。沒有紀錄的月份不畫；外幣依記帳時的匯率換算。' : '這一年還沒有紀錄。';
-  drawAfterPaint('chart-exp-monthly', () => drawMonthlyBars(stats, month));
+  // No record / still ahead: a gap, not 0. The selected month stays solid, the others fade.
+  const steps = axisSteps(Math.max(...stats.months.flatMap(m => (m.no_data ? [0] : [m.income, m.expense]))));
+  const top = steps.at(-1) || 1;
+  const bar = (v, name) => `<i style="height:${Math.max(v, 0) / top * 100}%;background:var(--series-${name})"></i>`;
+  document.getElementById('chart-exp-monthly').innerHTML = `
+    <div class="mb-grid" aria-hidden="true">${steps.map(v => `<span style="bottom:${v / top * 100}%">${wanTick(v)}</span>`).join('')}</div>
+    <div class="mb-months">${stats.months.map(m => `<div data-month="${m.month}" class="${month && m.month !== month ? 'mb-faded' : ''}"
+      title="${m.month}月${m.no_data ? '沒有紀錄' : `&#10;收入 ${fmtTWD(m.income)}&#10;支出 ${fmtTWD(m.expense)}&#10;結餘 ${fmtPL(m.income - m.expense)}`}">
+      <div class="mb-bars">${m.no_data ? '' : bar(m.income, 'income') + bar(m.expense, 'expense')}</div><small>${m.month}<span>月</span></small></div>`).join('')}</div>`;
 }
 
-function drawMonthlyBars(stats, month) {
-  const data = (key) => stats.months.map(m => (m.no_data ? null : m[key])); // no record / still ahead: a gap, not 0
-  // The selected month stays solid; the others fade (+ hex alpha, so --series-* must be #rrggbb)
-  const colors = (name) => { const c = seriesColor(name); return stats.months.map(m => (!month || m.month === month ? c : c + '59')); };
-  const series = [['收入', 'income'], ['支出', 'expense']];
-  if (_expMonthlyChart) {
-    _expMonthlyChart.data.datasets.forEach((ds, i) => {
-      ds.data = data(series[i][1]);
-      ds.backgroundColor = colors(series[i][1]);
-    });
-    _expMonthlyChart.update();
-    return;
-  }
-  _expMonthlyChart = new Chart(document.getElementById('chart-exp-monthly'), {
-    type: 'bar',
-    data: {
-      labels: stats.months.map(m => `${m.month}月`),
-      datasets: series.map(([label, key]) => ({
-        label, data: data(key), backgroundColor: colors(key),
-        borderRadius: 4, borderSkipped: 'bottom',
-      })),
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      datasets: { bar: { categoryPercentage: 0.7, barPercentage: 0.9 } },
-      interaction: { mode: 'index', intersect: false },
-      onClick: (_, els) => {
-        if (!els.length) return;
-        document.getElementById('exp-month-filter').value = String(els[0].index + 1);
-        renderExpensePage();
-      },
-      onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
-      plugins: {
-        legend: { display: false },
-        tooltip: {
-          callbacks: {
-            label: c => `${c.dataset.label}: ${fmtTWD(c.parsed.y)}`,
-            footer: items => (items.length === 2 ? `結餘: ${fmtPL(items[0].parsed.y - items[1].parsed.y)}` : ''),
-          },
-        },
-      },
-      scales: {
-        x: { ticks: { ...CHART_AXIS.ticks, maxRotation: 0, autoSkip: true }, grid: { display: false } },
-        y: { beginAtZero: true, ticks: { ...CHART_AXIS.ticks, precision: 0, callback: wanTick }, grid: CHART_AXIS.grid },
-      },
-    },
-  });
-}
+document.getElementById('chart-exp-monthly').addEventListener('click', e => {
+  const month = e.target.closest('[data-month]')?.dataset.month;
+  if (!month) return;
+  document.getElementById('exp-month-filter').value = month;
+  renderExpensePage();
+});
 
 function setCategoryType(type) {
   _expCatType = type;

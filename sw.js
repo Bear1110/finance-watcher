@@ -13,7 +13,7 @@ const SHELL = [
   `app.js?v=${BUILD}`,
   `main.js?v=${BUILD}`,
   'manifest.webmanifest',
-  'vendor/chart-4.4.1.js',
+  'vendor/lightweight-charts-5.4.0.js',
   // 只放頁面上會顯示的圖示；安裝用的 192／512／maskable／apple-touch 由瀏覽器自己抓
   'icons/favicon-32.png',
   'icons/logo-64.png',

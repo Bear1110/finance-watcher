@@ -44,7 +44,7 @@
   --yellow: #e3b341;
   --yellow-bg: color-mix(in srgb, var(--yellow) 10%, transparent);
   /* Chart series for income / expense: blue + orange, CVD-safe on --bg-card (not green/red).
-     Keep #rrggbb: the monthly chart appends a hex alpha to fade unselected months. */
+     Keep #rrggbb: charts append a hex alpha. */
   --series-income: var(--accent); /* JS reads the resolved #rrggbb (cssVar) */
   --series-expense: #e8925f;
 

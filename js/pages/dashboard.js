@@ -318,7 +318,7 @@ function setNetWorthPeriod(years) {
 }
 
 /**
- * Net worth tooltip's second line: the change since the last point a month or more before point `i`
+ * Next to the date above the net worth chart: the change since the last point a month or more before point `i`
  * ("比一個月前 +120,000（+1.25%）"). Daily or per-snapshot points alike; '' near the start of the line.
  */
 function monthChangeText(points, i) {
@@ -340,10 +340,10 @@ function renderNetWorthChart() {
   const s = _perfData && _perfData.series;
   let points = s && s.net_worth
     ? weekdayIndexes(s.dates, 0).filter(i => s.net_worth[i] != null).map(i => [s.dates[i], s.net_worth[i]])
-    : [..._snapshots].reverse().map(a => [a.date, a.net_worth]);
+    : [...new Map([..._snapshots].reverse().map(a => [a.date, a.net_worth]))]; // one point a day
   const today = _overview && _overview.today;
   if (today && _overview.net_worth != null) {
-    if (points.length && points[points.length - 1][0] === today) points.pop();
+    while (points.length && points[points.length - 1][0] >= today) points.pop();
     points.push([today, _overview.net_worth]);
   }
   if (_nwYears && today) {
@@ -352,23 +352,9 @@ function renderNetWorthChart() {
   }
 
   drawLines('chart-asset-trend', points.length < 2 ? null : {
-    data: {
-      labels: points.map(p => p[0]),
-      datasets: [{
-        label: '淨資產', data: points.map(p => p[1]), borderColor: THEME.accent, backgroundColor: THEME.accent + '14',
-        fill: true, borderWidth: 2, pointRadius: s ? 0 : 3, pointHitRadius: 8, tension: 0,
-      }],
-    },
-    options: {
-      plugins: { legend: { display: false }, tooltip: { callbacks: {
-        label: c => `淨資產: ${fmtTWD(c.parsed.y)}`,
-        afterLabel: c => monthChangeText(points, c.dataIndex),
-      } } },
-      scales: {
-        x: { ticks: { ...CHART_AXIS.ticks, maxTicksLimit: 6, maxRotation: 0, callback(v) { return this.getLabelForValue(v).slice(0, 7); } }, grid: { display: false } },
-        y: { ticks: { ...CHART_AXIS.ticks, callback: wanTick }, grid: CHART_AXIS.grid },
-      },
-    },
+    dates: points.map(p => p[0]),
+    lines: [chartLine('淨資產', points.map(p => p[1]), THEME.accent, { area: true })],
+    tick: wanTick, tip: fmtTWD, sub: i => monthChangeText(points, i),
   });
 }
 
@@ -401,7 +387,7 @@ function changeHtml(cur, base, compact = false) {
   return `<span class="${plClass(cur - base)}">${compact ? fmtPct((cur - base) / base * 100) : changePlainText(cur, base)}</span>`;
 }
 
-/** changeHtml as plain text ("+12,345 (+1.23%)"), for chart tooltips; '' without a base. */
+/** changeHtml as plain text ("+12,345 (+1.23%)"), for the net worth chart; '' without a base. */
 function changePlainText(cur, base) {
   return base > 0 ? `${fmtPL(cur - base)} (${fmtPct((cur - base) / base * 100)})` : '';
 }

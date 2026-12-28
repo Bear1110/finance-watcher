@@ -4,9 +4,7 @@
 const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 /** The chart colors, read once (the stylesheet is loaded before this script). */
 const THEME = Object.fromEntries(['accent', 'green', 'yellow', 'text-secondary', 'divider', 'lt-1', 'lt-3', 'lt-5'].map(k => [k, cssVar(`--${k}`)]));
-/** Axis tick/grid style shared by the charts */
-const CHART_AXIS = { ticks: { color: THEME['text-secondary'], font: { size: 11 } }, grid: { color: THEME.divider } };
-/** Money axis labels: 250 萬 (a chart's `callback`). Not fmtWan: it rounds, and close ticks would read the same. */
+/** Money axis labels: 250 萬. Not fmtWan: it rounds, and close ticks would read the same. */
 const wanTick = (v) => (privacyOn() ? MASK : Math.abs(v) < 10000 ? fmtNum(v) : `${v < 0 ? '−' : ''}${+(Math.abs(v) / 10000).toFixed(2)} 萬`);
 
 /** What a net worth change came from (growthBetween, js/server/overview.js): 總覽 and 年度總覽. note: the short line under a bar. */
@@ -30,63 +28,179 @@ function weekdayIndexes(dates, b) {
 /** Series colors from CSS (validated for CVD separation on the card surface). */
 const seriesColor = (name) => cssVar(`--series-${name}`);
 
-/** Chart.js (vendor/), loaded when the first chart is drawn: reading it takes a phone a while, the numbers don't wait for it. */
-let _chartJs = null;
-const loadChartJs = () => (_chartJs ||= new Promise((resolve, reject) => {
-  const s = Object.assign(document.createElement('script'), { src: 'vendor/chart-4.4.1.js', onload: resolve, onerror: () => { _chartJs = null; reject(new Error('圖表程式沒有載入')); } });
+/** Lightweight Charts (vendor/), loaded when the first chart is drawn: reading it takes a phone a while, the numbers don't wait for it. */
+let _chartLib = null;
+const loadChartLib = () => (_chartLib ||= new Promise((resolve, reject) => {
+  const s = Object.assign(document.createElement('script'), { src: 'vendor/lightweight-charts-5.4.0.js', onload: resolve, onerror: () => { _chartLib = null; reject(new Error('圖表程式沒有載入')); } });
   document.head.append(s);
 }));
-const _draws = new Map(); // canvas id -> its latest draw
+const _charts = new Map(); // element id -> its LineChart
+const _draws = new Map();  // element id -> its latest spec
 
-/** Draws a chart once the numbers around it are on screen: on a phone a chart takes longer than the rest of its page. The latest draw of a canvas wins. */
-async function drawAfterPaint(id, draw) {
-  _draws.set(id, draw);
+/** One line of a chart. dash: 'dashed' | 'dotted'; hidden: off until its name is tapped; area: filled below. */
+const chartLine = (label, data, color, { dash, hidden = false, area = false } = {}) => ({ label, data, color, dash, hidden, area });
+
+/**
+ * Draws daily lines in a .line-chart element, or empties it with null. Once the numbers around it are on screen: on a
+ * phone a chart takes longer than the rest of its page. The latest call for an element wins; the same content isn't redrawn.
+ * spec: { dates, lines (chartLine), tick (axis label), tip (value above the chart), sub?: (i) => text next to the date }
+ */
+async function drawLines(id, spec) {
+  _draws.set(id, spec);
+  if (!spec) {
+    _charts.get(id)?.remove();
+    _charts.delete(id);
+    return;
+  }
   await painted();
-  try { await loadChartJs(); } catch (e) { return console.warn(e); } // offline before it was kept: the numbers are there, the next draw tries again
-  if (_draws.get(id) !== draw) return;
-  _draws.delete(id);
-  draw();
+  try { await loadChartLib(); } catch (e) { return console.warn(e); } // offline before it was kept: the numbers are there, the next draw tries again
+  if (_draws.get(id) !== spec) return;
+  if (!_charts.has(id)) _charts.set(id, new LineChart(document.getElementById(id)));
+  _charts.get(id).draw(spec);
 }
 
-/** The line chart on a canvas becomes `config` (kept as it is when it already shows the same), or goes away with null. */
-function drawLines(id, config) {
-  if (!config && !window.Chart) return _draws.delete(id); // nothing drawn yet
-  drawAfterPaint(id, () => {
-    const old = Chart.getChart(id);
-    const shows = config && JSON.stringify([config.data, privacyOn()]);
-    if (old && old.shows === shows) return;
-    old?.destroy();
-    if (!config) return;
-    // animation: years of days are too many points for a phone to move
-    const options = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false }, ...config.options };
-    new Chart(document.getElementById(id), { ...config, type: 'line', options }).shows = shows;
-  });
+/** The date and values above, the lines below: drag or pinch to zoom in, slide over it to read a day. */
+class LineChart {
+  constructor(box) {
+    box.innerHTML = '<div class="chart-read"></div><div class="chart-plot"><button type="button" class="btn btn-outline btn-sm chart-all" hidden>看全部</button></div>';
+    [this.read, this.plot] = box.children;
+    this.allBtn = this.plot.firstChild;
+    this.shown = {}; // line label -> shown or not, once its name was tapped
+    this.series = [];
+    this.chart = LightweightCharts.createChart(this.plot, {
+      layout: { background: { color: 'transparent' }, textColor: THEME['text-secondary'], fontSize: 11, fontFamily: cssVar('--font'), attributionLogo: false }, // TradingView is credited in 設定 › 關於
+      grid: { vertLines: { visible: false }, horzLines: { color: THEME.divider } },
+      rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.06, bottom: 0.04 } },
+      timeScale: { borderVisible: false, fixLeftEdge: true, fixRightEdge: true, minBarSpacing: 0.01, allowBoldLabels: false, tickMarkFormatter: chartDateTick },
+      crosshair: { horzLine: { visible: false, labelVisible: false }, vertLine: { color: THEME['text-secondary'], labelVisible: false } },
+      handleScroll: { vertTouchDrag: false }, // up and down scrolls the page
+    });
+    this.time = this.chart.timeScale();
+    this.time.subscribeVisibleLogicalRangeChange(() => { this.allBtn.hidden = this.fits(); });
+    this.chart.subscribeCrosshairMove(p => {
+      if (p.logical != null && p.point) this.show(p.logical);
+      else if (!this.touch) this.show();
+    });
+    this.allBtn.onclick = (e) => { e.stopPropagation(); this.time.fitContent(); };
+    this.read.onclick = (e) => {
+      const label = e.target.closest('button')?.dataset.line;
+      if (label) this.toggle(label);
+    };
+    this.initPointer();
+    this.resize = new ResizeObserver(() => {
+      const w = this.plot.clientWidth;
+      if (!w || w === this.width) return; // on a hidden page
+      this.width = w;
+      this.chart.resize(w, this.plot.clientHeight);
+      this.time.fitContent();
+    });
+    this.resize.observe(this.plot);
+  }
+
+  initPointer() {
+    const x = (e) => e.clientX - this.plot.getBoundingClientRect().left;
+    // Touch: with everything in view there is nothing to drag, so sliding reads the days; zoomed in it drags, and a tap reads
+    this.plot.addEventListener('pointerdown', e => { this.touch = e.pointerType === 'touch'; this.wheel = true; });
+    this.plot.addEventListener('pointermove', e => { if (e.pointerType === 'touch' && e.isPrimary && this.fits()) this.point(x(e)); });
+    this.plot.addEventListener('click', e => { if (this.touch) this.point(x(e)); });
+    // The wheel scrolls the page until the chart is clicked (Ctrl + wheel, or a pinch on a trackpad, zooms right away)
+    this.plot.addEventListener('pointerleave', () => { this.wheel = false; });
+    this.plot.addEventListener('wheel', e => { if (!this.wheel && !e.ctrlKey && !e.metaKey) e.stopPropagation(); }, { capture: true, passive: true });
+    this.outside = (e) => {
+      if (!this.touch || this.plot.contains(e.target) || this.read.contains(e.target)) return;
+      this.touch = false;
+      this.chart.clearCrosshairPosition();
+      this.show();
+    };
+    document.addEventListener('pointerdown', this.outside);
+  }
+
+  /** Is every day in view? */
+  fits() {
+    const r = this.time.getVisibleLogicalRange();
+    return !r || !this.spec || r.to - r.from >= this.spec.dates.length - 2;
+  }
+
+  isShown(line) { return this.shown[line.label] ?? !line.hidden; }
+
+  draw(spec) {
+    const content = JSON.stringify([spec.dates, spec.lines, privacyOn()]);
+    if (content === this.content) return;
+    // New quotes while zoomed in: stays where it is
+    const range = this.spec?.dates[0] === spec.dates[0] && !this.fits() ? this.time.getVisibleLogicalRange() : null;
+    this.content = content;
+    this.spec = spec;
+    this.series.forEach(s => this.chart.removeSeries(s));
+    const { AreaSeries, LineSeries, LineStyle } = LightweightCharts;
+    this.series = spec.lines.map(line => {
+      const s = this.chart.addSeries(line.area ? AreaSeries : LineSeries, {
+        ...(line.area ? { lineColor: line.color, topColor: line.color + '59', bottomColor: line.color + '00' } : { color: line.color }),
+        lineWidth: 2, lineStyle: { dashed: LineStyle.Dashed, dotted: LineStyle.Dotted }[line.dash] ?? LineStyle.Solid,
+        visible: this.isShown(line), priceLineVisible: false, lastValueVisible: false,
+        pointMarkersVisible: spec.dates.length < 40,
+        priceFormat: { type: 'custom', formatter: spec.tick, minMove: 0.01 },
+      });
+      s.setData(spec.dates.map((time, i) => (line.data[i] == null ? { time } : { time, value: line.data[i] })));
+      return s;
+    });
+    // The 0 line stands out: above it the period made money
+    this.series[0].createPriceLine({ price: 0, color: THEME['text-secondary'] + '99', lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: false, title: '' });
+    if (range) this.time.setVisibleLogicalRange(range);
+    else this.time.fitContent();
+    this.show();
+  }
+
+  /** The crosshair and the values on the day at `x`. */
+  point(x) {
+    const at = this.time.coordinateToLogical(x);
+    if (at == null) return;
+    const i = Math.min(Math.max(at, 0), this.spec.dates.length - 1);
+    const n = this.spec.lines.findIndex(l => this.isShown(l) && l.data[i] != null);
+    if (n >= 0) this.chart.setCrosshairPosition(this.spec.lines[n].data[i], this.spec.dates[i], this.series[n]);
+    this.show(i);
+  }
+
+  /** The values of day `i` above the chart; the last day when nothing is pointed at. */
+  show(i = this.spec.dates.length - 1) {
+    const { dates, lines, tip, sub } = this.spec;
+    if (!dates[i]) return;
+    const value = (l) => (l.data[i] == null ? '--' : tip(l.data[i]));
+    const when = `<div class="chart-when">${fullDate(dates[i])}${sub ? `　${escapeHtml(sub(i))}` : ''}</div>`;
+    this.read.innerHTML = lines.length === 1 ? `<div class="chart-big">${value(lines[0])}</div>${when}`
+      : `${when}<div class="chart-values">${lines.map(l => `
+        <button type="button" data-line="${escapeAttr(l.label)}" aria-pressed="${this.isShown(l)}" title="${escapeAttr(l.label)}：點一下顯示或隱藏">
+          <span class="chart-name"><i style="border-top:2px ${l.dash || 'solid'} ${l.color}"></i>${escapeHtml(l.label)}</span><b>${value(l)}</b>
+        </button>`).join('')}</div>`;
+  }
+
+  toggle(label) {
+    const n = this.spec.lines.findIndex(l => l.label === label);
+    this.shown[label] = !this.isShown(this.spec.lines[n]);
+    this.series[n].applyOptions({ visible: this.shown[label] });
+    const btn = [...this.read.querySelectorAll('button')][n];
+    btn.setAttribute('aria-pressed', this.shown[label]);
+  }
+
+  remove() {
+    this.resize.disconnect();
+    document.removeEventListener('pointerdown', this.outside);
+    this.chart.remove();
+    this.read.parentElement.innerHTML = '';
+  }
 }
 
-/** One line of a lineChart. */
-const chartLine = (label, data, color, width, dash, hidden = false) => ({
-  label, data, borderColor: color, backgroundColor: color, hidden, // the background is the tooltip's color box
-  borderWidth: width, borderDash: dash || [], pointRadius: 0, pointHoverRadius: 5, pointHitRadius: 8, tension: 0,
-});
-
-/** A daily line chart (績效 › 走勢 and 滾動一年報酬, 代管帳戶): legend on top, the 0 gridline emphasized. tick / tip format the axis and the tooltip. */
-function lineChart(id, labels, datasets, { tick, tip, title }) {
-  drawLines(id, {
-    data: { labels, datasets },
-    options: {
-      plugins: {
-        legend: { display: true, position: 'top', labels: { ...CHART_AXIS.ticks, usePointStyle: true, pointStyle: 'line' } },
-        tooltip: { callbacks: { ...(title && { title }), label: c => c.parsed.y == null ? null : `${c.dataset.label}: ${tip(c.parsed.y)}` } },
-      },
-      scales: {
-        x: { ticks: { ...CHART_AXIS.ticks, maxTicksLimit: 8, maxRotation: 0 }, grid: { display: false } },
-        y: {
-          ticks: { ...CHART_AXIS.ticks, callback: tick },
-          // Emphasize the 0 line: above it the period made money.
-          grid: { color: c => c.tick.value === 0 ? 'rgba(138,154,181,0.6)' : CHART_AXIS.grid.color },
-        },
-      },
-    },
-  });
+/** Date axis: 2026, 3月, 3/15, by how far it is zoomed in. */
+function chartDateTick(date, type) {
+  const [y, m, d] = date.split('-').map(Number);
+  return type === 0 ? String(y) : type === 1 ? `${m}月` : `${m}/${d}`;
 }
-const PCT_AXIS = { tick: v => v + '%', tip: fmtPct };
+
+const PCT_AXIS = { tick: v => `${+v.toFixed(2)}%`, tip: fmtPct };
+
+/** Up to four round steps from 0 to at least `max`, for a chart's gridlines. */
+function axisSteps(max) {
+  if (!(max > 0)) return [0];
+  const pow = 10 ** Math.floor(Math.log10(max / 4));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * pow).find(s => s * 4 >= max);
+  return Array.from({ length: Math.ceil(max / step) + 1 }, (_, i) => i * step);
+}

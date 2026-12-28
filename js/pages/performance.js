@@ -6,9 +6,9 @@ let _perfAt = 0; // when _perfPromise was started
 let _xirr = {}; // /api/stocks/xirr
 
 const PERF_ROWS = [
-  { seg: 'ALL', name: '全部', color: THEME.accent, width: 2 },
-  { seg: 'TW', name: MARKET_LABEL.TW, color: THEME.green, width: 1.5, dash: [4, 2] },
-  { seg: 'US', name: MARKET_LABEL.US, color: THEME.yellow, width: 1.5, dash: [4, 2] },
+  { seg: 'ALL', name: '全部', color: THEME.accent },
+  { seg: 'TW', name: MARKET_LABEL.TW, color: THEME.green, dash: 'dashed' },
+  { seg: 'US', name: MARKET_LABEL.US, color: THEME.yellow, dash: 'dashed' },
 ];
 
 /** 全部 plus each market that was ever held; with one market, 全部 already is it. */
@@ -88,7 +88,7 @@ async function loadPerformance() {
 function showNoPerf(why) {
   document.getElementById('perf-note').textContent = '';
   for (const id of ['perf-pnl', 'perf-twr', 'perf-vs']) setStat(id, '--');
-  for (const id of ['perf-chart-note', 'perf-risk', 'perf-head']) document.getElementById(id).innerHTML = '';
+  for (const id of ['perf-risk', 'perf-head']) document.getElementById(id).innerHTML = '';
   drawLines('chart-perf', null);
   drawLines('chart-rolling', null);
   document.getElementById('perf-body').innerHTML = `<tr><td class="text-muted">${why}</td></tr>`;
@@ -172,24 +172,21 @@ function renderPerfChart() {
     return at(vals).map(v => (v == null || !base ? null : (v / base - 1) * 100));
   };
   const [value, cost, unrealized, realized] = ['value', 'cost', 'unrealized', 'realized'].map(k => s[k][seg]);
-  let datasets, note = '', axis = { tick: wanTick, tip: fmtPL };
+  let lines, axis = { tick: wanTick, tip: fmtPL };
   if (mode === 'twr') {
     const bench = _perfData.benchmarks.find(b => b.symbol === perfPick('bench'));
-    datasets = [
-      ...perfRows().filter(r => seg === 'ALL' || r.seg === seg).map(r => chartLine(r.name, rebased(s.growth[r.seg]), r.color, r.width, r.dash)),
-      chartLine(bench.label, rebased(s.bench[bench.symbol]), BENCH_COLORS[0], 1.5, [1, 3]),
+    lines = [
+      ...perfRows().filter(r => seg === 'ALL' || r.seg === seg).map(r => chartLine(r.name, rebased(s.growth[r.seg]), r.color, r)),
+      chartLine(bench.label, rebased(s.bench[bench.symbol]), BENCH_COLORS[0], { dash: 'dotted' }),
     ];
     axis = PCT_AXIS;
   } else if (mode === 'value') {
-    datasets = [chartLine('市值', at(value), THEME.accent, 2), chartLine('持有成本', at(cost), THEME['text-secondary'], 1.5, [6, 4])];
-    note = `現在市值 ${fmtTWD(now(value))}，持有成本 ${fmtTWD(now(cost))}`;
+    lines = [chartLine('市值', at(value), THEME.accent), chartLine('持有成本', at(cost), THEME['text-secondary'], { dash: 'dashed' })];
     axis.tip = fmtTWD;
   } else {
-    datasets = [chartLine('未實現損益', at(unrealized), seriesColor('income'), 2), chartLine('累計已實現', at(realized), seriesColor('expense'), 2)];
-    note = `現在未實現 ${plSpan(now(unrealized), fmtPL)}，累計已實現 ${plSpan(now(realized), fmtPL)}`;
+    lines = [chartLine('未實現損益', at(unrealized), seriesColor('income')), chartLine('累計已實現', at(realized), seriesColor('expense'))];
   }
-  lineChart('chart-perf', idx.map(i => s.dates[i]), datasets, axis);
-  document.getElementById('perf-chart-note').innerHTML = note;
+  drawLines('chart-perf', { dates: at(s.dates), lines, ...axis });
 }
 
 /** Sortino: negative loses money, 2 and up is strong. */
@@ -245,11 +242,11 @@ function renderRolling() {
   const first = s.dates.findIndex((_, i) => s.rolling.ALL[i] != null);
   const idx = weekdayIndexes(s.dates, Math.max(first, 0));
   const at = vals => idx.map(i => (vals || [])[i]);
-  const datasets = [
-    ...rows.map(r => chartLine(r.name, at(s.rolling[r.seg]), r.color, r.width, r.dash)),
-    ...benchmarks.map((b, i) => chartLine(b.label, at(s.rolling[b.symbol]), BENCH_COLORS[i % BENCH_COLORS.length], 1.5, [1, 3], i > 0)),
+  const lines = [
+    ...rows.map(r => chartLine(r.name, at(s.rolling[r.seg]), r.color, r)),
+    ...benchmarks.map((b, i) => chartLine(b.label, at(s.rolling[b.symbol]), BENCH_COLORS[i % BENCH_COLORS.length], { dash: 'dotted', hidden: i > 0 })),
   ];
-  lineChart('chart-rolling', idx.map(i => s.dates[i]), datasets, { ...PCT_AXIS, title: c => `${c[0].label} 往回一年` });
+  drawLines('chart-rolling', { dates: at(s.dates), lines, ...PCT_AXIS, sub: () => '往回一年' });
 }
 
 /** 交易成本: fee + tax per year, as a share of the average value held, and turnover. */
