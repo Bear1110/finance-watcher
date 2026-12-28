@@ -127,7 +127,7 @@ window.addEventListener('online', () => {
   page.addEventListener('touchstart', (e) => {
     const t = e.touches[0];
     const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
-    start = e.touches.length === 1 && !edge && !e.target.closest('input, select, textarea, button, .chart-type-toggle, .table-wrap, .modal')
+    start = e.touches.length === 1 && !edge && !e.target.closest('input, select, textarea, button:not(.cal-day), .chart-type-toggle, .table-wrap, .modal')
       ? { x: t.clientX, y: t.clientY, at: Date.now() } : null;
   }, { passive: true });
   page.addEventListener('touchend', (e) => {
@@ -179,6 +179,7 @@ async function renderExpensePage() {
   renderExpenseSummary(_expPeriod);
   renderCategoryRank();
   renderMonthlyChart(_expStats, month);
+  renderCalendar(year, month);
   renderExpenseTable(month);
   const seq = ++_expInsightSeq;
   const insights = await api(`/api/expenses/insights?year=${year}&month=${month}`).catch(() => null);
@@ -187,6 +188,48 @@ async function renderExpensePage() {
   renderInsights(insights);
   renderCategoryRank();
 }
+
+// --- 月曆 of the selected month: what each day came to; a tap shows that day's records under it ---
+let _expCal = [];
+let _expCalDay = ''; // the day shown; '' = none
+
+/** Short enough for a phone's seven columns: 1,250, 1.8萬. */
+const calAmount = (v) => (privacyOn() ? MASK : Math.round(v) < 10000 ? fmtNum(v) : `${+(v / 10000).toFixed(v < 100000 ? 1 : 0)}萬`);
+
+function renderCalendar(year, month) {
+  document.getElementById('exp-cal-card').hidden = !month; // 全年
+  if (!month) return;
+  const today = todayStr();
+  _expCal = monthDays(_expAll, year, month); // js/server/expenses.js
+  if (!_expCal.some(d => d.date === _expCalDay)) _expCalDay = ''; // another month; today's records are already in 最近 7 天
+  document.getElementById('exp-cal-title').textContent = `${month} 月每日收支`;
+  const first = new Date(year, month - 1, 1).getDay();
+  document.getElementById('exp-cal').innerHTML = [...'日一二三四五六'].map(w => `<span class="cal-wd" aria-hidden="true">${w}</span>`).join('')
+    + _expCal.map((d, i) => {
+      const tip = escapeAttr(`${dayLabel(d.date)} ${countTotals(d) || '沒有紀錄'}`);
+      return `<button type="button" class="cal-day${d.date === today ? ' today' : ''}" data-date="${d.date}" data-level="${d.level}"${i ? '' : ` style="grid-column:${first + 1}"`}
+        title="${tip}" aria-label="${tip}" onclick="pickCalendarDay(this.dataset.date)"><span class="cal-box"><b>${i + 1}</b>
+        <small>${d.expense ? calAmount(d.expense) : ''}</small><small class="cal-in">${d.income ? `+${calAmount(d.income)}` : ''}</small></span></button>`;
+    }).join('');
+  pickCalendarDay(_expCalDay);
+}
+
+function pickCalendarDay(date) {
+  _expCalDay = date;
+  const day = _expCal.find(d => d.date === date);
+  document.querySelectorAll('#exp-cal .cal-day').forEach(b => {
+    b.classList.toggle('active', b.dataset.date === date);
+    b.setAttribute('aria-pressed', b.dataset.date === date);
+  });
+  const add = document.getElementById('exp-cal-add');
+  add.hidden = !day;
+  if (day) document.getElementById('exp-cal-add-label').textContent = `記 ${shortDate(date)}`;
+  document.getElementById('exp-cal-detail').innerHTML = !day ? '<p class="form-hint chart-note">點一天，看那天的紀錄。</p>'
+    : `<div class="exp-day"><span>${dayLabel(date)}</span><span>${day.count > 1 ? countTotals(day) : ''}</span></div>${
+      day.records.map(e => expRowHTML(e, noteHTML(e.note))).join('') || '<div class="empty-state">這天沒有紀錄</div>'}`;
+}
+
+onRowOpen(document.getElementById('exp-cal-detail'), id => editExpense(Number(id)));
 
 /** 收入、支出、結餘、儲蓄率: a month against last month (its same days while this month is going), a year's monthly average. */
 function renderExpenseSummary(p) {

@@ -51,20 +51,68 @@ export function expenseListSummary(records) {
  * The 收支 page's「最近 7 天」card: the `n` days ending on `to` (oldest first), each with its count and
  * TWD totals (expenseListSummary) and its records, days with nothing recorded included (count 0) so a missed day shows.
  */
-export function recentDays(records, to, n = 7) {
-  const from = addDays(to, -(n - 1));
+export const recentDays = (records, to, n = 7) => dayTotals(records, addDays(to, -(n - 1)), to);
+
+/**
+ * 月曆 of one month: every day like recentDays, plus `level` 0–4, how much was spent next to the month's
+ * middle spending day (half of it, one and a half times, three times), so one big bill doesn't make the rest look alike.
+ */
+export function monthDays(records, year, month) {
+  const days = dayTotals(records, ymd(year, month, 1), ymd(year, month, daysInMonth(year, month)));
+  const spent = days.map((d) => d.expense).filter((v) => v > 0).sort((a, b) => a - b);
+  const middle = spent[Math.floor(spent.length / 2)];
+  return days.map((d) => ({ ...d, level: !(d.expense > 0) ? 0 : 1 + [0.5, 1.5, 3].filter((k) => d.expense > k * middle).length }));
+}
+
+const USUAL_DAYS = 90;
+const USUAL_TIMES = 4; // more than a monthly bill comes in 90 days: those are 每月固定 (recurring.js)
+const USUAL_MAX = 6;
+
+/**
+ * 常用 in the 收支 dialog: what was recorded again and again in the last 90 days, the most often first:
+ * [{ type, category, currency, note, amount }]. The same amount each time comes with it; a note whose amount
+ * changes (午餐) has amount null, to be typed. #標籤 records never count (a trip is not a habit).
+ */
+export function usualItems(records, today, hidden = new Set()) {
+  const since = addDays(today, -USUAL_DAYS);
+  const groups = (list, keyOf) => {
+    const out = new Map();
+    for (const e of list) {
+      const k = keyOf(e);
+      if (!out.has(k)) out.set(k, []);
+      out.get(k).push(e);
+    }
+    return [...out.values()].filter((g) => g.length >= USUAL_TIMES);
+  };
+  const type = (e) => (e.type === 'income' ? 'income' : 'expense');
+  const what = (e) => [type(e), e.category, e.currency || 'TWD', String(e.note || '').trim().toLowerCase()].join('|');
+  const recent = records.filter((e) => e.date > since && e.date <= today && e.category && e.amount > 0
+    && !hidden.has(catKey(type(e), e.category)) && !noteTags(e.note).length);
+  const same = groups(recent, (e) => `${what(e)}|${e.amount}`);
+  const taken = new Set(same.flat());
+  const vary = groups(recent.filter((e) => !taken.has(e) && String(e.note || '').trim()), what);
+  const item = (g, amount) => ({
+    type: type(g[0]), category: g[0].category, currency: g[0].currency || 'TWD', note: String(g[0].note || '').trim(), amount, count: g.length,
+  });
+  return [...same.map((g) => item(g, g[0].amount)), ...vary.map((g) => item(g, null))]
+    .sort((a, b) => b.count - a.count).slice(0, USUAL_MAX);
+}
+
+/** Each day from `from` to `to`: { date, count, income, expense (TWD), records }. */
+function dayTotals(records, from, to) {
   const byDay = new Map();
   for (const e of records) {
     if (!e.date || e.date < from || e.date > to) continue;
     if (!byDay.has(e.date)) byDay.set(e.date, []);
     byDay.get(e.date).push(e);
   }
-  return Array.from({ length: n }, (_, i) => {
-    const date = addDays(from, i);
+  const out = [];
+  for (let date = from; date <= to; date = addDays(date, 1)) {
     const records = byDay.get(date) || [];
     const { count, income, expense } = expenseListSummary(records);
-    return { date, count, income, expense, records };
-  });
+    out.push({ date, count, income, expense, records });
+  }
+  return out;
 }
 
 /**
@@ -364,6 +412,7 @@ route('DELETE', '/api/expenses/{id}', remove);
 route('POST', '/api/expenses/delete', removeMany);
 route('POST', '/api/expenses/restore', restoreMany);
 route('GET', '/api/expenses/stats', getStats);
+route('GET', '/api/expenses/usual', () => usualItems(db.all('expenses'), db.today(), hiddenCategories()));
 route('GET', '/api/expenses/hidden-tags', () => [...hiddenTags()]);
 route('POST', '/api/expenses/hide-tag', hideTag);
 route('GET', '/api/expenses/categories', categoryList);

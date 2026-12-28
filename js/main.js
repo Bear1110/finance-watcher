@@ -34,7 +34,7 @@ import './server/backup.js';
 import './server/aiimport.js';
 import './server/profile.js';
 import './server/names.js';
-import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, TAG_RE, expenseListSummary, noteTags, recentDays } from './server/expenses.js';
+import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, TAG_RE, expenseListSummary, monthDays, noteTags, recentDays } from './server/expenses.js';
 import { txnListSummary, txnYears, tradeAmount } from './server/stocks.js';
 
 db.load();
@@ -175,7 +175,7 @@ Object.assign(window, {
   fwRefresh, renderCloudStatus, cloudSignIn, cloudSyncNow, cloudSignOut,
   onSyncPillClick, clearLocalData, reloadApp: () => updateNow(updateUI), // 提醒條的「重新整理」、設定頁的「重新載入」
   EXPENSE_CATEGORIES, EXPENSE_CURRENCIES,
-  expenseListSummary, expensePeriod, recentDays, txnListSummary, txnYears, tradeAmount, // 搜尋結果、選的月份、最近 7 天、每年買賣的合計：頁面篩選，加總在 js/server
+  expenseListSummary, expensePeriod, monthDays, recentDays, txnListSummary, txnYears, tradeAmount, // 搜尋結果、選的月份、最近 7 天、月曆、每年買賣的合計：頁面篩選，加總在 js/server
   addQuestion, // AI 分析：想問的問題接在提示詞後面
   TAG_RE, noteTags, // 收支 #標籤：明細、搜尋、記帳視窗跟存檔時用同一個規則
 });

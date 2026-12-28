@@ -117,6 +117,40 @@ test('recentDays: 7 days up to today, oldest first; empty days have count 0; inc
   assert.deepEqual(recentDays([], '2027-01-02', 3).map(d => d.date), ['2026-12-31', '2027-01-01', '2027-01-02']);
 });
 
+test('monthDays: every day of the month; the color compares with the middle spending day, not the biggest bill', async () => {
+  const { monthDays } = await import('../js/server/expenses.js');
+  const rec = (date, type, amount_twd) => ({ date, type, amount_twd, category: '' });
+  const days = monthDays([
+    rec('2028-02-01', 'expense', 18000), rec('2028-02-02', 'expense', 100), rec('2028-02-03', 'expense', 40),
+    rec('2028-02-04', 'expense', 60), rec('2028-02-04', 'expense', 140), rec('2028-02-05', 'income', 50000),
+    rec('2028-02-06', 'expense', 90), rec('2028-03-01', 'expense', 5),
+  ], 2028, 2);
+  assert.equal(days.length, 29);
+  assert.deepEqual([days[0].date, days[28].date], ['2028-02-01', '2028-02-29']);
+  assert.deepEqual(days.slice(0, 7).map((d) => d.level), [4, 2, 1, 3, 0, 2, 0]);
+  assert.deepEqual([days[3].expense, days[3].count, days[4].income], [200, 2, 50000]);
+  assert.ok(monthDays([], 2027, 1).every((d) => d.level === 0));
+});
+
+test('usualItems: the same record again and again; a note whose amount changes leaves the amount open', async () => {
+  const { usualItems } = await import('../js/server/expenses.js');
+  const rec = (n, category, amount, note = '', date = `2026-11-${String(n).padStart(2, '0')}`) => ({ type: 'expense', currency: 'TWD', date, category, amount, note });
+  const times = (n, ...a) => Array.from({ length: n }, (_, i) => rec(i + 1, ...a));
+  const list = [
+    ...times(6, '飲食', 60, '早餐'), rec(9, '飲食', 75, '早餐'),   // one odd breakfast adds nothing
+    ...[120, 95, 130, 110, 105].map((v, i) => rec(i + 1, '飲食', v, ' 午餐')),
+    ...times(4, '飲料', 45),
+    ...[80, 90, 70, 60].map((v, i) => rec(i + 1, '交通', v)),        // no note, no fixed amount: nothing to fill in
+    ...times(3, '住房', 18000, '房租'),                              // a monthly bill
+    ...times(5, '飲食', 200, '#日本2026 拉麵'),
+    ...times(4, '娛樂', 300, '電影'),                                // hidden category
+    ...Array.from({ length: 9 }, () => rec(0, '購物', 10, '舊的', '2026-05-01')), ...Array.from({ length: 9 }, () => rec(0, '購物', 10, '未來', '2026-12-30')),
+  ];
+  assert.deepEqual(usualItems(list, '2026-11-20', new Set(['expense:娛樂'])).map((u) => [u.category, u.note, u.amount, u.count]), [
+    ['飲食', '早餐', 60, 6], ['飲食', '午餐', null, 5], ['飲料', '', 45, 4],
+  ]);
+});
+
 test('#tags: ✕ hides a tag from the suggestions; a new record using it brings it back, editing an old one does not', async () => {
   const post = (url, b) => handle(url, { method: 'POST', body: JSON.stringify(b) });
   assert.deepEqual(await handle('/api/expenses/hidden-tags'), []);

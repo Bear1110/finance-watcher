@@ -499,6 +499,9 @@ body:has(dialog.modal-overlay[open]) { overflow: hidden; }
 }
 @media (hover: hover) { .cat-chip:hover { border-color: var(--accent); } } /* touch: a tap leaves :hover on, which looks picked */
 .cat-chip.active { font-weight: 600; } /* colors: shared with .filter-chip */
+/* 常用: one row, slides sideways, so the amount stays near the top */
+.usual-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.usual-chips .cat-chip { flex: none; }
 .tag-chips { margin-top: 8px; }
 /* A suggested tag with its ✕ (不再推薦): one pill, the ✕ a separate button on the right */
 .tag-chip { display: inline-flex; align-items: stretch; border: 1px solid var(--border-color); border-radius: 999px; }

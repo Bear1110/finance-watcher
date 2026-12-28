@@ -192,12 +192,45 @@ function updateExpenseFxHint() {
   document.getElementById('expense-fx-twd').textContent = expForeign() && amount > 0 && rate > 0 ? `≈ ${fmtTWD(amount * rate)}` : '';
 }
 
+/** Fills in a kind of record that comes back (每月固定, 常用); the date stays. */
+function fillExpenseForm({ type, category, currency, amount, note }) {
+  setExpenseType(type, category);
+  setExpenseCurrency(currency);
+  expField('amount').value = amount ?? '';
+  expField('note').value = note;
+  renderExpenseTagChips();
+  updateExpenseFxHint();
+  refreshCalcInputs(document.getElementById('expense-form'));
+}
+
+// --- 收支 dialog: 常用, what is recorded again and again (usualItems, js/server/expenses.js) ---
+let _usual = [];
+
+/** One row at the top of a new record; a tap fills it in. */
+async function renderUsualChips(editing) {
+  const box = document.getElementById('expense-usual');
+  if (editing) { box.hidden = true; return; }
+  _usual = await api('/api/expenses/usual').catch(() => []);
+  box.hidden = !_usual.length || !!expField('id').value; // a record may have been opened meanwhile
+  document.getElementById('expense-usual-chips').innerHTML = _usual.map((u, i) => {
+    const amount = u.amount == null ? '' : ` <b>${u.currency === 'TWD' ? '' : `${u.currency} `}${fmt(u.amount, Number.isInteger(u.amount) ? 0 : 2)}</b>`;
+    return `<button type="button" class="cat-chip" onclick="pickUsual(${i})">${escapeHtml(u.note ? `${catEmoji(u.category)} ${u.note}` : catDisplay(u.category))}${amount}</button>`;
+  }).join('');
+}
+
+function pickUsual(i) {
+  fillExpenseForm(_usual[i]);
+  if (_usual[i].amount == null) expField('amount').focus();
+  else document.activeElement?.blur(); // all filled in: the phone's keyboard gives way to 儲存
+}
+
 /** Shows the expense modal in add or edit mode and focuses the amount. */
 function showExpenseModal(editing) {
   document.getElementById('expense-modal-title').textContent = editing ? '編輯紀錄' : '新增紀錄';
   document.getElementById('expense-continue-btn').style.display = editing ? 'none' : '';
   document.getElementById('expense-delete-btn').style.display = editing ? '' : 'none';
   refreshTagChips();
+  renderUsualChips(editing);
   syncExpenseDateQuick();
   // _expAll can be stale or empty when opened from the dashboard (loadExpenses fills it on the 收支
   // page): re-read the records (local, fast) for the recent tags; the hidden tags may have synced in

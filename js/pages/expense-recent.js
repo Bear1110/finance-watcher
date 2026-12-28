@@ -79,14 +79,8 @@ function recordRecurring(i) {
   const t = todayStr();
   const day = Math.min(r.day, Number(t.slice(8, 10)));
   resetExpenseForm(`${t.slice(0, 8)}${String(day).padStart(2, '0')}`);
-  const form = document.getElementById('expense-form');
-  setExpenseType(r.type, r.category);
-  setExpenseCurrency(r.currency);
-  form.querySelector('[name="amount"]').value = r.amount;
-  form.querySelector('[name="note"]').value = r.note;
+  fillExpenseForm(r);
   showExpenseModal(false);
-  updateExpenseFxHint();
-  refreshCalcInputs(form);
 }
 
 async function dismissRecurring(i) {

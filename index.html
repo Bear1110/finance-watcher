@@ -795,6 +795,18 @@
         </div>
 
         <!-- Records table -->
+        <div>
+        <!-- 月曆 of the month picked above (renderCalendar); not shown for 全年 -->
+        <div class="card" id="exp-cal-card" hidden>
+          <div class="card-header">
+            <h3 title="格子裡是那天的支出，綠色 + 是收入。顏色越深，那天花得越多（跟這個月花錢的日子比）。"><span id="exp-cal-title">每日收支</span> ⓘ</h3>
+            <div class="header-actions">
+              <button type="button" class="btn btn-outline btn-sm" id="exp-cal-add" hidden onclick="openExpenseModal(_expCalDay)"><span class="i" data-icon="plus"></span><span id="exp-cal-add-label"></span></button>
+            </div>
+          </div>
+          <div class="cal" id="exp-cal"></div>
+          <div id="exp-cal-detail"></div>
+        </div>
         <div class="card" id="exp-card">
           <div class="card-header">
             <h3>收支明細</h3>
@@ -817,6 +829,7 @@
           <div class="expense-list" id="expense-list">
             <div class="empty-state">載入中...</div>
           </div>
+        </div>
         </div>
       </div>
 
@@ -1756,6 +1769,11 @@
       </div>
       <form id="expense-form" onsubmit="return guardSubmit(event, submitExpense)">
         <input type="hidden" name="id">
+        <!-- 常用: recorded again and again; a tap fills in the whole record (renderUsualChips) -->
+        <div class="form-group" id="expense-usual" hidden>
+          <label id="expense-usual-label" title="最近 90 天記過 4 次以上的。金額每次都一樣的會一起填好，不一樣的只填分類和備註。">常用 ⓘ</label>
+          <div class="cat-chips usual-chips" id="expense-usual-chips" role="group" aria-labelledby="expense-usual-label"></div>
+        </div>
         <div class="form-group">
           <label>類型</label>
           <div class="type-toggle">

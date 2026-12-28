@@ -988,6 +988,44 @@ await flow('個股的走勢圖：買賣點、均價', async (page) => {
   ];
 }, { width: 390, touch: true, data: withCloses() });
 
+await flow('收支：常用項目、每日收支月曆', async (page) => {
+  // 早餐每天都一樣、午餐金額不同
+  await page.evaluate(async () => {
+    for (let n = 0; n < 5; n++) {
+      for (const [note, amount] of [['早餐', 60], ['午餐', 100 + n]]) {
+        await api('/api/expenses', { method: 'POST', body: JSON.stringify({ type: 'expense', amount, currency: 'TWD', category: '飲食', date: daysAgoStr(n), note }) });
+      }
+    }
+    goToTab('expenses');
+  });
+  const before = await count(page, '/api/expenses');
+  await page.locator('#exp-cal .cal-day').first().waitFor();
+  const today = page.locator('#exp-cal .cal-day.today');
+  await today.tap();
+  const detail = page.locator('#exp-cal-detail');
+  const listed = await detail.innerText();
+  await page.locator('#exp-cal-add').tap();
+  const chips = page.locator('#expense-usual-chips .cat-chip');
+  await chips.filter({ hasText: '午餐' }).tap();
+  const lunch = await page.evaluate(() => [expField('amount').value, expField('note').value, document.activeElement.id].join());
+  await chips.filter({ hasText: '早餐' }).tap();
+  const breakfast = await page.evaluate(() => [expField('amount').value, expField('note').value, chosenCategory(), expField('date').value === todayStr()].join());
+  await page.locator('#expense-form .form-actions [type=submit]').first().tap();
+  await page.waitForFunction(() => document.querySelectorAll('#exp-cal-detail .exp-row').length >= 3);
+  const after = await count(page, '/api/expenses');
+  await page.locator('#exp-cal-detail .exp-row').first().tap();
+  const editing = await page.locator('#expense-usual').isHidden();
+  await page.evaluate(() => { closeModal('modal-expense'); document.getElementById('exp-month-filter').value = '0'; renderExpensePage(); });
+  return [
+    [/早餐/.test(listed) && /午餐/.test(listed), '點月曆的一天，下面列出那天的紀錄'],
+    [lunch === ',午餐,expense-amount', '金額不固定的：填好備註，游標停在金額'],
+    [breakfast === '60,早餐,飲食,true', '固定的：整筆填好，日期不變'],
+    [after === before + 1, '存一筆，月曆跟著更新'],
+    [editing, '編輯舊紀錄時不顯示常用'],
+    [await page.locator('#exp-cal-card').isHidden(), '看全年時沒有月曆'],
+  ];
+}, { width: 390, touch: true });
+
 await flow('代管帳戶', async (page) => {
   page.on('dialog', (d) => d.accept());
   await page.evaluate(() => window.goToTab('managed'));
@@ -1025,6 +1063,7 @@ await flow('代管帳戶', async (page) => {
   await page.locator('#managed-account-form [type=submit]').click();
   await view.getByRole('radio', { name: '媽媽' }).waitFor();
   await page.waitForFunction(() => document.getElementById('mng-total').textContent.includes('8,000'));
+  await page.waitForFunction(() => document.getElementById('mng-chart-note').textContent !== '計算中…', null, { timeout: 15000 }); // 走勢比數字晚出來
   const empty = await page.locator('#mng-chart-note').innerText();
   await view.getByRole('button', { name: '編輯帳戶' }).click();
   await page.locator('#managed-account-delete-btn').click();
