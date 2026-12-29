@@ -1,0 +1,33 @@
+{
+  "reze": "d87e898",
+  "local": [
+    "css/style.css",
+    "js/aiimport.js",
+    "js/cloud/auth.js",
+    "js/cloud/picker.js",
+    "js/cloud/sheet-choice.js",
+    "js/cloud/sheets.js",
+    "js/cloud/sync.js",
+    "js/db.js",
+    "js/fields.js",
+    "js/fontsize.js",
+    "js/install.js",
+    "js/lists.js",
+    "js/logs.js",
+    "js/ui.js",
+    "js/update.js",
+    "test/aiimport.test.mjs",
+    "test/build.test.mjs",
+    "test/contrast.test.mjs",
+    "test/hover.test.mjs",
+    "test/sheet-choice.test.mjs",
+    "test/ui.test.mjs",
+    "tools/build.mjs",
+    "tools/icon.mjs",
+    "tools/shot.mjs"
+  ],
+  "files": {
+    "js/tabbar.js": "21dee3b09a46526c4b2c91bef243186cdbcfff070184de14ce72ca5315e92981",
+    "test/reze.test.mjs": "63066ad3a0714337da2e3dd57a946038c8a0dd2360a28f74e758b76433e254d3"
+  }
+}
