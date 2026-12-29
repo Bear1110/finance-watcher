@@ -5,6 +5,7 @@ import { handle } from '../js/server/router.js';
 import { yearCashflow, yearInvesting, yearReturns } from '../js/server/annual.js';
 import { taxSummary, usdGainsTWD, yearSalary } from '../js/server/annual_tax.js';
 import { annualPrompt } from '../js/server/annual_prompt.js';
+import { yearRecap } from '../js/server/annual_recap.js';
 import { noteTags } from '../js/server/expenses.js';
 
 beforeEach(() => db._reset());
@@ -198,4 +199,60 @@ test('usdGainsTWD: proceeds at the sale day\'s rate less each lot\'s cost at its
   // (1500 − 5) × 32 − (28,000 + 5 × 101 × 30) + 20 × 32
   assert.equal(Math.round(usdGainsTWD(txns, 2026, fxAt)), 47840 - 43150 + 640 + 30 * 32);
   assert.equal(usdGainsTWD(txns, 2025, fxAt), 0);
+});
+
+test('yearRecap: streak, top category and note, priciest day, months, weekends, trades and dividends', () => {
+  const records = [
+    rec({ note: '超商', amount: 100, date: '2026-01-02' }), // 五
+    rec({ note: '超商 ＃零食', amount: 100, date: '2026-01-03' }), // 六
+    rec({ note: '超商', amount: 100, date: '2026-01-04' }), // 日
+    rec({ category: '居住', amount: 20000, date: '2026-02-01' }),
+    rec({ category: '居住', amount: 1000, date: '2026-02-01' }),
+    rec({ type: 'income', category: '薪資', amount: 60000, date: '2026-03-05' }),
+    rec({ amount: 50, date: '2026-12-31' }), // after today
+    rec({ amount: 50, date: '2025-12-31' }), // last year
+  ];
+  const trades = [
+    { symbol: 'AAPL', currency: 'USD', action: 'BUY', date: '2026-01-10' },
+    { symbol: 'AAPL', currency: 'USD', action: 'SELL', realized_pl: 100, date: '2026-02-10' },
+    { symbol: '2330.TW', currency: 'TWD', action: 'SELL', realized_pl: -500, date: '2026-02-11' },
+    { symbol: '2330.TW', currency: 'TWD', action: 'SELL', realized_pl: 900, date: '2026-05-11' }, // after today
+  ];
+  const dividends = [{ symbol: '0050.TW', date: '2026-01-20' }, { symbol: '0050.TW', date: '2026-03-20' }, { symbol: 'VOO', date: '2026-07-01' }]; // VOO: after today
+  const r = yearRecap({ records, trades, dividends, year: 2026, today: '2026-03-31', fxAt: () => 30 });
+  assert.equal(r.records, 6);
+  assert.equal(r.days, 5);
+  assert.equal(r.span_days, 90);
+  assert.equal(r.first, '2026-01-02');
+  assert.deepEqual(r.streak, { days: 3, from: '2026-01-02', to: '2026-01-04' });
+  assert.deepEqual(r.top_category, { category: '餐飲', count: 3 });
+  assert.deepEqual(r.top_note, { note: '超商', count: 3 }); // #標籤 stripped
+  assert.deepEqual(r.priciest_day, { date: '2026-02-01', amount: 21000, count: 2 });
+  assert.deepEqual(r.busiest_month, { month: '2026-02', amount: 21000 });
+  assert.deepEqual(r.quietest_month, { month: '2026-01', amount: 300 }); // March isn't over
+  assert.deepEqual(r.per_day, { weekend: (200 + 21000) / 26, weekday: 100 / 64 }); // 26 weekend days in Jan–Mar 2026
+  assert.deepEqual(r.top_traded, { symbol: 'AAPL', count: 2 });
+  assert.deepEqual(r.best_sale, { symbol: 'AAPL', amount: 3000 });
+  assert.deepEqual(r.worst_sale, { symbol: '2330.TW', amount: -500 });
+  assert.equal(r.trades, 3);
+  assert.equal(r.payouts, 2);
+  assert.equal(r.payout_months, 2);
+});
+
+test('yearRecap: the first year of use starts at the first record; a month of only income spent 0', () => {
+  const records = [
+    rec({ amount: 300, date: '2026-10-01' }), // 四
+    rec({ type: 'income', category: '薪資', amount: 60000, date: '2026-11-05' }),
+    rec({ amount: 100, date: '2026-12-01' }),
+  ];
+  const r = yearRecap({ records, trades: [], dividends: [], year: 2026, today: '2027-01-10', fxAt: () => 30 });
+  assert.equal(r.span_days, 92); // Oct 1 – Dec 31
+  assert.deepEqual(r.quietest_month, { month: '2026-11', amount: 0 });
+});
+
+test('yearRecap: an empty year', () => {
+  const r = yearRecap({ records: [], trades: [], dividends: [], year: 2025, today: '2026-03-31', fxAt: () => 30 });
+  assert.equal(r.records, 0);
+  assert.equal(r.span_days, 365);
+  assert.deepEqual([r.streak, r.top_category, r.top_note, r.priciest_day, r.busiest_month, r.quietest_month, r.per_day, r.best_sale, r.payout_months], Array(9).fill(null));
 });

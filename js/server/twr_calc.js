@@ -32,7 +32,7 @@ export function addDate(date, years, months, days) {
 }
 
 
-const weekday = (date) => new Date(date + 'T00:00:00Z').getUTCDay();
+export const weekday = (date) => new Date(date + 'T00:00:00Z').getUTCDay();
 
 // priceCursor forward-fills a close series as days advance.
 class PriceCursor {

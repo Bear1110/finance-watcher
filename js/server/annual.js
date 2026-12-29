@@ -16,6 +16,7 @@ import { allRecords, pctChange, savingRate, spendingInsights, catName, WORK_INCO
 import { itemKey } from './recurring.js';
 import { dividendChoice, taxSummary, usdGainsTWD, yearSalary } from './annual_tax.js';
 import { annualPrompt } from './annual_prompt.js';
+import { yearRecap } from './annual_recap.js';
 import { allNames } from './names.js';
 import { getProfile } from './profile.js';
 
@@ -164,9 +165,16 @@ export async function annualFacts(year) {
   const fx = loadPriceHistory([USDTWD_SYMBOL])[USDTWD_SYMBOL] || [];
   const fxAt = rateOn(fx.map((r) => r.date), fx.map((r) => r.close), rate);
   const investing = yearInvesting(year, fxAt);
-  const usGains = usdGainsTWD(db.where('stock_transactions', (t) => t.account_id == null), year, fxAt);
-  const cashflow = yearCashflow(allRecords(), year, today);
+  const own = db.where('stock_transactions', (t) => t.account_id == null);
+  const usGains = usdGainsTWD(own, year, fxAt);
+  const records = allRecords();
+  const cashflow = yearCashflow(records, year, today);
   const tax = taxSummary(investing, usGains);
+  const recap = yearRecap({
+    records, year, today, fxAt,
+    trades: own.filter((t) => inYear(year)(t) && !t.is_transfer && !isBonusShares(t)),
+    dividends: queryDividends(String(year)),
+  });
   return {
     year,
     today,
@@ -177,6 +185,7 @@ export async function annualFacts(year) {
     prev_net_worth: growth(year - 1),
     cashflow,
     investing,
+    recap,
     tax,
     dividend_choice: dividendChoice(year, tax.tw.taxed.dividend, yearSalary(cashflow.work_income, getProfile(), current)),
     returns: yearReturns(perf, year),

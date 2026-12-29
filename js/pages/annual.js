@@ -49,6 +49,7 @@ function drawAnnual(facts = _annualFacts) {
   renderAnnualCashflow(facts.cashflow);
   renderAnnualInvesting(facts);
   renderAnnualTax(facts);
+  renderAnnualRecap(facts);
 }
 
 /** One bar row: a name, how much of the largest, the amount, and a line under it. */
@@ -121,6 +122,29 @@ function renderAnnualInvesting({ returns: r, investing, costs }) {
       ${fact('手續費＋稅', costs ? fmtTWD(costs.total) : '--', costs?.cost_pct != null ? `佔平均市值 ${costs.cost_pct.toFixed(2)}%` : '')}
     </div>
     ${notes.map(n => `<p class="form-hint">${n}</p>`).join('')}`;
+}
+
+/** 「這一年的你」: the year's fun facts as bullets (worked out in js/server/annual_recap.js); a fact without data is left out. */
+function renderAnnualRecap({ recap: r, current }) {
+  const month = (m) => `${Number(m.slice(5))} 月`;
+  const n = (v) => `<strong>${fmtNum(v)}</strong>`; // counts, not money: shown in privacy mode too
+  const stock = (s) => escapeHtml(stockText(s));
+  const items = [
+    r.records && `記了 ${n(r.records)} 筆收支，${fmtNum(r.span_days)} 天裡有 ${n(r.days)} 天有記帳，第一筆在 ${shortDate(r.first)}`,
+    r.streak && `最長連續記帳 ${n(r.streak.days)} 天（${shortDate(r.streak.from)}～${shortDate(r.streak.to)}）`,
+    r.top_category && `最常記的分類是「${escapeHtml(catDisplay(r.top_category.category))}」，共 ${fmtNum(r.top_category.count)} 筆`,
+    r.top_note && `「${escapeHtml(r.top_note.note)}」出現了 ${n(r.top_note.count)} 次，是最常寫的備註`,
+    r.priciest_day && `花最多的一天是 ${dayLabel(r.priciest_day.date)}，${fmtNum(r.priciest_day.count)} 筆共 <strong>${fmtTWD(r.priciest_day.amount)}</strong>`,
+    r.busiest_month && `${month(r.busiest_month.month)}花最多（${fmtTWD(r.busiest_month.amount)}）${r.quietest_month ? `，${month(r.quietest_month.month)}最省（${fmtTWD(r.quietest_month.amount)}）` : ''}`,
+    r.per_day && `週末平均一天花 ${fmtTWD(r.per_day.weekend)}，平日 ${fmtTWD(r.per_day.weekday)}`,
+    r.trades && `下了 ${n(r.trades)} 筆股票交易${r.top_traded ? `，最常買賣 ${stock(r.top_traded.symbol)}（${fmtNum(r.top_traded.count)} 次）` : ''}`,
+    r.best_sale && `賣得最漂亮的是 ${stock(r.best_sale.symbol)}，賺了 ${plSpan(r.best_sale.amount, fmtPL)}`,
+    r.worst_sale && `最痛的一筆是 ${stock(r.worst_sale.symbol)}，${plSpan(r.worst_sale.amount, fmtPL)}`,
+    r.payouts && `領了 ${n(r.payouts)} 次股利${r.payout_months ? `，分散在 ${r.payout_months} 個月` : ''}`,
+  ].filter(Boolean);
+  document.getElementById('annual-recap-card').hidden = !items.length;
+  document.getElementById('annual-recap-meta').textContent = current ? '到今天為止' : '';
+  document.getElementById('annual-recap').innerHTML = items.map(t => `<li>${t}</li>`).join('');
 }
 
 /**
