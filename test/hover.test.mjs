@@ -2,7 +2,9 @@
 // 看起來像選到（例如膠囊取消了還亮著）。所以每條 :hover 規則都要包在 @media (hover: hover) 裡。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STYLES } from './sources.mjs';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const FILES = readdirSync(new URL('../css/', import.meta.url), { recursive: true }).filter((f) => f.endsWith('.css')).map((f) => `css/${f}`);
 
 /** 沒包在 @media (hover: hover) 裡的 :hover 選擇器 */
 function bareHover(css) {
@@ -29,7 +31,7 @@ function bareHover(css) {
 }
 
 test(':hover 規則都包在 @media (hover: hover) 裡', () => {
-  for (const [f, css] of STYLES) assert.deepEqual(bareHover(css), [], f);
+  for (const f of FILES) assert.deepEqual(bareHover(readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')), [], f);
 });
 
 test('檢查本身：抓得到沒包的、放過包好的', () => {

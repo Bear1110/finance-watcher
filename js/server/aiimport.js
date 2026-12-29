@@ -19,7 +19,7 @@
 // 模式：add（預設）只新增、略過重複；replace（有 plan() 的種類才有）把對帳單期間內這幾檔股票的
 // 舊交易換成這份對帳單，期間開始前的持股用「匯入持倉」補上（股數由目前持股倒推）。
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, isCounted, isDate, round4 } from './util.js';
 import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, expenseTWD, normalizeExpense, unhideCategory, unhideNoteTags, withFxRate } from './expenses.js';

@@ -1,5 +1,7 @@
 // 「複製提示詞」和各家 AI 的按鈕（AI 分析、AI 匯入、年度回顧、查 ETF 組成共用）。
 
+import { applyIcons } from './core.js';
+
 // Encoded prompts longer than this aren't put in links: chat sites reject very long URLs.
 const AI_LINK_MAX = 7000;
 
@@ -16,7 +18,7 @@ const AI_SITES = [
 /** In each `<div class="ai-actions" data-prompt="id of the prompt's textarea">`: 複製提示詞 plus every AI site button, always all of them (drawn once; the prompt is read on click),
  *  and a line that first says how it works, then what a click did (it stays: a toast is gone by the
  *  time the user is back from the AI's tab). */
-function renderAISites() {
+export function renderAISites() {
   const buttons = '<button type="button" class="btn btn-primary btn-sm" data-copy><span class="i" data-icon="copy"></span>複製提示詞</button>' +
     AI_SITES.map(s =>
       `<a class="btn btn-outline btn-sm" data-site="${s.name}" href="${s.url}" target="_blank" rel="noopener noreferrer">${s.name}</a>`).join('') +

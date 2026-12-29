@@ -1,6 +1,6 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { handle } from '../js/server/router.js';
 import { yearCashflow, yearInvesting, yearReturns } from '../js/server/annual.js';
 import { taxSummary, usdGainsTWD, yearSalary } from '../js/server/annual_tax.js';

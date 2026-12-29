@@ -2,7 +2,7 @@
 // 台股: Chinese names from TWSE open data (the proxy's /tw-names); others: Yahoo's short name.
 // Cached in the local stock_names table (not synced); a symbol with no name found is retried after a day.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { fetchQuotes, fetchTWNames, hasProxy } from './market.js';
 import { marketForSymbol } from './util.js';

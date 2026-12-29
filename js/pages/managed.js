@@ -1,15 +1,25 @@
 // 代管帳戶：幫別人管的錢。估值和走勢都由交易、現金紀錄算出來（js/server/managed.js、managed_history.js）。
 
+import { onAction } from '../ui/actions.js';
+import { THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
+import { fillSegments, openForm, rememberSelect } from '../ui/controls.js';
+import { api, escapeAttr, escapeHtml, fact, fmt, fmtCur, fmtPL, fmtPct, fmtTWD, fmtUSD, fullDate, localDateStr, plSpan, recentDate, rowBtn, setStat, toast, todayStr } from '../ui/core.js';
+import { fillForm } from '../ui/forms.js';
+import { deleteRecord } from '../ui/lists.js';
+import { holdingCells, refreshQuotes, stockHTML, symCode, txRowCells } from '../ui/stocks.js';
+import { openTradeForm } from '../ui/trade-form.js';
+import { closeDialog, confirmTyped, guardSubmit, onRowOpen } from '../ui.js';
+
 let _mngAccounts = [];
 let _mngId = null; // the account on screen
-let _mngData = null; // its summary
+export let _mngData = null; // its summary
 let _mngHistory = null; // its daily value; null while it's being worked out
 let _mngSnapshots = []; // taken by hand before; nothing adds new ones
 const MNG_LIST = 10; // records a list shows before 「看全部」
 let _mngAll = {}; // lists showing everything: { moves, trades }
 
 /** Returns the account's summary (refreshQuotes reads missing_quotes), or nothing when it failed. */
-async function loadManagedAccounts() {
+export async function loadManagedAccounts() {
   try {
     _mngAccounts = await api('/api/managed/accounts');
     if (!_mngAccounts.some(a => a.id === _mngId)) _mngId = _mngAccounts[0]?.id ?? null;
@@ -21,7 +31,7 @@ async function loadManagedAccounts() {
     fillSegments(pick, _mngAccounts.map(a => [a.id, a.name]), _mngId);
     if (_mngId != null) return await loadManagedAccount();
   } catch (err) {
-    showToast('載入代管帳戶失敗: ' + err.message, 'error');
+    toast('載入代管帳戶失敗: ' + err.message, 'error');
   }
 }
 
@@ -55,7 +65,7 @@ async function loadManagedSummary() {
 }
 
 /** Everything again from what is already loaded (privacy mode switched). */
-function drawManaged() {
+export function drawManaged() {
   renderManagedSummary();
   renderManagedLists();
   renderManagedSnapshots();
@@ -94,7 +104,7 @@ function renderManagedLists() {
       <td>${m.type === 'deposit' ? '存入' : '提領'}</td>
       <td>${m.type === 'deposit' ? '+' : '−'}${fmtCur(m.amount, m.currency)}</td>
       <td>${escapeHtml(m.note || '')}</td>
-      <td>${rowBtn('delete', `deleteManagedCashMovement(${m.id})`)}</td>
+      <td>${rowBtn('delete', 'delete-managed-cash', { id: m.id })}</td>
     </tr>`);
   document.getElementById('mng-trades-count').textContent = trades.length ? `${trades.length} 筆` : '';
   renderManagedList('trades', trades, t => `
@@ -168,12 +178,12 @@ function renderManagedSnapshots() {
       <td>${fmtUSD(s.cash_usd)}</td>
       <td>${plSpan(s.unrealized_pl_twd, fmtPL)}</td>
       <td>${s.holdings.map(h => `${escapeHtml(symCode(h.symbol))} ${fmt(h.shares)} 股`).join('、')}</td>
-      <td>${rowBtn('delete', `deleteManagedSnapshot(${s.id})`)}</td>
+      <td>${rowBtn('delete', 'delete-managed-snapshot', { id: s.id })}</td>
     </tr>`).join('');
 }
 
-const deleteManagedSnapshot = (id) => deleteRecord(`/api/managed/snapshots/${id}`, '確定要刪除這筆快照嗎？刪掉就沒有了。', loadManagedSnapshots);
-const deleteManagedCashMovement = (id) => deleteRecord(`/api/managed/cash/${id}`, '確定要刪除這筆現金紀錄嗎？餘額會跟著調回來。', loadManagedAccounts);
+const deleteManagedSnapshot = (id) => deleteRecord(`/api/managed/snapshots/${id}`, { title: '刪除這筆快照？', items: ['刪掉就沒有了'] }, loadManagedSnapshots);
+const deleteManagedCashMovement = (id) => deleteRecord(`/api/managed/cash/${id}`, { title: '刪除這筆現金紀錄？', items: ['餘額會跟著調回來'] }, loadManagedAccounts);
 
 // ---------- 交易：跟「股票 › 交易」同一個視窗 ----------
 
@@ -189,7 +199,7 @@ function openManagedTrade({ id, symbol } = {}) {
   }, id, symbol);
 }
 
-function initManaged() {
+export function initManaged() {
   rememberSelect('mng-period', 'managedPeriod');
   onRowOpen(document.getElementById('mng-holdings'), symbol => openManagedTrade({ symbol }), 'symbol');
   onRowOpen(document.getElementById('mng-trades'), id => openManagedTrade({ id: Number(id) }));
@@ -205,7 +215,7 @@ function openManagedCashModal(type) {
   document.getElementById('managed-cash-modal-title').textContent = `${label}現金`;
   document.getElementById('managed-cash-submit-btn').textContent = `確認${label}`;
   updateManagedCashHint();
-  openModal('modal-managed-cash');
+  openForm('modal-managed-cash');
 }
 
 function updateManagedCashHint() {
@@ -219,11 +229,11 @@ async function submitManagedCash(e) {
   const data = Object.fromEntries(new FormData(e.target));
   try {
     await api(`/api/managed/accounts/${_mngData.account.id}/cash`, { method: 'POST', body: JSON.stringify(data) });
-    showToast(data.type === 'deposit' ? '已存入' : '已提領', 'success');
-    closeModal('modal-managed-cash');
+    toast(data.type === 'deposit' ? '已存入' : '已提領', 'success');
+    closeDialog('modal-managed-cash');
     await loadManagedAccounts();
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
@@ -238,7 +248,7 @@ function openManagedAccountModal(edit = false) {
     ? '這裡是更正餘額，走勢會整段跟著變。有錢進出請用「存入」「提領」。'
     : '手上還沒買股票的錢；之後買賣股票會自動加減。';
   document.getElementById('managed-account-delete-btn').hidden = !edit;
-  openModal('modal-managed-account');
+  openForm('modal-managed-account');
 }
 
 async function submitManagedAccount(e) {
@@ -246,32 +256,46 @@ async function submitManagedAccount(e) {
   const { id, ...data } = Object.fromEntries(new FormData(e.target));
   try {
     const saved = await api(`/api/managed/accounts${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) });
-    showToast(id ? '帳戶已更新' : '帳戶已新增', 'success');
-    closeModal('modal-managed-account');
+    toast(id ? '帳戶已更新' : '帳戶已新增', 'success');
+    closeDialog('modal-managed-account');
     await (id ? loadManagedAccounts() : selectManagedAccount(saved.id));
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
 async function deleteManagedAccount() {
   const { account, transactions, cash_movements: moves } = _mngData;
-  const sure = await confirmTyped({
+  confirmTyped({
     title: `刪除「${account.name}」`,
-    items: [
-      `刪除 <strong>${transactions.length}</strong> 筆交易、<strong>${moves.length}</strong> 筆現金紀錄${_mngSnapshots.length ? `、<strong>${_mngSnapshots.length}</strong> 筆快照` : ''}`,
-      '試算表上的這些資料也會一起刪除，無法復原', '你自己的股票、資產不受影響',
-    ],
-    note: '建議先到設定的「備份與還原」下載備份。',
+    body: `<ul class="plain-list"><li>刪除 <strong>${transactions.length}</strong> 筆交易、<strong>${moves.length}</strong> 筆現金紀錄${_mngSnapshots.length ? `、<strong>${_mngSnapshots.length}</strong> 筆快照` : ''}</li>
+      <li>試算表上的這些資料也會一起刪除，無法復原</li><li>你自己的股票、資產不受影響</li></ul>`,
+    restore: '建議先到設定的「備份與還原」下載備份。',
     word: '刪除',
+    confirmLabel: '刪除',
+    onConfirm: async () => {
+      await api(`/api/managed/accounts/${account.id}?force=1`, { method: 'DELETE' });
+      toast('帳戶已刪除', 'success');
+      closeDialog('modal-managed-account');
+      await selectManagedAccount(null);
+    },
   });
-  if (!sure) return;
-  try {
-    await api(`/api/managed/accounts/${account.id}?force=1`, { method: 'DELETE' });
-    showToast('帳戶已刪除', 'success');
-    closeModal('modal-managed-account');
-    await selectManagedAccount(null);
-  } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
-  }
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'new-managed-account': () => openManagedAccountModal(),
+  'edit-managed-account': () => openManagedAccountModal(true),
+  'delete-managed-account': () => deleteManagedAccount(),
+  'select-managed-account': (el) => selectManagedAccount(Number(el.value)),
+  'new-managed-trade': () => openManagedTrade(),
+  'managed-cash': (el) => openManagedCashModal(el.dataset.kind),
+  'update-managed-cash-hint': () => updateManagedCashHint(),
+  'delete-managed-cash': (el) => deleteManagedCashMovement(Number(el.dataset.id)),
+  'delete-managed-snapshot': (el) => deleteManagedSnapshot(Number(el.dataset.id)),
+  'show-all-managed': (el) => showAllManaged(el.dataset.list),
+  'render-managed-chart': () => renderManagedChart(),
+  'refresh-managed-quotes': (el) => refreshQuotes(el, loadManagedAccounts),
+  'save-managed-account': (el, e) => guardSubmit(e.target, () => submitManagedAccount(e)),
+  'save-managed-cash': (el, e) => guardSubmit(e.target, () => submitManagedCash(e)),
+});

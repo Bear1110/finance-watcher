@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { estimateDividend, dividendAlreadyRecorded, dividendSuggestions, stockDividendRecorded, isStockDividend, forecastDividends } from '../js/server/dividends.js';
 import { handle } from '../js/server/router.js';
 import { normalizeTxn } from '../js/server/ledger.js';

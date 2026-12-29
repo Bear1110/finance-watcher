@@ -1,14 +1,16 @@
 // 圖表共用：顏色、座標軸。
 
-/** A color token from css/base.css :root (charts can't use var()): one place to change the theme. */
-const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+import { MASK, escapeAttr, escapeHtml, fmtNum, fmtPct, fullDate, painted, privacyOn } from './core.js';
+
+/** A color token from css/site.css :root (charts can't use var()): one place to change the theme. */
+export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 /** The chart colors, read once (the stylesheet is loaded before this script). */
-const THEME = Object.fromEntries(['accent', 'green', 'yellow', 'text-secondary', 'divider', 'lt-1', 'lt-3', 'lt-5'].map(k => [k, cssVar(`--${k}`)]));
+export const THEME = Object.fromEntries(['accent', 'green', 'yellow', 'text-secondary', 'divider', 'lt-1', 'lt-3', 'lt-5', 'bench-0'].map(k => [k, cssVar(`--${k}`)]));
 /** Money axis labels: 250 萬. Not fmtWan: it rounds, and close ticks would read the same. */
-const wanTick = (v) => (privacyOn() ? MASK : Math.abs(v) < 10000 ? fmtNum(v) : `${v < 0 ? '−' : ''}${+(Math.abs(v) / 10000).toFixed(2)} 萬`);
+export const wanTick = (v) => (privacyOn() ? MASK : Math.abs(v) < 10000 ? fmtNum(v) : `${v < 0 ? '−' : ''}${+(Math.abs(v) / 10000).toFixed(2)} 萬`);
 
 /** What a net worth change came from (growthBetween, js/server/overview.js): 總覽 and 年度總覽. note: the short line under a bar. */
-const GROWTH_PARTS = [
+export const GROWTH_PARTS = [
   { key: 'price', label: '股價漲跌', desc: '手上股票漲跌賺賠的錢（拿現金買股票不算賺）' },
   { key: 'dividends', label: '股利', desc: '領到的現金股利', color: 'var(--yellow)' },
   { key: 'other', label: '其他資產', desc: '你在設定填的房子、車子等的價值變化', color: THEME['lt-5'], note: '自己填的價值變化' },
@@ -16,7 +18,7 @@ const GROWTH_PARTS = [
 ];
 
 /** Indexes from b to the end, skipping weekends but keeping the first and last day */
-function weekdayIndexes(dates, b) {
+export function weekdayIndexes(dates, b) {
   const idx = [];
   for (let i = b; i < dates.length; i++) {
     const dow = new Date(dates[i] + 'T00:00:00').getDay();
@@ -26,7 +28,7 @@ function weekdayIndexes(dates, b) {
 }
 
 /** Series colors from CSS (validated for CVD separation on the card surface). */
-const seriesColor = (name) => cssVar(`--series-${name}`);
+export const seriesColor = (name) => cssVar(`--series-${name}`);
 
 /** Lightweight Charts (vendor/), loaded when the first chart is drawn: reading it takes a phone a while, the numbers don't wait for it. */
 let _chartLib = null;
@@ -34,11 +36,11 @@ const loadChartLib = () => (_chartLib ||= new Promise((resolve, reject) => {
   const s = Object.assign(document.createElement('script'), { src: 'vendor/lightweight-charts-5.4.0.js', onload: resolve, onerror: () => { _chartLib = null; reject(new Error('圖表程式沒有載入')); } });
   document.head.append(s);
 }));
-const _charts = new Map(); // element id -> its LineChart
+export const _charts = new Map(); // element id -> its LineChart
 const _draws = new Map();  // element id -> its latest spec
 
 /** One line of a chart. dash: 'dashed' | 'dotted'; hidden: off until its name is tapped; area: filled below; under: its color below 0, filled to the 0 line. */
-const chartLine = (label, data, color, { dash, hidden = false, area = false, under } = {}) => ({ label, data, color, dash, hidden, area, under });
+export const chartLine = (label, data, color, { dash, hidden = false, area = false, under } = {}) => ({ label, data, color, dash, hidden, area, under });
 
 /**
  * Draws daily lines in a .line-chart element, or empties it with null. Once the numbers around it are on screen: on a
@@ -46,7 +48,7 @@ const chartLine = (label, data, color, { dash, hidden = false, area = false, und
  * spec: { dates, lines (chartLine), tick (axis label), tip (value above the chart), sub?: (i) => text next to the date,
  *   marks?: signs on the first line, by date: [{ i, shape: 'up' | 'down' | 'dot', color, note (next to the date), text? (on the chart) }] }
  */
-async function drawLines(id, spec) {
+export async function drawLines(id, spec) {
   _draws.set(id, spec);
   if (!spec) {
     _charts.get(id)?.remove();
@@ -222,10 +224,10 @@ function chartDateTick(date, type) {
   return type === 0 ? String(y) : type === 1 ? `${m}月` : `${m}/${d}`;
 }
 
-const PCT_AXIS = { tick: v => `${+v.toFixed(2)}%`, tip: fmtPct };
+export const PCT_AXIS = { tick: v => `${+v.toFixed(2)}%`, tip: fmtPct };
 
 /** Up to four round steps from 0 to at least `max`, for a chart's gridlines. */
-function axisSteps(max) {
+export function axisSteps(max) {
   if (!(max > 0)) return [0];
   const pow = 10 ** Math.floor(Math.log10(max / 4));
   const step = [1, 2, 2.5, 5, 10].map(k => k * pow).find(s => s * 4 >= max);

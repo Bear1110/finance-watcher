@@ -1,9 +1,16 @@
 // AI 分析 › 關於你：只有使用者知道的事（欄位、選項、缺哪些都由 js/server/profile.js 給），改完就存。
 
-let _profile = null; // { profile, missing, field_count, choices }
+import { goToTab } from '../app.js';
+import { buildAnalysisPrompt } from './ai.js';
+import { _overview } from './dashboard.js';
+import { onAction } from '../ui/actions.js';
+import { api, bigExpenseLabel, escapeHtml, fact, fmtTWD, fmtWan, toast } from '../ui/core.js';
+import { refreshCalcInputs, setupCalcInputs } from '../ui/forms.js';
+
+export let _profile = null; // { profile, missing, field_count, choices }
 let _pfSavedTimer = null;
 
-async function loadProfile() {
+export async function loadProfile() {
   const shown = _profile && JSON.stringify(_profile.profile);
   try {
     _profile = await api('/api/profile');
@@ -23,7 +30,7 @@ async function loadProfile() {
   form.querySelectorAll('[data-pf-chips]').forEach((box) => {
     const key = box.dataset.pfChips;
     box.innerHTML = _profile.choices[key].map(([v, label]) =>
-      `<button type="button" class="chip-btn chip-sm${p[key] === v ? ' active' : ''}" data-v="${v}" onclick="pickProfileChip('${key}', '${v}')">${label}</button>`).join('');
+      `<button type="button" class="chip-btn chip-sm${p[key] === v ? ' active' : ''}" data-v="${v}" data-key="${key}" data-action="pick-profile-chip">${label}</button>`).join('');
   });
   document.getElementById('pf-big-none').checked = Array.isArray(p.big_expenses) && p.big_expenses.length === 0;
   document.getElementById('pf-big-rows').innerHTML = (p.big_expenses || []).map(bigExpenseRow).join('');
@@ -55,7 +62,7 @@ async function openProfile(field) {
   input.focus({ preventScroll: true });
 }
 
-function renderProfileSummary() {
+export function renderProfileSummary() {
   const { profile: p, missing, field_count: total, choices } = _profile;
   const year = new Date().getFullYear();
   document.getElementById('profile-count').textContent = `已填 ${total - missing.length}/${total}`;
@@ -91,7 +98,7 @@ async function saveProfile(changes) {
     clearTimeout(_pfSavedTimer);
     _pfSavedTimer = setTimeout(() => { el.textContent = ''; }, 1500);
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
@@ -116,7 +123,7 @@ function bigExpenseRow(e = {}) {
       <input type="number" class="input-sm pf-year" data-big="year" min="${year}" max="${year + 50}" placeholder="年份" value="${e.year ?? ''}" aria-label="年份">
       <input type="text" class="input-sm" data-big="what" maxlength="40" placeholder="用途，例如買房" value="${escapeHtml(e.what || '')}" aria-label="用途">
       <label class="settings-input">NT$ <input data-calc class="input-sm pf-amount" data-big="amount" placeholder="金額" value="${e.amount ?? ''}" aria-label="金額"></label>
-      <button type="button" class="profile-del" onclick="removeBigExpense(this)" aria-label="刪除" title="刪除">×</button>
+      <button type="button" class="profile-del" data-action="remove-big-expense" aria-label="刪除" title="刪除">×</button>
     </div>`;
 }
 
@@ -145,3 +152,13 @@ function setNoBigExpense(none) {
   if (none) document.getElementById('pf-big-rows').innerHTML = '';
   saveBigExpenses();
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'open-profile': (el) => openProfile(el.dataset.field),
+  'toggle-profile': () => setProfileOpen(!profileOpen()),
+  'pick-profile-chip': (el) => pickProfileChip(el.dataset.key, el.dataset.v),
+  'add-big-expense': () => addBigExpense(),
+  'remove-big-expense': (el) => removeBigExpense(el),
+  'set-no-big-expense': (el) => setNoBigExpense(el.checked),
+});

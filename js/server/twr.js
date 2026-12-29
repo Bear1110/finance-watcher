@@ -2,7 +2,7 @@
 // (twr_calc.js), keeps the local daily-close cache, and serves
 // GET /api/stocks/performance and /api/stocks/{symbol}/history.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { isDate, isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, round4, goRound } from './util.js';
 import { fetchDailyCloses, fetchQuotes, hasProxy, MarketUnavailableError, USDTWD_SYMBOL } from './market.js';

@@ -16,7 +16,7 @@ globalThis.window = {
   },
 };
 
-const db = await import('../js/server/db.js');
+const db = await import('../js/db.js');
 const market = await import('../js/server/market.js');
 const { handle } = await import('../js/server/router.js');
 const { computeHoldings } = await import('../js/server/managed.js');

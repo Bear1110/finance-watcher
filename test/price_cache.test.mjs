@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { syncPriceHistory } from '../js/server/twr.js';
 
 const iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);

@@ -3,6 +3,11 @@
 // 每一步可指定要切到哪個分頁（tab / subtab）與要框住的元素（target = index.html 裡的 data-tour 值）；
 // 找不到元素或元素沒顯示時，說明卡改放畫面中央。
 
+import { goToTab } from './app.js';
+import { onAction } from './ui/actions.js';
+import { placeNear } from './ui.js';
+
+
 const TOUR_STEPS = [
   {
     title: '歡迎使用 Finance Watcher',
@@ -161,4 +166,9 @@ document.addEventListener('DOMContentLoaded', () => {
   let seen = true;
   try { seen = localStorage.getItem('tourSeen') === '1'; } catch (e) { /* ignore */ }
   if (!seen && !('loadFailed' in document.body.dataset)) startTour(); // not over app.js's showLoadFailure screen
+});
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'start-tour': () => startTour(),
 });

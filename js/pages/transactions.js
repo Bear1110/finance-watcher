@@ -1,5 +1,16 @@
 // 股票 › 交易。
 
+import { loadHoldings } from './holdings.js';
+import { loadRealized } from './realized.js';
+import { txnListSummary, txnYears } from '../server/stocks.js';
+import { onAction } from '../ui/actions.js';
+import { fillYearFilter, searchWords } from '../ui/controls.js';
+import { api, debounce, fmt, fmtWan, toast } from '../ui/core.js';
+import { undoToast } from '../ui/lists.js';
+import { stockName, stockText, txRowCells } from '../ui/stocks.js';
+import { openTradeForm, showLedgerWarnings } from '../ui/trade-form.js';
+import { ListSelect, confirmOver } from '../ui.js';
+
 let _txAll = []; // own-account transactions, newest first (the API's order)
 
 /** Your own trades, for the window (ui/trade-form.js). */
@@ -11,7 +22,7 @@ const OWN_BOOK = {
   saved: loadTransactions, // after each save: the list right away
   closed: reloadLedgerViews, // when the window closes after a save: holdings and realized P&L, once
 };
-function openTxModal(id) {
+export function openTxModal(id) {
   openTradeForm(OWN_BOOK, id);
 }
 
@@ -21,14 +32,14 @@ function reloadLedgerViews() {
   loadRealized();
 }
 
-async function loadTransactions() {
+export async function loadTransactions() {
   try {
     const list = await api('/api/transactions');
     _txAll = Array.isArray(list) ? list : [];
     fillYearFilter(document.getElementById('tx-year-filter'), _txAll.map(t => t.date));
     renderTransactions();
   } catch (err) {
-    showToast('載入交易紀錄失敗: ' + err.message, 'error');
+    toast('載入交易紀錄失敗: ' + err.message, 'error');
   }
 }
 
@@ -36,7 +47,7 @@ const onTxSearch = debounce(() => renderTransactions());
 
 let _txSymbol = ''; // 交易紀錄 shows only this stock (個股 window's 「看全部」); '' = all
 
-function setTxSymbol(symbol) {
+export function setTxSymbol(symbol) {
   _txSymbol = symbol;
   const chip = document.getElementById('tx-symbol-chip');
   chip.hidden = !symbol;
@@ -81,18 +92,24 @@ function moneyTexts(money) {
 }
 
 const txRow = (t) => `
-    <tr class="tx-row${txSelect.rowClass(t.id)}" data-sel="${t.id}" tabindex="0" title="${txSelect.on ? '點一下勾選' : '點一下編輯或刪除'}">
+    <tr class="tx-row${txSelect.rowClass(t.id)}" data-sel="${t.id}" tabindex="0" title="${txSelect.rowTitle('點一下編輯或刪除')}">
       <td class="sel-col"><span class="sel-box"></span></td>${txRowCells(t)}
     </tr>`;
 
 const txSelect = new ListSelect('tx-card', {
   render: renderTransactions,
-  open: openTxModal,
+  open: (id) => openTxModal(Number(id)),
   async remove(picked) {
     const bySymbol = {};
     picked.forEach(t => { bySymbol[t.symbol] = (bySymbol[t.symbol] || 0) + 1; });
-    const lines = Object.entries(bySymbol).map(([sym, n]) => `・${stockText(sym)} ${n} 筆`);
-    if (!confirm(`確定要刪除這 ${picked.length} 筆交易嗎？\n\n${lines.join('\n')}\n\n持倉與已實現損益會重新計算；某檔的買入全部刪掉，持倉就不會再有這檔。`)) return false;
+    const lines = Object.entries(bySymbol).map(([sym, n]) => `${stockText(sym)} ${n} 筆`);
+    const ok = await confirmOver({
+      title: `刪除這 ${picked.length} 筆交易？`,
+      items: [...lines, '持倉與已實現損益會重新計算；某檔的買入全部刪掉，持倉就不會再有這檔'],
+      confirm: '刪除',
+      danger: true,
+    });
+    if (!ok) return false;
     const result = await api('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(t => t.id) }) });
     undoToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`,
       { path: '/api/transactions/restore', rows: result.rows, noun: '交易', reload: () => { loadTransactions(); reloadLedgerViews(); } });
@@ -100,4 +117,12 @@ const txSelect = new ListSelect('tx-card', {
     loadTransactions();
     reloadLedgerViews();
   },
+});
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'new-transaction': () => openTxModal(),
+  'tx-search': () => onTxSearch(),
+  'clear-tx-symbol': () => setTxSymbol(''),
+  'render-transactions': () => renderTransactions(),
 });

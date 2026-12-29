@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { handle } from '../js/server/router.js';
 import '../js/server/etfmix.js';
 

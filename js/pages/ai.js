@@ -1,11 +1,16 @@
 // AI 分析：勾要給 AI 看的資料、寫想問的問題，提示詞自動整理好（js/server/llm.js）。
 
+import { addQuestion } from '../server/llm.js';
+import { onAction } from '../ui/actions.js';
+import { checkedValues } from '../ui/controls.js';
+import { api, fmtNum } from '../ui/core.js';
+
 const AI_SKIP_KEY = 'aiSkip'; // the parts left unticked, remembered on this device
 let _analysisBase = ''; // the prompt without the user's question; '' = not ready
 let _analysisEdited = false; // changed by hand: nothing overwrites it until 重新產生
 let _analysisRun = 0;
 
-function initAnalysis() {
+export function initAnalysis() {
   let skip = [];
   try { skip = JSON.parse(localStorage.getItem(AI_SKIP_KEY)) || []; } catch (e) { /* storage blocked or unreadable: all ticked */ }
   document.querySelectorAll('#ai-sections input').forEach(cb => { cb.checked = !skip.includes(cb.value); });
@@ -20,7 +25,7 @@ function onAISectionsChange() {
 }
 
 /** Puts the prompt together from what is ticked. reuse: the numbers haven't changed since the last one (a tick, 關於你). */
-async function buildAnalysisPrompt({ reuse = false } = {}) {
+export async function buildAnalysisPrompt({ reuse = false } = {}) {
   if (_analysisEdited) return;
   const run = ++_analysisRun;
   const sections = checkedValues('ai-sections');
@@ -41,7 +46,7 @@ async function buildAnalysisPrompt({ reuse = false } = {}) {
 
 /** problem: why there is no prompt to hand over (the AI buttons step aside for it). */
 function drawAnalysisPrompt(problem = '') {
-  const prompt = _analysisBase && window.addQuestion(_analysisBase, document.getElementById('ai-question').value);
+  const prompt = _analysisBase && addQuestion(_analysisBase, document.getElementById('ai-question').value);
   document.getElementById('ai-prompt').value = prompt;
   drawPromptSize();
   document.getElementById('ai-ready').hidden = !!problem;
@@ -65,3 +70,11 @@ function setAnalysisEdited(edited) {
   if (edited) drawPromptSize();
   else buildAnalysisPrompt();
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'analysis-edited': () => setAnalysisEdited(true),
+  'analysis-reset': () => setAnalysisEdited(false),
+  'ai-question-input': () => onAIQuestionInput(),
+  'ai-sections-change': () => onAISectionsChange(),
+});

@@ -8,7 +8,7 @@
 // not a bill), and always around the same day (within DAY_SPREAD days of the usual one, across the
 // month's end: 30th / 2nd): the same amount on random days is a coincidence. #標籤 records never count.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, daysInMonth, saveSettingSet, settingSet } from './util.js';
 import { noteTags } from './expenses.js';

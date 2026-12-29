@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const mem = new Map();
 globalThis.window = { localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } };
-const db = await import('../js/server/db.js');
+const db = await import('../js/db.js');
 const { refreshNames, allNames } = await import('../js/server/names.js');
 
 test('refreshNames: only codes in the Worker reply are cached; "" = no such code', async (t) => {

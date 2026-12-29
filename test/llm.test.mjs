@@ -34,7 +34,7 @@ test('prompt: built from the app numbers, only markets held, data warnings, no p
 });
 
 test('prompt: 已實現 section uses the same summary as the 已實現損益 page (flat trades counted apart)', async () => {
-  const db = await import('../js/server/db.js');
+  const db = await import('../js/db.js');
   const { summarizeRealized } = await import('../js/server/stocks.js');
   db._reset({ stock_transactions: [
     { id: 1, symbol: 'AAA', market: 'TW', currency: 'TWD', action: 'SELL', shares: 1, price: 10, fee: 0, tax: 0, date: '2026-01-02', realized_pl: 5 },

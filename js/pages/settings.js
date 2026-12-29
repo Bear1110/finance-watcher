@@ -1,5 +1,16 @@
 // 設定：加到主畫面、資料健康檢查、顯示、清除股票資料。其他資產、收支分類、備份各有一個檔，雲端同步在 js/main.js。
 
+import { loadBackupGroups } from './backup.js';
+import { loadCategorySettings } from './categories.js';
+import { loadOtherAssets } from './other-assets.js';
+import { onAction } from '../ui/actions.js';
+import { renderCloudStatus } from '../ui/cloud.js';
+import { openForm, rememberSelect } from '../ui/controls.js';
+import { api, debounce, escapeHtml, fold, fullDate, toast, svgIcon } from '../ui/core.js';
+import { CHECK_ICONS, checkActionBtn, checkItemsHtml, getDataCheck, invalidateDataCheck } from '../ui/datacheck.js';
+import { saveSetting } from '../ui/forms.js';
+import { confirmTyped, withBusy } from '../ui.js';
+
 // 加到主畫面：Chrome / Edge / Android 會先發出 beforeinstallprompt，留著等使用者按按鈕再跳安裝；
 // Safari、Firefox 沒有這個事件，就照裝置顯示步驟。已經從主畫面開啟、或剛從這個分頁裝好時整列不顯示。
 let _installPrompt = null;
@@ -33,15 +44,15 @@ async function installApp() {
     _installPrompt = null;  // 每個事件只能跳一次
     prompt.prompt();
     const { outcome } = await prompt.userChoice;
-    if (outcome === 'accepted') { markInstalled(); showToast('已加到主畫面', 'success'); }
+    if (outcome === 'accepted') { markInstalled(); toast('已加到主畫面', 'success'); }
     return;
   }
   document.getElementById('install-steps').innerHTML = installSteps().map(s => `<li>${s}</li>`).join('');
-  openModal('modal-install');
+  openForm('modal-install');
 }
 
-function loadSettings() {
-  window.renderCloudStatus?.();
+export function loadSettings() {
+  renderCloudStatus();
   document.getElementById('install-row').hidden = isStandaloneApp();
   api('/api/version').then(v => { document.getElementById('settings-version').textContent = `v${v.version}`; }).catch(() => {});
   loadDataCheck(); // slow: fills in by itself
@@ -100,21 +111,15 @@ async function savePerfStartDate(date) {
 /** Typed by keyboard, a date changes with every part of it: wait for the last one (min: a year still being typed is 0002). */
 const onPerfStartInput = debounce((input) => { if (input.validity.valid) savePerfStartDate(input.value); }, 700);
 
-/** 字體大小: 'm' 標準 (14px) or 'l' 大 (17px). */
-function setFontSize(size) {
-  document.documentElement.classList.toggle('font-l', size === 'l');
-}
-
 /** Up/down colors: 'green-up' (default) or 'red-up' (Taiwan / Asia). Pure CSS: <html data-updown>. */
 function setUpDown(mode) {
   document.documentElement.dataset.updown = mode;
 }
 
-/** 顯示: both remembered on this device, applied before the first page is drawn. */
-function initDisplay() {
-  rememberSelect('font-size', 'fontSize');
+/** 顯示: both remembered on this device, applied before the first page is drawn. 字體大小 is js/fontsize.js's (it already applied it). */
+export function initDisplay() {
+  document.getElementById('font-size').value = document.documentElement.dataset.font || 'm';
   rememberSelect('updown', 'upDown');
-  setFontSize(document.getElementById('font-size').value);
   setUpDown(document.getElementById('updown').value);
 }
 
@@ -125,20 +130,33 @@ async function clearStockData() {
   try {
     const c = await api('/api/stocks/clear', { method: 'POST', body: JSON.stringify({ market, dry: true }) });
     // An older copy of the delete code (mixed versions right after a deploy) ignores `market`
-    if (c.market !== market) return showToast('網頁版本不一致，沒有刪除任何東西：請重新整理後再試', 'error');
-    if (!c.transactions && !c.holdings) return showToast(`沒有${name}的交易或持倉可以清除`, 'info');
+    if (c.market !== market) return toast('網頁版本不一致，沒有刪除任何東西：請重新整理後再試', 'error');
+    if (!c.transactions && !c.holdings) return toast(`沒有${name}的交易或持倉可以清除`, 'info');
     const kept = `${market === 'ALL' ? '' : `${market === 'TW' ? '美股' : '台股'}、`}股利、資產快照、收支、代管帳戶不受影響。`;
-    const sure = await confirmTyped({
+    confirmTyped({
       title: `清除${name}交易與持倉`,
-      items: [`刪除自己帳戶${name}的 <strong>${c.transactions}</strong> 筆交易（含匯入持倉、歷史損益）與 <strong>${c.holdings}</strong> 檔持倉`,
-        '試算表上的這些資料也會一起刪除，無法復原', kept],
-      note: '建議先到「備份與還原」下載備份。',
+      body: `<ul class="plain-list"><li>刪除自己帳戶${name}的 <strong>${c.transactions}</strong> 筆交易（含匯入持倉、歷史損益）與 <strong>${c.holdings}</strong> 檔持倉</li>
+        <li>試算表上的這些資料也會一起刪除，無法復原</li><li>${kept}</li></ul>`,
+      restore: '建議先到「備份與還原」下載備份。',
       word: '清除',
+      confirmLabel: '清除',
+      onConfirm: async () => {
+        await api('/api/stocks/clear', { method: 'POST', body: JSON.stringify({ market, expect: { transactions: c.transactions, holdings: c.holdings } }) });
+        toast(`已清除 ${c.transactions} 筆交易、${c.holdings} 檔持倉`, 'success');
+      },
     });
-    if (!sure) return;
-    await api('/api/stocks/clear', { method: 'POST', body: JSON.stringify({ market, expect: { transactions: c.transactions, holdings: c.holdings } }) });
-    showToast(`已清除 ${c.transactions} 筆交易、${c.holdings} 檔持倉`, 'success');
   } catch (err) {
-    showToast('清除失敗: ' + err.message, 'error');
+    toast('清除失敗: ' + err.message, 'error');
   }
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'install-app': () => installApp(),
+  'clear-stock-data': () => clearStockData(),
+  'run-data-check': (el) => withBusy(el, loadDataCheck),
+  'save-perf-start': (el) => withBusy(el, () => savePerfStartDate(el.dataset.date)),
+  'clear-perf-start': (el) => withBusy(el, () => savePerfStartDate('')),
+  'perf-start-input': (el) => onPerfStartInput(el),
+  'set-up-down': (el) => setUpDown(el.value),
+});

@@ -1,9 +1,17 @@
 // 股票 › 損益（已實現損益＋股利）。數字都來自 js/server/stocks.js 的 summarizeRealized。
 
+import { openStockModal } from './holdings.js';
+import { onAction } from '../ui/actions.js';
+import { fillYearFilter } from '../ui/controls.js';
+import { api, escapeAttr, escapeHtml, fact, fmt, fmtCur, fmtPL, fmtPLCur, fmtPct, fmtWan, plSpan, recentDate, setStat, toast, signedWan } from '../ui/core.js';
+
+import { stockText, symLinkHTML } from '../ui/stocks.js';
+import { onRowOpen } from '../ui.js';
+
 let _rplData = null;
 
 /** The picked year's numbers. Also called after a trade is saved, wherever the user is. */
-async function loadRealized() {
+export async function loadRealized() {
   const sel = document.getElementById('rpl-year');
   const year = sel.value;
   try {
@@ -11,7 +19,7 @@ async function loadRealized() {
     if (sel.value !== year) return; // another year was picked meanwhile: its own load draws it
     _rplData = data;
   } catch (err) {
-    showToast('載入損益失敗: ' + err.message, 'error');
+    toast('載入損益失敗: ' + err.message, 'error');
     return;
   }
   fillYearFilter(sel, _rplData.years, '全部年度');
@@ -46,7 +54,7 @@ function renderRealizedYears(years) {
   const picked = document.getElementById('rpl-year').value;
   const max = Math.max(...years.map(y => Math.abs(y.total))) || 1;
   document.getElementById('rpl-years').innerHTML = years.map(y => `
-    <button type="button" class="cat-row rpl-year${y.year === picked ? ' active' : ''}" aria-pressed="${y.year === picked}" onclick="pickRealizedYear('${y.year}')">
+    <button type="button" class="cat-row rpl-year${y.year === picked ? ' active' : ''}" aria-pressed="${y.year === picked}" data-action="pick-realized-year" data-year="${y.year}">
       <strong>${y.year}</strong>
       <span class="source-bar cat-track" aria-hidden="true"><span style="width:${Math.abs(y.total) / max * 100}%;--cat-color:var(--${y.total < 0 ? 'down' : 'up'})"></span></span>
       <strong>${plSpan(y.total, fmtPL)}</strong>
@@ -111,6 +119,14 @@ function renderRealizedStocks() {
   }).join('') : '<tr><td colspan="8" class="empty-state">沒有賣出紀錄</td></tr>';
 }
 
-function initRealized() {
+export function initRealized() {
   onRowOpen(document.getElementById('rpl-stock-body'), openStockModal, 'symbol');
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'pick-realized-year': (el) => pickRealizedYear(el.dataset.year),
+  'render-realized': () => renderRealized(),
+  'render-realized-stocks': () => renderRealizedStocks(),
+  'load-realized': () => loadRealized(),
+});

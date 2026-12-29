@@ -1,6 +1,6 @@
 // Settings and the USD/TWD refresh.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { fetchUSDTWDRate } from './market.js';
 import { HttpError, badRequest, body, persistRate, storedUSDTWDRate } from './util.js';

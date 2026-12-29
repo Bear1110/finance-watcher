@@ -1,7 +1,7 @@
 // 代管帳戶的走勢: what an account was worth on each day, worked out from its records, so nobody has to
 // take snapshots. Stocks are priced like 績效 (twr_calc.js: each day's holdings × that day's close).
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { USDTWD_SYMBOL } from './market.js';
 import { cmp, goRound, isDate, storedUSDTWDRate, tradeCash, twFeeDiscount } from './util.js';

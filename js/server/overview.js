@@ -1,6 +1,6 @@
 // 總覽: how net worth grew, split into what can be measured.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { storedUSDTWDRate, toTWD, daysBetween, daysInMonth, monthBack, tradeCash, ymd } from './util.js';
 import { expenseListSummary, monthToDate } from './expenses.js';

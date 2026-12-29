@@ -1,13 +1,23 @@
 // 年度總覽：淨資產、收支、投資、AI 回顧（報稅資料在 annual-tax.js；計算在 js/server/annual.js）。
 
+import { renderAnnualTax } from './annual-tax.js';
+import { onAction } from '../ui/actions.js';
+import { GROWTH_PARTS } from '../ui/charts.js';
+import { fillYearFilter } from '../ui/controls.js';
+import { api, catDisplay, changePct, dayLabel, escapeHtml, fact, fmtNum, fmtPL, fmtPct, fmtTWD, fold, fullDate, localDateStr, plSpan, rateText, shortDate, toast } from '../ui/core.js';
+
+import { undoToast } from '../ui/lists.js';
+import { stockText } from '../ui/stocks.js';
+import { guardSubmit, withBusy } from '../ui.js';
+
 let _annualYear = 0; // the year on screen (0: not chosen yet)
-let _annualFacts = null; // the numbers on screen
+export let _annualFacts = null; // the numbers on screen
 const _annualDrafts = {}; // year -> a pasted reply not saved yet
 /** A stored UTC 'YYYY-MM-DD HH:MM:SS' as a local date */
 const savedAt = (s) => (s ? localDateStr(new Date(s.replace(' ', 'T') + 'Z')).replaceAll('-', '/') : '');
 
 /** Draws the year's numbers, its prompt and its review; `year` omitted: the one on screen, else the default. */
-async function loadAnnual(year = _annualYear) {
+export async function loadAnnual(year = _annualYear) {
   const body = document.getElementById('annual-body');
   const loading = document.getElementById('annual-loading');
   try {
@@ -43,7 +53,7 @@ async function loadAnnual(year = _annualYear) {
 }
 
 /** Draws the year's four cards; without `facts`, the ones on screen again (the privacy eye: at once, nothing worked out). */
-function drawAnnual(facts = _annualFacts) {
+export function drawAnnual(facts = _annualFacts) {
   _annualFacts = facts;
   renderAnnualWorth(facts);
   renderAnnualCashflow(facts.cashflow);
@@ -182,7 +192,7 @@ function renderAnnualReview(reviews) {
   if (make.dataset.state !== state) { make.dataset.state = state; make.open = !mine; } // a redraw leaves it as the user has it
   document.getElementById('annual-make-title').textContent = mine ? '請 AI 重寫（儲存後會換掉上面這份）' : '請 AI 寫一份';
   document.getElementById('annual-review-note').innerHTML = reviews.some(r => r.year === y - 1)
-    ? `提示詞裡已帶上 ${y - 1} 年存下的回顧，AI 會對照去年的計畫。<button type="button" class="inline-edit" onclick="loadAnnual(${y - 1})">看 ${y - 1} 年</button>` : '';
+    ? `提示詞裡已帶上 ${y - 1} 年存下的回顧，AI 會對照去年的計畫。<button type="button" class="inline-edit" data-action="annual-year" data-year="${y - 1}">看 ${y - 1} 年</button>` : '';
 }
 
 /** Saving or deleting changes only the review (the numbers and the prompt stay) */
@@ -191,14 +201,14 @@ const reloadAnnualReviews = async () => renderAnnualReview(await api('/api/annua
 async function submitAnnualReview() {
   const box = document.getElementById('annual-review');
   const review = box.value.trim();
-  if (!review) return showToast('請先貼上 AI 的回覆', 'error');
+  if (!review) return toast('請先貼上 AI 的回覆', 'error');
   try {
     await api(`/api/annual/${_annualYear}`, { method: 'PUT', body: JSON.stringify({ review }) });
     box.value = ''; // it's on the page now
-    showToast(`已存 ${_annualYear} 年的回顧`, 'success');
+    toast(`已存 ${_annualYear} 年的回顧`, 'success');
     await reloadAnnualReviews();
   } catch (err) {
-    showToast('儲存失敗：' + err.message, 'error');
+    toast('儲存失敗：' + err.message, 'error');
   }
 }
 
@@ -208,3 +218,11 @@ async function deleteAnnualReview() {
   if (rows.length) undoToast(`已刪除 ${year} 年的回顧`, { path: '/api/annual/restore', rows, noun: '回顧', reload: reloadAnnualReviews });
   await reloadAnnualReviews();
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'annual-year': (el) => loadAnnual(Number(el.dataset.year)),
+  'pick-annual-year': (el) => loadAnnual(Number(el.value)),
+  'delete-annual-review': (el) => withBusy(el, deleteAnnualReview),
+  'save-annual-review': (el, e) => guardSubmit(e.target, () => submitAnnualReview(e)),
+});

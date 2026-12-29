@@ -4,10 +4,10 @@
   <meta charset="UTF-8">
   <!-- 限制網頁能連到的地方：就算有惡意程式碼混進來，也送不出資料到清單以外的網域。
        新增外部服務（例如換行情代理網址）時要一併加進 connect-src。
-       script-src 需要 'unsafe-inline' 是因為 HTML 裡有 onclick 等行內事件。 -->
+       script-src 不放 'unsafe-inline'：按鈕一律用 data-action（js/ui/actions.js），不寫 onclick 等行內程式。 -->
   <meta http-equiv="Content-Security-Policy" content="
     default-src 'self';
-    script-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/client;
+    script-src 'self' https://accounts.google.com/gsi/client;
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style;
     font-src https://fonts.gstatic.com;
     img-src 'self' data:;
@@ -41,39 +41,12 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <!-- media="print"：字型的樣式檔不擋住畫面（Google 很慢或連不到時，先用裝置的字型），拿到了再套用 -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-  <!-- 順序有意義：共用的在前、各頁在後、touch.css（手機按鈕大小）最後。發布時 tools/build.mjs 會合併成一檔 -->
-  <link rel="stylesheet" href="css/base.css">
-  <link rel="stylesheet" href="css/layout.css">
-  <link rel="stylesheet" href="css/components.css">
-  <link rel="stylesheet" href="css/forms.css">
-  <link rel="stylesheet" href="css/lists.css">
-  <link rel="stylesheet" href="css/pages/dashboard.css">
-  <link rel="stylesheet" href="css/pages/stocks.css">
-  <link rel="stylesheet" href="css/pages/expenses.css">
-  <link rel="stylesheet" href="css/pages/annual.css">
-  <link rel="stylesheet" href="css/pages/settings.css">
-  <link rel="stylesheet" href="css/pages/ai.css">
-  <link rel="stylesheet" href="css/touch.css">
-  <script>
-    // 眼睛（隱藏金額）要在其他程式載入前就能按，才能在數字出來前先決定要不要顯示：
-    // 狀態放在 <html data-privacy>（圖示由 CSS 跟著換），app.js 載入後照這個狀態畫數字。
-    try { if (localStorage.getItem('privacyMode') === '1') document.documentElement.dataset.privacy = ''; } catch (e) {}
-    function applyPrivacyUI() {
-      const on = 'privacy' in document.documentElement.dataset;
-      document.querySelectorAll('.privacy-toggle').forEach((b) => {
-        b.setAttribute('aria-pressed', on);
-        b.title = on ? '顯示金額' : '隱藏金額';
-      });
-    }
-    function togglePrivacy() {
-      const on = document.documentElement.toggleAttribute('data-privacy');
-      try { localStorage.setItem('privacyMode', on ? '1' : '0'); } catch (e) {}
-      applyPrivacyUI();
-      window.onPrivacyChange?.(); // app.js 還沒好就不用重畫：數字還沒畫出來
-    }
-  </script>
+  <!-- media="print"：字型的樣式檔不擋住畫面（Google 很慢或連不到時，先用裝置的字型），拿到了再套用（js/boot.js） -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" media="print" id="font-css">
+  <!-- 共用的 css/style.css（範本）在前、本站的 css/site.css 蓋在後面 -->
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/site.css">
+  <script src="js/boot.js"></script>
   <script id="gis" src="https://accounts.google.com/gsi/client" async></script>
 </head>
 <body>
@@ -92,14 +65,13 @@
       <span>Finance Watcher</span>
     </div>
     <div class="nav-tabs">
-      <button class="tab-btn active" data-tab="dashboard"><span class="tab-icon" data-icon="grid"></span><span class="tab-label">總覽</span></button>
-      <button class="tab-btn" data-tab="stocks"><span class="tab-icon" data-icon="trending"></span><span class="tab-label">股票</span></button>
-      <button class="tab-btn" data-tab="expenses"><span class="tab-icon" data-icon="wallet"></span><span class="tab-label">收支</span></button>
-      <button class="tab-btn" data-tab="settings"><span class="tab-icon" data-icon="gear"></span><span class="tab-label">設定</span></button>
+      <button type="button" class="tab-btn active" data-tab="dashboard"><span class="tab-icon" data-icon="grid"></span><span class="tab-label">總覽</span></button>
+      <button type="button" class="tab-btn" data-tab="stocks"><span class="tab-icon" data-icon="trending"></span><span class="tab-label">股票</span></button>
+      <button type="button" class="tab-btn" data-tab="expenses"><span class="tab-icon" data-icon="wallet"></span><span class="tab-label">收支</span></button>
+      <button type="button" class="tab-btn" data-tab="settings"><span class="tab-icon" data-icon="gear"></span><span class="tab-label">設定</span></button>
     </div>
-    <button type="button" class="privacy-toggle nav-privacy" onclick="togglePrivacy()" aria-label="顯示/隱藏金額" aria-pressed="false"><svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg><svg class="eye-closed" aria-hidden="true"><use href="#i-eye-off"/></svg></button>
-    <script>applyPrivacyUI(); // 眼睛出現了：先對好「按下」狀態與提示，不等程式載完</script>
-    <button type="button" id="sync-pill" class="sync-pill" onclick="onSyncPillClick()" title="雲端同步狀態">
+    <button type="button" class="privacy-toggle nav-privacy" data-action="toggle-privacy" aria-label="顯示/隱藏金額" aria-pressed="false"><svg class="eye-open" aria-hidden="true"><use href="#i-eye"/></svg><svg class="eye-closed" aria-hidden="true"><use href="#i-eye-off"/></svg></button>
+    <button type="button" id="sync-pill" class="sync-pill" data-action="sync-pill" title="雲端同步狀態">
       <svg aria-hidden="true"><use id="sync-icon" href="#i-cloud-off"/></svg><span id="sync-count" class="sync-count"></span><span id="sync-pill-text" class="sync-text">本機</span>
     </button>
   </nav>
@@ -107,7 +79,7 @@
   <!-- Main Content -->
   <main id="app-content">
     <!-- 網站有新版本但正在填東西時（js/update.js）；其他網站同一種提醒條 -->
-    <div id="update-banner" class="banner" hidden><span>網站有新版本。</span><button type="button" class="btn btn-primary btn-sm" onclick="withBusy(this, reloadApp)">重新整理</button></div>
+    <div id="update-banner" class="banner" hidden><span>網站有新版本。</span><button type="button" class="btn btn-primary btn-sm" data-action="reload-app">重新整理</button></div>
 
     <!-- ==================== DASHBOARD TAB ==================== -->
     <section id="tab-dashboard" class="tab-content active">
@@ -118,7 +90,7 @@
       <div class="card" id="getting-started" hidden>
         <div class="card-header">
           <h3>開始使用 <small class="card-meta" id="gs-progress"></small></h3>
-          <button type="button" class="btn btn-outline btn-sm" onclick="hideGettingStarted()">不用了</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="hide-getting-started">不用了</button>
         </div>
         <ol class="gs-steps" id="gs-steps"></ol>
         <p class="form-hint card-hint" id="gs-storage"></p>
@@ -136,7 +108,7 @@
         <!-- 報價／匯率 each with its own last good update; a missing quote or an old rate turns ⚠ (renderDataStatus) -->
         <div class="hero-fresh" aria-live="polite">
           <span class="ds-items" id="data-status-items"></span>
-          <button type="button" class="ds-action" id="ds-refresh" onclick="refreshQuotes(this, loadDashboard)" hidden><span class="i" data-icon="refresh"></span>更新</button>
+          <button type="button" class="ds-action" id="ds-refresh" data-action="refresh-dashboard-quotes" hidden><span class="i" data-icon="refresh"></span>更新</button>
         </div>
       </div>
 
@@ -148,13 +120,13 @@
         <div class="card-header"><h3>淨資產走勢</h3></div>
         <div class="chart-controls nw-controls">
           <div class="chart-type-toggle" id="nw-views">
-            <button type="button" class="chart-type-btn active" data-view="trend" onclick="setNetWorthView('trend')">走勢</button>
-            <button type="button" class="chart-type-btn" data-view="years" onclick="setNetWorthView('years')">每年成長</button>
+            <button type="button" class="chart-type-btn active" data-view="trend" data-action="net-worth-view">走勢</button>
+            <button type="button" class="chart-type-btn" data-view="years" data-action="net-worth-view">每年成長</button>
           </div>
           <div class="chart-type-toggle" id="nw-periods" data-nw-view="trend">
-            <button type="button" class="chart-type-btn" data-years="1" onclick="setNetWorthPeriod(1)">1 年</button>
-            <button type="button" class="chart-type-btn active" data-years="3" onclick="setNetWorthPeriod(3)">3 年</button>
-            <button type="button" class="chart-type-btn" data-years="0" onclick="setNetWorthPeriod(0)">全部</button>
+            <button type="button" class="chart-type-btn" data-years="1" data-action="net-worth-period">1 年</button>
+            <button type="button" class="chart-type-btn active" data-years="3" data-action="net-worth-period">3 年</button>
+            <button type="button" class="chart-type-btn" data-years="0" data-action="net-worth-period">全部</button>
           </div>
         </div>
         <div data-nw-view="trend">
@@ -174,15 +146,15 @@
             <div class="card-header">
               <h3>每月快照</h3>
               <div class="header-actions">
-                <button type="button" class="btn btn-outline btn-sm" onclick="openAIImport('asset_snapshots')" title="把銀行、券商的餘額截圖或對帳單交給 AI，一次補好多個日期的快照"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
-                <button type="button" class="btn btn-primary btn-sm" id="snap-strip-btn" onclick="openSnapshotModal()">+ 新增快照</button>
+                <button type="button" class="btn btn-outline btn-sm" data-action="open-ai-import" data-kind="asset_snapshots" title="把銀行、券商的餘額截圖或對帳單交給 AI，一次補好多個日期的快照"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
+                <button type="button" class="btn btn-primary btn-sm" id="snap-strip-btn" data-action="new-snapshot">+ 新增快照</button>
               </div>
             </div>
             <div class="snap-months" id="snap-months"></div>
             <p class="form-hint"><span class="snap-streak" id="snap-streak" hidden></span> <span id="snap-strip-hint"></span></p>
             <details class="fold" id="snap-history">
               <summary id="snap-history-title">所有快照</summary>
-              <div class="chart-controls"><select id="snap-year" data-segmented="6" data-more="更早" aria-label="年份" onchange="renderSnapshotYear()"></select></div>
+              <div class="chart-controls"><select id="snap-year" data-segmented="6" data-more="更早" aria-label="年份" data-change="render-snapshot-year"></select></div>
               <p class="form-hint" id="snap-year-meta"></p>
               <div id="snapshot-history"></div>
             </details>
@@ -192,7 +164,7 @@
           <div class="card" id="dash-month">
             <div class="card-header">
               <h3>本月收支 <small class="card-meta" id="dash-month-range"></small></h3>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openExpenseModal()"><span class="i" data-icon="plus"></span>記一筆</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="new-expense"><span class="i" data-icon="plus"></span>記一筆</button>
             </div>
             <div id="dash-month-body"></div>
           </div>
@@ -203,7 +175,7 @@
           <div class="card" id="perf-dash">
             <div class="card-header">
               <h3 title="時間加權報酬（TWR）：衡量投資的選擇好不好，買賣的時點與金額不影響報酬率；只算股票部位，以台幣計。賺賠是實際的錢。">投資績效 ⓘ</h3>
-              <button type="button" class="btn btn-outline btn-sm" onclick="goToTab('stocks', 'performance')">看走勢</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="go-tab" data-go="stocks" data-sub="performance">看走勢</button>
             </div>
             <div id="perf-dash-body"><div class="empty-state">載入中…</div></div>
           </div>
@@ -212,7 +184,7 @@
           <div class="card" id="dash-tx">
             <div class="card-header">
               <h3>近期交易</h3>
-              <button type="button" class="btn btn-outline btn-sm" onclick="goToTab('stocks', 'transactions')">看全部</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="go-tab" data-go="stocks" data-sub="transactions">看全部</button>
             </div>
             <div class="table-wrap">
               <table class="m-list tx-table">
@@ -238,12 +210,12 @@
     <section id="tab-stocks" class="tab-content">
       <!-- Sub-tabs -->
       <div class="sub-tabs" data-tour="stock-subtabs">
-        <button class="sub-tab-btn active" data-subtab="holdings"><span class="i" data-icon="briefcase"></span>持倉</button>
-        <button class="sub-tab-btn" data-subtab="performance"><span class="i" data-icon="trending"></span>績效</button>
-        <button class="sub-tab-btn" data-subtab="realized"><span class="i" data-icon="dollar"></span>損益</button>
-        <button class="sub-tab-btn" data-subtab="dividends"><span class="i" data-icon="coins"></span>股利</button>
-        <button class="sub-tab-btn" data-subtab="portfolio"><span class="i" data-icon="pie"></span>分析</button>
-        <button class="sub-tab-btn" data-subtab="transactions"><span class="i" data-icon="list"></span>交易</button>
+        <button type="button" class="sub-tab-btn active" data-subtab="holdings"><span class="i" data-icon="briefcase"></span>持倉</button>
+        <button type="button" class="sub-tab-btn" data-subtab="performance"><span class="i" data-icon="trending"></span>績效</button>
+        <button type="button" class="sub-tab-btn" data-subtab="realized"><span class="i" data-icon="dollar"></span>損益</button>
+        <button type="button" class="sub-tab-btn" data-subtab="dividends"><span class="i" data-icon="coins"></span>股利</button>
+        <button type="button" class="sub-tab-btn" data-subtab="portfolio"><span class="i" data-icon="pie"></span>分析</button>
+        <button type="button" class="sub-tab-btn" data-subtab="transactions"><span class="i" data-icon="list"></span>交易</button>
       </div>
 
       <!-- Holdings Sub-tab -->
@@ -274,19 +246,19 @@
           <div class="card-header">
             <h3 title="持股與均價依你記的交易算出來，不是券商帳戶的即時資料；和券商對不上時，到「交易」補登或修改。">股票持倉 ⓘ <small class="card-meta" id="quote-fetched-at"></small></h3>
             <div class="header-actions" data-tour="holdings-actions">
-              <select id="holdings-sort" data-segmented aria-label="排序" onchange="renderHoldingsTable()">
+              <select id="holdings-sort" data-segmented aria-label="排序" data-change="render-holdings-table">
                 <option value="value">市值</option>
                 <option value="day">今日</option>
                 <option value="pl">報酬</option>
               </select>
-              <button class="btn btn-outline btn-sm" onclick="refreshQuotes(this, loadHoldings)">
+              <button type="button" class="btn btn-outline btn-sm" data-action="refresh-holdings-quotes">
                 <span class="i" data-icon="refresh"></span>更新報價
               </button>
-              <button class="btn btn-outline btn-sm" onclick="openHoldingModal()"><span class="i" data-icon="plus"></span>匯入持倉</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="new-holding"><span class="i" data-icon="plus"></span>匯入持倉</button>
             </div>
           </div>
           <div class="list-search" id="holdings-search-wrap" hidden>
-            <div class="search-field"><input type="search" id="holdings-search" placeholder="搜尋代號或名稱" aria-label="搜尋持股" oninput="onHoldingsSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+            <div class="search-field"><input type="search" id="holdings-search" placeholder="搜尋代號或名稱" aria-label="搜尋持股" data-input="holdings-search"><button type="button" class="search-clear" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
             <div class="list-search-summary"><span id="holdings-search-summary"></span></div>
           </div>
           <div class="table-wrap">
@@ -315,9 +287,9 @@
       <div id="subtab-performance" class="subtab-content">
         <!-- One period, market and benchmark for the whole page (renderPerf) -->
         <div class="chart-controls perf-bar">
-          <select id="perf-period" data-segmented aria-label="期間" onchange="renderPerf()"></select>
-          <select id="perf-seg" data-segmented aria-label="市場" onchange="renderPerf()"></select>
-          <span class="perf-bench">比<select id="perf-bench" data-segmented aria-label="比較的大盤" onchange="onPerfBench(this)"></select></span>
+          <select id="perf-period" data-segmented aria-label="期間" data-change="render-perf"></select>
+          <select id="perf-seg" data-segmented aria-label="市場" data-change="render-perf"></select>
+          <span class="perf-bench">比<select id="perf-bench" data-segmented aria-label="比較的大盤" data-change="perf-bench"></select></span>
         </div>
         <p class="form-hint card-hint"><span id="perf-note"></span><span id="perf-check-badge"></span></p>
 
@@ -348,7 +320,7 @@
           <div class="card-header">
             <h3 title="市值 = 每天的持股 × 當日收盤價（美股以當日匯率換算台幣），由交易紀錄自動計算。&#10;持有成本與已實現損益依先進先出；美股已實現損益用賣出當天的匯率，「損益」頁用目前的匯率，兩邊會差一點。&#10;美股成本以當日匯率換算，未實現損益不含匯率漲跌；台股未實現損益已扣預估的賣出手續費與證交稅。">走勢 ⓘ</h3>
             <div class="header-actions">
-              <select id="perf-mode" data-segmented aria-label="看什麼" onchange="renderPerfChart()">
+              <select id="perf-mode" data-segmented aria-label="看什麼" data-change="render-perf-chart">
                 <option value="twr">報酬率</option>
                 <option value="value">市值</option>
                 <option value="pnl">損益</option>
@@ -419,12 +391,12 @@
       <!-- 損益 Sub-tab: realized P&L -->
       <div id="subtab-realized" class="subtab-content">
         <div class="chart-controls rpl-controls">
-          <select id="rpl-market" data-segmented aria-label="市場" onchange="renderRealized()">
+          <select id="rpl-market" data-segmented aria-label="市場" data-change="render-realized">
             <option value="ALL">全部</option>
             <option value="TW">台股</option>
             <option value="US">美股</option>
           </select>
-          <select id="rpl-year" data-segmented="6" data-more="更早" aria-label="年度" onchange="loadRealized()"></select>
+          <select id="rpl-year" data-segmented="6" data-more="更早" aria-label="年度" data-change="load-realized"></select>
         </div>
         <div class="dash-stats">
           <div class="stat-card">
@@ -469,7 +441,7 @@
           <div class="card-header">
             <h3>各股已實現損益 <small class="card-meta" id="rpl-stock-count"></small></h3>
             <div class="header-actions">
-              <select id="rpl-sort" data-segmented aria-label="排序" onchange="renderRealizedStocks()">
+              <select id="rpl-sort" data-segmented aria-label="排序" data-change="render-realized-stocks">
                 <option value="gain">賺最多</option>
                 <option value="loss">賠最多</option>
                 <option value="recent">最近賣</option>
@@ -499,23 +471,23 @@
       <!-- Transactions Sub-tab -->
       <div id="subtab-transactions" class="subtab-content">
         <div class="chart-controls page-pick">
-          <select id="tx-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderTransactions()"></select>
+          <select id="tx-year-filter" data-segmented="6" data-more="更早" aria-label="年度" data-change="render-transactions"></select>
         </div>
         <div class="card" id="tx-card">
           <div class="card-header">
             <h3>交易紀錄 <small class="card-meta" id="tx-count"></small></h3>
             <div class="header-actions">
-              <button class="btn btn-outline btn-sm" onclick="openAIImport('transactions')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
-              <button class="btn btn-primary btn-sm" onclick="openTxModal()">+ 補登</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="open-ai-import" data-kind="transactions"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="new-transaction">+ 補登</button>
             </div>
           </div>
           <p class="form-hint card-hint">平常買賣在「持倉」記，這裡補登過去的。點一筆可以改或刪，持倉和損益會重算。</p>
           <div class="list-search">
             <div class="list-search-row">
-              <div class="search-field"><input type="search" id="tx-search" placeholder="搜尋股票、買賣、備註" aria-label="搜尋交易紀錄" oninput="onTxSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+              <div class="search-field"><input type="search" id="tx-search" placeholder="搜尋股票、買賣、備註" aria-label="搜尋交易紀錄" data-input="tx-search"><button type="button" class="search-clear" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
               <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
             </div>
-            <div class="list-search-summary"><button type="button" id="tx-symbol-chip" class="filter-chip" hidden onclick="setTxSymbol('')" title="看全部股票"></button> <span id="tx-search-summary"></span></div>
+            <div class="list-search-summary"><button type="button" id="tx-symbol-chip" class="filter-chip" hidden data-action="clear-tx-symbol" title="看全部股票"></button> <span id="tx-search-summary"></span></div>
           </div>
           <div class="select-bar"></div>
           <div class="table-wrap">
@@ -568,7 +540,7 @@
           <div class="card-header">
             <h3 title="用你的買賣紀錄 × Yahoo 的除權息資料，找出還沒記的股利。&#10;記下的日期是除權息日（實際入帳通常晚數週，之後可以編輯）。&#10;台股配股會記成成本 0 的買入，不足一股的部分券商發現金，不列入。&#10;美股預扣 30%、台股單筆 ≥ NT$20,000 扣 2.11% 補充保費都是估計，請對照券商入帳金額。&#10;股利是現金收入，不會併入收支紀錄，避免重複計算。">待記錄的股利 ⓘ <small class="card-meta" id="div-todo-count"></small></h3>
             <div class="header-actions">
-              <button type="button" class="btn btn-outline btn-sm" onclick="openDividendModal()">手動新增</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="new-dividend">手動新增</button>
             </div>
           </div>
           <p class="form-hint card-hint" id="div-todo-hint">正在跟 Yahoo 的除息資料比對…</p>
@@ -577,7 +549,7 @@
               <table class="m-list">
                 <thead>
                   <tr>
-                    <th data-m="top"><input type="checkbox" id="div-suggest-all" aria-label="全選" onchange="toggleAllSuggestions(this.checked)"></th>
+                    <th data-m="top"><input type="checkbox" id="div-suggest-all" aria-label="全選" data-change="toggle-all-suggestions"></th>
                     <th data-m="top">除權息日</th>
                     <th data-m="top">股票</th>
                     <th>配發</th>
@@ -586,12 +558,12 @@
                     <th>預估扣稅</th>
                   </tr>
                 </thead>
-                <tbody id="div-suggest-body" onchange="markSuggestionsPicked()"></tbody>
+                <tbody id="div-suggest-body" data-change="mark-suggestions-picked"></tbody>
               </table>
             </div>
             <div class="form-actions">
-              <button type="button" class="btn btn-outline btn-sm" id="div-skip-btn" title="不想記的（例如開始記帳之前的）不再列出，之後可以放回來" onclick="withBusy(this, skipDividendSuggestions)">略過選取的</button>
-              <button type="button" class="btn btn-primary btn-sm" id="div-import-btn" onclick="withBusy(this, importDividendSuggestions)">記下選取的</button>
+              <button type="button" class="btn btn-outline btn-sm" id="div-skip-btn" title="不想記的（例如開始記帳之前的）不再列出，之後可以放回來" data-action="skip-dividend-suggestions">略過選取的</button>
+              <button type="button" class="btn btn-primary btn-sm" id="div-import-btn" data-action="import-dividend-suggestions">記下選取的</button>
             </div>
             <p class="form-hint chart-note">某檔的持股數明顯偏高時，通常是「匯入持倉」的買入日期不是實際買進日，可到「交易」修正日期。</p>
           </div>
@@ -617,8 +589,8 @@
           <div class="card-header">
             <h3>股利紀錄 <small class="card-meta" id="div-count"></small></h3>
             <div class="header-actions">
-              <select id="div-year-filter" data-segmented="6" data-more="更早" aria-label="年度" onchange="renderDividends()"></select>
-              <button type="button" class="btn btn-outline btn-sm" id="div-mix-btn" onclick="openMixModal()" hidden><span class="i" data-icon="sparkles"></span>AI 查 ETF 組成</button>
+              <select id="div-year-filter" data-segmented="6" data-more="更早" aria-label="年度" data-change="render-dividends"></select>
+              <button type="button" class="btn btn-outline btn-sm" id="div-mix-btn" data-action="open-mix" hidden><span class="i" data-icon="sparkles"></span>AI 查 ETF 組成</button>
             </div>
           </div>
           <p class="form-hint card-hint" id="div-mix-note" hidden></p>
@@ -673,7 +645,7 @@
             <div class="card-header">
               <h3>持股分布</h3>
               <div class="header-actions">
-                <select id="dist-mode" data-segmented aria-label="怎麼看持股分布" onchange="onDistMode()">
+                <select id="dist-mode" data-segmented aria-label="怎麼看持股分布" data-change="dist-mode">
                   <option value="held">每一檔</option>
                   <option value="all">拆開 ETF</option>
                   <option value="etf">只看 ETF</option>
@@ -683,7 +655,7 @@
             <p class="form-hint card-hint" id="dist-hint"></p>
             <div id="dist-legend" class="chart-legend lt-legend"></div>
             <div id="dist-rows"><div class="empty-state">載入中...</div></div>
-            <button type="button" class="btn btn-outline btn-sm lt-more" id="dist-more" hidden onclick="toggleDistAll()"></button>
+            <button type="button" class="btn btn-outline btn-sm lt-more" id="dist-more" hidden data-action="toggle-dist-all"></button>
           </div>
 
           <div class="card" id="stress-card" hidden>
@@ -706,7 +678,7 @@
           <div class="card-header">
             <h3 title="每個點是一筆紀錄，空心圈是那天還沒記帳；點一天看那天記了什麼">最近 7 天 ⓘ</h3>
             <div class="header-actions">
-              <button type="button" class="btn btn-primary btn-sm" onclick="openExpenseModal(_expRecentDay)"><span class="i" data-icon="plus"></span><span id="exp-recent-add-label">記今天</span></button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="new-expense-recent-day"><span class="i" data-icon="plus"></span><span id="exp-recent-add-label">記今天</span></button>
             </div>
           </div>
           <div class="recent-days" id="exp-recent-days"></div>
@@ -724,12 +696,12 @@
 
       <!-- Period + summary -->
       <div class="exp-period period-stepper">
-        <button type="button" class="btn btn-outline btn-sm btn-icon" id="exp-prev" onclick="stepExpPeriod(-1)" aria-label="上一期" title="上一期"><span class="i" data-icon="chevron-left"></span></button>
+        <button type="button" class="btn btn-outline btn-sm btn-icon" id="exp-prev" data-action="step-exp-period" data-step="-1" aria-label="上一期" title="上一期"><span class="i" data-icon="chevron-left"></span></button>
         <span class="period-label">
-          <select id="exp-year-filter" onchange="onExpYearChange()" class="input-sm" aria-label="年度"></select>
-          <select id="exp-month-filter" onchange="renderExpensePage()" class="input-sm" aria-label="月份"></select>
+          <select id="exp-year-filter" data-change="exp-year-change" class="input-sm" aria-label="年度"></select>
+          <select id="exp-month-filter" data-change="render-expense-page" class="input-sm" aria-label="月份"></select>
         </span>
-        <button type="button" class="btn btn-outline btn-sm btn-icon" id="exp-next" onclick="stepExpPeriod(1)" aria-label="下一期" title="下一期"><span class="i" data-icon="chevron-right"></span></button>
+        <button type="button" class="btn btn-outline btn-sm btn-icon" id="exp-next" data-action="step-exp-period" data-step="1" aria-label="下一期" title="下一期"><span class="i" data-icon="chevron-right"></span></button>
       </div>
 
       <div class="dash-stats">
@@ -774,8 +746,8 @@
             <div class="card-header">
               <h3 id="exp-cat-title">支出分類</h3>
               <div class="chart-type-toggle">
-                <button type="button" class="chart-type-btn active" data-cat-type="expense" onclick="setCategoryType('expense')">支出</button>
-                <button type="button" class="chart-type-btn" data-cat-type="income" onclick="setCategoryType('income')">收入</button>
+                <button type="button" class="chart-type-btn active" data-cat-type="expense" data-action="category-type">支出</button>
+                <button type="button" class="chart-type-btn" data-cat-type="income" data-action="category-type">收入</button>
               </div>
             </div>
             <div id="exp-cat-list" class="cat-rank"></div>
@@ -801,7 +773,7 @@
           <div class="card-header">
             <h3 title="格子裡是那天的支出，綠色 + 是收入。顏色越深，那天花得越多（跟這個月花錢的日子比）。"><span id="exp-cal-title">每日收支</span> ⓘ</h3>
             <div class="header-actions">
-              <button type="button" class="btn btn-outline btn-sm" id="exp-cal-add" hidden onclick="openExpenseModal(_expCalDay)"><span class="i" data-icon="plus"></span><span id="exp-cal-add-label"></span></button>
+              <button type="button" class="btn btn-outline btn-sm" id="exp-cal-add" hidden data-action="new-expense-calendar-day"><span class="i" data-icon="plus"></span><span id="exp-cal-add-label"></span></button>
             </div>
           </div>
           <div class="cal" id="exp-cal"></div>
@@ -811,19 +783,19 @@
           <div class="card-header">
             <h3>收支明細</h3>
             <div class="header-actions">
-              <select id="exp-sort" data-segmented aria-label="排序" onchange="renderExpenseTable(expMonth())">
+              <select id="exp-sort" data-segmented aria-label="排序" data-change="render-expense-table">
                 <option value="date">依日期</option>
                 <option value="amount">依金額</option>
               </select>
-              <button class="btn btn-outline btn-sm" onclick="openAIImport('expenses')"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="open-ai-import" data-kind="expenses"><span class="i" data-icon="sparkles"></span>AI 匯入</button>
             </div>
           </div>
           <div class="list-search">
             <div class="list-search-row">
-              <div class="search-field"><input type="search" id="exp-search" placeholder="搜尋備註、#標籤、金額" aria-label="搜尋收支紀錄" oninput="onExpenseSearch()"><button type="button" class="search-clear" onclick="clearSearch(this)" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
+              <div class="search-field"><input type="search" id="exp-search" placeholder="搜尋備註、#標籤、金額" aria-label="搜尋收支紀錄" data-input="expense-search"><button type="button" class="search-clear" aria-label="清除搜尋" title="清除搜尋"><span class="i" data-icon="x"></span></button></div>
               <button type="button" class="btn btn-danger btn-sm select-btn"><span class="i" data-icon="trash"></span><span class="select-btn-label">選取刪除</span></button>
             </div>
-            <div class="list-search-summary"><button type="button" id="exp-cat-chip" class="filter-chip" hidden onclick="setCategoryFilter(null)" title="看全部分類"></button><div id="exp-search-summary"></div></div>
+            <div class="list-search-summary"><button type="button" id="exp-cat-chip" class="filter-chip" hidden data-action="clear-category-filter" title="看全部分類"></button><div id="exp-search-summary"></div></div>
           </div>
           <div class="select-bar"></div>
           <div class="expense-list" id="expense-list">
@@ -837,12 +809,12 @@
 
     <!-- ==================== MANAGED ACCOUNTS TAB ==================== -->
     <section id="tab-managed" class="tab-content">
-      <button type="button" class="back-link" onclick="goBack()"></button>
+      <button type="button" class="back-link" data-action="go-back"></button>
       <div class="page-head">
         <h2 id="mng-title">代管帳戶</h2>
         <div class="header-actions">
-          <button type="button" class="btn btn-outline btn-sm" id="mng-edit" onclick="openManagedAccountModal(true)" title="改名字、更正現金餘額，或刪除這個帳戶" hidden>編輯帳戶</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="openManagedAccountModal()"><span class="i" data-icon="plus"></span>新增帳戶</button>
+          <button type="button" class="btn btn-outline btn-sm" id="mng-edit" data-action="edit-managed-account" title="改名字、更正現金餘額，或刪除這個帳戶" hidden>編輯帳戶</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="new-managed-account"><span class="i" data-icon="plus"></span>新增帳戶</button>
         </div>
       </div>
       <p class="form-hint card-hint">幫別人保管的錢和股票，只在這裡看，不算進你的總覽和淨資產。</p>
@@ -850,7 +822,7 @@
 
       <div id="mng-view" hidden>
         <div class="chart-controls page-pick">
-          <select id="mng-account" data-segmented="4" aria-label="帳戶" onchange="selectManagedAccount(Number(this.value))"></select>
+          <select id="mng-account" data-segmented="4" aria-label="帳戶" data-change="select-managed-account"></select>
         </div>
         <div class="dash-stats">
           <div class="stat-card">
@@ -879,7 +851,7 @@
           <div class="card-header">
             <h3 title="每天的股票市值（當天收盤價）＋當天的現金，美金用當天的匯率換算台幣。&#10;全部由交易和現金紀錄算出來，最後一天用即時報價。&#10;現金是從目前的餘額往回推：存入、提領會讓線往上或往下，不是賺賠。">走勢 ⓘ</h3>
             <div class="header-actions">
-              <select id="mng-period" data-segmented aria-label="期間" onchange="renderManagedChart()">
+              <select id="mng-period" data-segmented aria-label="期間" data-change="render-managed-chart">
                 <option value="3">3 個月</option>
                 <option value="12">1 年</option>
                 <option value="0">全部</option>
@@ -894,8 +866,8 @@
           <div class="card-header">
             <h3>股票持倉</h3>
             <div class="header-actions">
-              <button type="button" class="btn btn-outline btn-sm" onclick="refreshQuotes(this, loadManagedAccounts)"><span class="i" data-icon="refresh"></span>更新報價</button>
-              <button type="button" class="btn btn-primary btn-sm" onclick="openManagedTrade()">+ 記交易</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="refresh-managed-quotes"><span class="i" data-icon="refresh"></span>更新報價</button>
+              <button type="button" class="btn btn-primary btn-sm" data-action="new-managed-trade">+ 記交易</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -918,8 +890,8 @@
           <div class="card-header">
             <h3>現金</h3>
             <div class="header-actions">
-              <button type="button" class="btn btn-outline btn-sm" onclick="openManagedCashModal('deposit')">存入</button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="openManagedCashModal('withdraw')">提領</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="managed-cash" data-kind="deposit">存入</button>
+              <button type="button" class="btn btn-outline btn-sm" data-action="managed-cash" data-kind="withdraw">提領</button>
             </div>
           </div>
           <div class="facts" id="mng-cash"></div>
@@ -938,7 +910,7 @@
               <tbody id="mng-moves"></tbody>
             </table>
           </div>
-          <button type="button" class="btn btn-outline btn-sm lt-more" id="mng-moves-more" onclick="showAllManaged('moves')"></button>
+          <button type="button" class="btn btn-outline btn-sm lt-more" id="mng-moves-more" data-action="show-all-managed" data-list="moves"></button>
         </div>
 
         <div class="card">
@@ -960,7 +932,7 @@
               <tbody id="mng-trades"></tbody>
             </table>
           </div>
-          <button type="button" class="btn btn-outline btn-sm lt-more" id="mng-trades-more" onclick="showAllManaged('trades')"></button>
+          <button type="button" class="btn btn-outline btn-sm lt-more" id="mng-trades-more" data-action="show-all-managed" data-list="trades"></button>
         </div>
 
         <div class="card" id="mng-snapshots-card" hidden>
@@ -992,13 +964,13 @@
     <!-- ==================== AI 分析 ==================== -->
     <!-- A prompt from the user's own numbers for the AI they use (js/pages/ai.js, 關於你: js/pages/profile.js) -->
     <section id="tab-llm" class="tab-content">
-      <button type="button" class="back-link" onclick="goBack()"></button>
+      <button type="button" class="back-link" data-action="go-back"></button>
       <div class="page-head"><h2>AI 分析</h2></div>
       <div class="grid-2 cards-top">
         <div class="card">
           <div class="card-header"><h3>請 AI 看我的財務</h3></div>
           <p class="form-hint card-hint">把你的數字整理成一段提示詞，交給你常用的 AI。你按下面的按鈕，才會交給那個 AI。</p>
-          <div class="check-grid" id="ai-sections" role="group" aria-label="要給 AI 看的資料" onchange="onAISectionsChange()">
+          <div class="check-grid" id="ai-sections" role="group" aria-label="要給 AI 看的資料" data-change="ai-sections-change">
             <label class="llm-check"><input type="checkbox" value="assets" checked>
               <span class="check-text"><strong>資產</strong><small>淨資產、現金和股票的比例、每年怎麼成長</small></span></label>
             <label class="llm-check"><input type="checkbox" value="portfolio" checked>
@@ -1010,15 +982,15 @@
           </div>
           <div class="form-group ai-question">
             <label for="ai-question">想特別問什麼（選填）</label>
-            <textarea id="ai-question" rows="2" maxlength="500" placeholder="例如：現金是不是放太多？" oninput="onAIQuestionInput()"></textarea>
+            <textarea id="ai-question" rows="2" maxlength="500" placeholder="例如：現金是不是放太多？" data-input="ai-question-input"></textarea>
           </div>
           <p class="form-hint" id="ai-problem" role="status" hidden></p>
           <div id="ai-ready">
             <div class="ai-actions" data-prompt="ai-prompt"></div>
-            <p class="form-hint" id="ai-edited" hidden>你改過提示詞，上面的選擇不會再更動它。<button type="button" class="inline-edit" onclick="setAnalysisEdited(false)">重新產生</button></p>
+            <p class="form-hint" id="ai-edited" hidden>你改過提示詞，上面的選擇不會再更動它。<button type="button" class="inline-edit" data-action="analysis-reset">重新產生</button></p>
             <details class="fold">
               <summary>看提示詞<span id="ai-prompt-size"></span></summary>
-              <textarea id="ai-prompt" rows="12" aria-label="財務分析提示詞" oninput="setAnalysisEdited(true)"></textarea>
+              <textarea id="ai-prompt" rows="12" aria-label="財務分析提示詞" data-input="analysis-edited"></textarea>
             </details>
           </div>
         </div>
@@ -1029,7 +1001,7 @@
             <h3>關於你 <small class="card-meta" id="profile-count"></small></h3>
             <div class="header-actions">
               <span class="profile-saved" id="profile-saved" aria-live="polite"></span>
-              <button type="button" class="btn btn-outline btn-sm" id="profile-toggle" onclick="setProfileOpen(!profileOpen())" aria-expanded="false" aria-controls="profile-form">填寫</button>
+              <button type="button" class="btn btn-outline btn-sm" id="profile-toggle" data-action="toggle-profile" aria-expanded="false" aria-controls="profile-form">填寫</button>
             </div>
           </div>
           <p class="form-hint card-hint">只有你知道的事，會一起放進提示詞，AI 就不用猜。都可以不填，改完自動儲存。</p>
@@ -1067,8 +1039,8 @@
               <div class="profile-big-list">
                 <div id="pf-big-rows"></div>
                 <div class="profile-big-actions">
-                  <button type="button" class="btn btn-outline btn-sm" onclick="addBigExpense()">＋ 新增</button>
-                  <label class="inline-check"><input type="checkbox" id="pf-big-none" onchange="setNoBigExpense(this.checked)"> 未來 5 年沒有</label>
+                  <button type="button" class="btn btn-outline btn-sm" data-action="add-big-expense">＋ 新增</button>
+                  <label class="inline-check"><input type="checkbox" id="pf-big-none" data-change="set-no-big-expense"> 未來 5 年沒有</label>
                 </div>
               </div>
             </div>
@@ -1084,7 +1056,7 @@
     <!-- ==================== AI 匯入 ==================== -->
     <!-- format-only prompt -> the user's AI -> paste the JSON back (js/pages/ai-import.js) -->
     <section id="tab-import" class="tab-content">
-      <button type="button" class="back-link" onclick="goBack()"></button>
+      <button type="button" class="back-link" data-action="go-back"></button>
       <div class="page-head"><h2>AI 匯入</h2></div>
       <div class="card">
         <p class="form-hint card-hint">把截圖、報表或對帳單交給你常用的 AI 整理，再貼回來匯入，不用一筆一筆打。資料是你自己貼給 AI 的，本網站不會送出。</p>
@@ -1098,8 +1070,8 @@
             <textarea id="ai-import-prompt" rows="8" aria-label="匯入用的提示詞"></textarea>
           </details>
           <p class="import-step">3. 把 AI 的回覆整段貼回來</p>
-          <textarea id="ai-import-text" rows="5" aria-label="AI 的回覆" placeholder="貼上後會先列出來給你看，按確認才會匯入" oninput="resetImportPreview()" onpaste="setTimeout(previewAIImport)"></textarea>
-          <button type="button" class="btn btn-outline" onclick="withBusy(this, previewAIImport)">預覽</button>
+          <textarea id="ai-import-text" rows="5" aria-label="AI 的回覆" placeholder="貼上後會先列出來給你看，按確認才會匯入" data-input="reset-import-preview" data-paste="preview-ai-import-soon"></textarea>
+          <button type="button" class="btn btn-outline" data-action="preview-ai-import">預覽</button>
           <div id="ai-import-preview" class="import-preview" aria-live="polite"></div>
         </div>
       </div>
@@ -1108,10 +1080,10 @@
     <!-- ==================== ANNUAL TAB ==================== -->
     <!-- 年度總覽: one year's numbers, a prompt for the user's AI, the review pasted back and kept (js/server/annual.js) -->
     <section id="tab-annual" class="tab-content">
-      <button type="button" class="back-link" onclick="goBack()"></button>
+      <button type="button" class="back-link" data-action="go-back"></button>
       <div class="page-head">
         <h2>年度總覽</h2>
-        <select id="annual-year" data-segmented="6" data-more="更早" aria-label="年度" onchange="loadAnnual(Number(this.value))"></select>
+        <select id="annual-year" data-segmented="6" data-more="更早" aria-label="年度" data-change="pick-annual-year"></select>
       </div>
       <p class="form-hint" id="annual-loading"><span class="spinner" aria-hidden="true"></span>計算中…</p>
       <div class="grid-2 cards-2 cards-top" id="annual-body" hidden>
@@ -1147,7 +1119,7 @@
       <div class="card">
         <div class="card-header">
           <h3><span class="annual-y">--</span> 年的回顧 <small class="card-meta" id="annual-review-meta"></small></h3>
-          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" id="annual-review-delete" onclick="withBusy(this, deleteAnnualReview)" hidden>刪除</button></div>
+          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" id="annual-review-delete" data-action="delete-annual-review" hidden>刪除</button></div>
         </div>
         <div class="annual-review-text" id="annual-saved"></div>
         <details class="fold" id="annual-make">
@@ -1160,7 +1132,7 @@
             <textarea id="annual-prompt" rows="12" aria-label="年度回顧提示詞"></textarea>
           </details>
           <p class="import-step">2. 把 AI 的回覆整段貼在這裡，按儲存</p>
-          <form onsubmit="return guardSubmit(event, submitAnnualReview)">
+          <form data-submit="save-annual-review">
             <textarea id="annual-review" rows="4" aria-label="AI 的回覆" placeholder="貼上 AI 的回覆"></textarea>
             <div class="form-actions"><button type="submit" class="btn btn-primary">儲存 <span class="annual-y">--</span> 年的回顧</button></div>
           </form>
@@ -1172,22 +1144,22 @@
       <!-- Pages kept out of the main nav -->
       <h2 class="settings-group">更多功能</h2>
       <div class="card settings-links">
-        <button type="button" class="settings-link" onclick="goToTab('managed')">
+        <button type="button" class="settings-link" data-action="go-tab" data-go="managed">
           <span class="settings-link-icon" data-icon="users"></span>
           <span class="settings-link-text"><strong>代管帳戶</strong><span>幫別人保管的現金與持股，不算進你的淨資產</span></span>
           <span class="settings-link-chevron" aria-hidden="true">›</span>
         </button>
-        <button type="button" class="settings-link" onclick="goToTab('annual')">
+        <button type="button" class="settings-link" data-action="go-tab" data-go="annual">
           <span class="settings-link-icon" data-icon="calendar"></span>
           <span class="settings-link-text"><strong>年度總覽</strong><span>一年的淨資產、收支、投資，和 AI 寫的回顧</span></span>
           <span class="settings-link-chevron" aria-hidden="true">›</span>
         </button>
-        <button type="button" class="settings-link" onclick="goToTab('llm')">
+        <button type="button" class="settings-link" data-action="go-tab" data-go="llm">
           <span class="settings-link-icon" data-icon="sparkles"></span>
           <span class="settings-link-text"><strong>AI 分析</strong><span>請 AI 看你的資產、持股和收支</span></span>
           <span class="settings-link-chevron" aria-hidden="true">›</span>
         </button>
-        <button type="button" class="settings-link" onclick="goToTab('import')">
+        <button type="button" class="settings-link" data-action="go-tab" data-go="import">
           <span class="settings-link-icon" data-icon="download"></span>
           <span class="settings-link-text"><strong>AI 匯入</strong><span>把截圖、對帳單整理成紀錄</span></span>
           <span class="settings-link-chevron" aria-hidden="true">›</span>
@@ -1199,49 +1171,49 @@
         <div class="card-header"><h3><span class="i" data-icon="cloud"></span>帳號與同步</h3></div>
         <div id="cloud-account" class="text-muted">--</div>
         <div class="settings-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="cloud-signin-btn" onclick="cloudSignIn()">用 Google 登入</button>
-          <button type="button" class="btn btn-outline btn-sm" id="cloud-sync-btn" onclick="withBusy(this, cloudSyncNow)">立即同步</button>
+          <button type="button" class="btn btn-primary btn-sm" id="cloud-signin-btn" data-action="cloud-sign-in">用 Google 登入</button>
+          <button type="button" class="btn btn-outline btn-sm" id="cloud-sync-btn" data-action="cloud-sync-now">立即同步</button>
           <a class="btn btn-outline btn-sm" id="cloud-sheet-link" target="_blank" rel="noopener" hidden>開啟試算表</a>
-          <button type="button" class="btn btn-outline btn-sm" id="cloud-signout-btn" onclick="cloudSignOut()">登出</button>
+          <button type="button" class="btn btn-outline btn-sm" id="cloud-signout-btn" data-action="cloud-sign-out">登出</button>
         </div>
         <p class="form-hint">紀錄存在你自己雲端硬碟的「Finance Watcher 財務紀錄」試算表。網站只能存取它自己建立的那份檔案，作者看不到任何人的資料。沒登入時資料只存在這台裝置的瀏覽器。</p>
       </div>
       <div class="card">
         <div class="card-header">
           <h3><span class="i" data-icon="check"></span>資料健康檢查</h3>
-          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" onclick="withBusy(this, loadDataCheck)">重新檢查</button></div>
+          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" data-action="run-data-check">重新檢查</button></div>
         </div>
         <div id="data-check-list"></div>
         <div class="settings-row">
           <div><strong>績效從哪天開始算</strong><p class="form-hint">早期紀錄不完整時，從這天起算會比較準。留空就從第一筆交易開始。</p></div>
           <div class="settings-inline">
-            <input type="date" id="perf-start-date" class="input-sm" min="1990-01-01" aria-label="績效從哪天開始算" onchange="onPerfStartInput(this)">
-            <button type="button" class="btn btn-outline btn-sm" id="perf-start-clear" onclick="withBusy(this, () => savePerfStartDate(''))" hidden>清除</button>
-            <button type="button" class="btn btn-outline btn-sm" id="perf-start-suggest" onclick="withBusy(this, () => savePerfStartDate(this.dataset.date))" hidden></button>
+            <input type="date" id="perf-start-date" class="input-sm" min="1990-01-01" aria-label="績效從哪天開始算" data-change="perf-start-input">
+            <button type="button" class="btn btn-outline btn-sm" id="perf-start-clear" data-action="clear-perf-start" hidden>清除</button>
+            <button type="button" class="btn btn-outline btn-sm" id="perf-start-suggest" data-action="save-perf-start" hidden></button>
           </div>
         </div>
       </div>
       <div class="card">
         <div class="card-header">
           <h3><span class="i" data-icon="briefcase"></span>其他資產</h3>
-          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" onclick="openOtherAssetForm()">＋ 新增</button></div>
+          <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" data-action="new-other-asset">＋ 新增</button></div>
         </div>
         <p class="form-hint card-hint">房子、車子、勞退、保單等不常變動的資產。填目前大約的價值，偶爾更新就好。</p>
-        <form id="other-form" class="other-form" onsubmit="return guardSubmit(event, submitOtherAsset)" hidden>
+        <form id="other-form" class="other-form" data-submit="save-other-asset" hidden>
           <input type="hidden" name="other_id">
           <input type="text" name="other_name" class="input-sm" aria-label="名稱" placeholder="名稱，例如 自住房" required>
           <input data-calc name="other_value" class="input-sm" aria-label="目前價值" placeholder="目前價值 NT$" required>
           <button type="submit" class="btn btn-primary btn-sm">新增</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="closeOtherAssetForm()">取消</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="close-other-asset-form">取消</button>
         </form>
         <div id="other-list"></div>
-        <label class="inline-check" id="other-include-row" hidden><input type="checkbox" id="other-include" onchange="saveOtherInclude(this.checked)"> 上面勾選的算進淨資產（含走勢與每年成長）</label>
+        <label class="inline-check" id="other-include-row" hidden><input type="checkbox" id="other-include" data-change="save-other-include"> 上面勾選的算進淨資產（含走勢與每年成長）</label>
       </div>
       <div class="card" id="cat-settings">
         <div class="card-header">
           <h3><span class="i" data-icon="list"></span>收支分類</h3>
           <div class="header-actions">
-            <select id="cat-settings-type" data-segmented aria-label="類型" onchange="renderCategorySettings()">
+            <select id="cat-settings-type" data-segmented aria-label="類型" data-change="render-category-settings">
               <option value="expense">支出</option>
               <option value="income">收入</option>
             </select>
@@ -1257,16 +1229,16 @@
         <div class="card-header"><h3><span class="i" data-icon="database"></span>備份與還原</h3></div>
         <div class="settings-row">
           <div><strong>下載備份</strong><p class="form-hint">把資料存成一個檔案。清除資料或大量匯入前，建議先下載。</p>
-            <details class="fold" onchange="onBackupGroupsChange()">
+            <details class="fold" data-change="backup-groups-change">
               <summary id="backup-part-title">只下載一部分</summary>
               <div class="llm-checkboxes backup-groups" id="backup-groups"></div>
             </details>
           </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="withBusy(this, downloadBackup)">下載</button>
+          <button type="button" class="btn btn-primary btn-sm" data-action="download-backup">下載</button>
         </div>
         <div class="settings-row">
           <div><strong>從備份還原</strong><p class="form-hint">選之前下載的檔案，可以挑要還原哪幾類。</p></div>
-          <label class="btn btn-outline btn-sm">選擇檔案<input type="file" id="backup-file" accept=".json,application/json" onchange="onBackupFile(this)" hidden></label>
+          <label class="btn btn-outline btn-sm">選擇檔案<input type="file" id="backup-file" accept=".json,application/json" data-change="backup-file" hidden></label>
         </div>
         <div id="backup-preview" aria-live="polite"></div>
       </div>
@@ -1276,14 +1248,15 @@
         <div class="card-header"><h3><span class="i" data-icon="type"></span>顯示</h3></div>
         <div class="settings-row">
           <div><strong>字體大小</strong></div>
-          <select id="font-size" data-segmented aria-label="字體大小" onchange="setFontSize(this.value)">
+          <select id="font-size" data-segmented aria-label="字體大小"><!-- js/fontsize.js 聽它的 change -->
             <option value="m">標準</option>
             <option value="l">大</option>
+            <option value="xl">特大</option>
           </select>
         </div>
         <div class="settings-row">
           <div><strong>漲跌顏色</strong><p class="form-hint">台股習慣紅漲綠跌，美股習慣綠漲紅跌。現在是 <span class="positive">▲ 漲</span> <span class="negative">▼ 跌</span></p></div>
-          <select id="updown" data-segmented aria-label="漲跌顏色" onchange="setUpDown(this.value)">
+          <select id="updown" data-segmented aria-label="漲跌顏色" data-change="set-up-down">
             <option value="green-up">綠漲紅跌</option>
             <option value="red-up">紅漲綠跌</option>
           </select>
@@ -1293,15 +1266,15 @@
         <div class="card-header"><h3><span class="i" data-icon="info"></span>關於</h3></div>
         <div class="settings-row" id="install-row" hidden>
           <div><strong>加到主畫面</strong><p class="form-hint">像 App 一樣從手機主畫面（或電腦桌面）開啟，全螢幕、沒有網址列。資料一樣存在這台裝置和你的試算表。</p></div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="installApp()"><span class="i" data-icon="download"></span>加到主畫面</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="install-app"><span class="i" data-icon="download"></span>加到主畫面</button>
         </div>
         <div class="settings-row">
           <div><strong>版本</strong> <span id="settings-version" class="text-muted">--</span><p class="form-hint">畫面怪怪的時候，重新載入會拿到最新版。</p></div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="withBusy(this, reloadApp)">重新載入</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="reload-app">重新載入</button>
         </div>
         <div class="settings-row">
           <div><strong>使用導覽</strong><p class="form-hint">重新看一次總覽、股票、收支的重點介紹。</p></div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="startTour()">開始導覽</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="start-tour">開始導覽</button>
         </div>
         <div class="settings-row">
           <div><strong>隱私權與原始碼</strong><p class="form-hint">資料怎麼存、向 Google 要了哪些權限；程式碼公開，可以自己確認。</p><p class="form-hint">走勢圖使用 TradingView Lightweight Charts™，Copyright © 2025 TradingView, Inc.</p></div>
@@ -1318,7 +1291,7 @@
         <div class="card-header"><h3><span class="i" data-icon="alert"></span>危險區</h3></div>
         <div class="settings-row">
           <div><strong>清除這台裝置的資料</strong><p class="form-hint">有登入時之後會從試算表重新下載；沒登入時資料無法復原。</p></div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="clearLocalData()">清除</button>
+          <button type="button" class="btn btn-outline btn-sm" data-action="clear-local-data">清除</button>
         </div>
         <div class="settings-row">
           <div><strong>清除股票交易與持倉</strong><p class="form-hint">刪除所選市場的所有交易與持倉（含匯入持倉），會同步到試算表。股利、快照、收支、代管帳戶保留。</p></div>
@@ -1328,7 +1301,7 @@
               <option value="US">美股</option>
               <option value="ALL">台股＋美股</option>
             </select>
-            <button type="button" class="btn btn-danger btn-sm" onclick="clearStockData()">清除</button>
+            <button type="button" class="btn btn-danger btn-sm" data-action="clear-stock-data">清除</button>
           </div>
         </div>
       </div>
@@ -1342,13 +1315,13 @@
     <div class="modal">
       <div class="modal-header">
         <h3 id="snapshot-modal-title">新增資產快照</h3>
-        <button class="modal-close" onclick="closeModal('modal-snapshot')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="snapshot-form" onsubmit="return guardSubmit(event, submitSnapshot)">
+      <form id="snapshot-form" data-submit="save-snapshot">
         <input type="hidden" name="id">
         <div class="form-group">
           <label>股票市值和匯率</label>
-          <select name="mode" data-segmented onchange="setSnapshotMode(this.value)">
+          <select name="mode" data-segmented data-change="set-snapshot-mode">
             <option value="auto">自動抓</option>
             <option value="manual">自己填</option>
           </select>
@@ -1391,7 +1364,7 @@
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">儲存</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-snapshot')">取消</button>
+          <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
         </div>
       </form>
     </div>
@@ -1402,12 +1375,12 @@
     <div class="modal">
       <div class="modal-header">
         <h3>匯入持倉</h3>
-        <button class="modal-close" onclick="closeModal('modal-holding')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="holding-form" onsubmit="return guardSubmit(event, submitHolding)">
+      <form id="holding-form" data-submit="save-holding">
         <div class="form-group">
           <label>市場</label>
-          <select name="market" onchange="onHoldingMarketChange(this)" data-segmented aria-label="市場">
+          <select name="market" data-change="holding-market-change" data-segmented aria-label="市場">
             <option value="TW">台股</option>
             <option value="US">美股</option>
           </select>
@@ -1435,7 +1408,7 @@
           <input type="text" name="note" placeholder="選填，例如：轉倉自其他券商">
         </div>
         <div class="form-actions">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-holding')">取消</button>
+          <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
           <button type="submit" class="btn btn-primary">儲存</button>
         </div>
       </form>
@@ -1447,7 +1420,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3 id="stock-modal-title">個股</h3>
-        <button class="modal-close" onclick="closeModal('modal-stock')" aria-label="關閉">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="關閉">&times;</button>
       </div>
       <p class="form-hint" id="stock-modal-pos"></p>
       <div class="facts" id="stock-modal-hold"></div>
@@ -1471,11 +1444,11 @@
           <tbody id="stock-modal-tx"></tbody>
         </table>
       </div>
-      <p class="form-hint chart-note"><a href="#" id="stock-modal-all" onclick="showStockTransactions(); return false"></a></p>
+      <p class="form-hint chart-note"><a href="#" id="stock-modal-all" data-action="show-stock-transactions"></a></p>
       <div class="form-actions">
         <a class="btn btn-outline" id="stock-modal-quote" target="_blank" rel="noopener">Google 財經</a>
-        <button type="button" class="btn btn-buy" onclick="tradeFromStockModal('BUY')">買</button>
-        <button type="button" class="btn btn-sell" onclick="tradeFromStockModal('SELL')">賣</button>
+        <button type="button" class="btn btn-buy" data-action="trade-from-stock" data-side="BUY">買</button>
+        <button type="button" class="btn btn-sell" data-action="trade-from-stock" data-side="SELL">賣</button>
       </div>
     </div>
   </dialog>
@@ -1485,16 +1458,16 @@
     <div class="modal">
       <div class="modal-header">
         <h3 id="div-modal-title">手動新增股利</h3>
-        <button type="button" class="modal-close" onclick="closeModal('modal-dividend')" aria-label="關閉">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="關閉">&times;</button>
       </div>
-      <form id="div-form" onsubmit="return guardSubmit(event, submitDividend)">
+      <form id="div-form" data-submit="save-dividend">
         <div class="form-group">
           <label>股票代號</label>
-          <input type="text" name="symbol" required placeholder="例如 0056.TW、VOO" autocapitalize="characters" oninput="updateDividendCurrency()">
+          <input type="text" name="symbol" required placeholder="例如 0056.TW、VOO" autocapitalize="characters" data-input="update-dividend-currency">
         </div>
         <div class="form-group">
           <label>市場</label>
-          <select name="market" onchange="updateDividendCurrency()" data-segmented aria-label="市場">
+          <select name="market" data-change="update-dividend-currency" data-segmented aria-label="市場">
             <option value="" data-short="自動">自動（依代號判斷）</option>
             <option value="TW" data-short="台股">台股 (NT$)</option>
             <option value="US" data-short="美股">美股 (US$)</option>
@@ -1522,7 +1495,7 @@
           <input type="text" name="note" placeholder="選填">
         </div>
         <div class="form-actions">
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-dividend')">取消</button>
+          <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
           <button type="submit" class="btn btn-primary">儲存</button>
         </div>
       </form>
@@ -1534,7 +1507,7 @@
     <div class="modal">
       <div class="modal-header">
         <h3>AI 查 ETF 組成</h3>
-        <button type="button" class="modal-close" onclick="closeModal('modal-mix')" aria-label="關閉">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="關閉">&times;</button>
       </div>
       <p class="form-hint">ETF 的配息只有「股利所得」和「利息所得」要扣補充保費、要報稅，賣股賺的資本利得不用。Yahoo 沒有這個比例，請 AI 幫你上網查。</p>
       <p class="import-step">1. 選一個能上網的 AI（<span id="mix-count"></span>）</p>
@@ -1544,44 +1517,29 @@
         <textarea id="mix-prompt" rows="8" aria-label="查 ETF 組成的提示詞"></textarea>
       </details>
       <p class="import-step">2. 把 AI 的回覆整段貼在這裡</p>
-      <textarea id="mix-text" rows="3" aria-label="AI 的回覆" placeholder="貼上後會自動算給你看，按套用才會改紀錄" oninput="previewMix()"></textarea>
+      <textarea id="mix-text" rows="3" aria-label="AI 的回覆" placeholder="貼上後會自動算給你看，按套用才會改紀錄" data-input="preview-mix"></textarea>
       <div id="mix-preview" class="import-preview" aria-live="polite"></div>
       <div class="form-actions">
-        <button type="button" class="btn btn-outline" onclick="closeModal('modal-mix')">取消</button>
-        <button type="button" class="btn btn-primary" id="mix-apply" onclick="withBusy(this, applyMix)" disabled>套用</button>
+        <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
+        <button type="button" class="btn btn-primary" id="mix-apply" data-action="apply-mix" disabled>套用</button>
       </div>
     </div>
   </dialog>
 
-  <!-- 危險操作：輸入指定文字才能按（confirmTyped） -->
-  <dialog id="modal-danger" class="modal-overlay">
-    <form class="modal" id="danger-form" method="dialog">
-      <div class="modal-header">
-        <h3 id="danger-title"></h3>
-        <button type="button" class="modal-close" onclick="closeModal('modal-danger')" aria-label="關閉">&times;</button>
-      </div>
-      <div id="danger-body" class="danger-body"></div>
-      <div class="form-group">
-        <label for="danger-input" id="danger-label"></label>
-        <input id="danger-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
-      </div>
-      <div class="form-actions">
-        <button type="button" class="btn btn-outline" onclick="closeModal('modal-danger')">取消</button>
-        <button type="submit" class="btn btn-danger" id="danger-ok" value="ok" disabled></button>
-      </div>
-    </form>
-  </dialog>
+  <!-- 共用的視窗（js/ui.js）：#modal 給 confirmTyped 這類每次組一個的，#confirm 疊在開著的視窗上問（confirmOver） -->
+  <dialog id="modal" class="modal-overlay"></dialog>
+  <dialog id="confirm" class="modal-overlay"></dialog>
 
   <!-- 加到主畫面的步驟（瀏覽器不能直接安裝時） -->
   <dialog id="modal-install" class="modal-overlay">
     <div class="modal">
       <div class="modal-header">
         <h3>加到主畫面</h3>
-        <button class="modal-close" onclick="closeModal('modal-install')" aria-label="關閉">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal" aria-label="關閉">&times;</button>
       </div>
       <ol id="install-steps" class="install-steps"></ol>
       <div class="form-actions">
-        <button type="button" class="btn btn-primary" onclick="closeModal('modal-install')">知道了</button>
+        <button type="button" class="btn btn-primary" data-action="close-modal">知道了</button>
       </div>
     </div>
   </dialog>
@@ -1591,9 +1549,9 @@
     <div class="modal">
       <div class="modal-header">
         <h3 id="trade-modal-title">買入</h3>
-        <button class="modal-close" onclick="closeModal('modal-trade')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="trade-form" onsubmit="return guardSubmit(event, submitTrade)">
+      <form id="trade-form" data-submit="save-trade">
         <input type="hidden" name="action">
         <input type="hidden" name="symbol">
         <input type="hidden" name="market">
@@ -1623,7 +1581,7 @@
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" id="trade-submit-btn">確認</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-trade')">取消</button>
+          <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
         </div>
       </form>
       <div id="trade-result" class="tx-result-box" style="display:none"></div>
@@ -1636,9 +1594,9 @@
       <div class="modal-header">
         <h3 id="tx-modal-title">補登交易</h3>
         <button type="submit" form="tx-form" class="btn btn-primary btn-sm modal-header-save">儲存</button>
-        <button class="modal-close" onclick="closeModal('modal-tx')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="tx-form" oninput="updateTxForm()" onchange="updateTxForm()" onsubmit="return guardSubmit(event, submitTransaction)">
+      <form id="tx-form" data-input="update-tx-form" data-change="update-tx-form" data-submit="save-transaction">
         <div class="form-group">
           <label>買賣</label>
           <select name="action" required data-segmented aria-label="買賣">
@@ -1685,7 +1643,7 @@
         <div class="form-actions">
           <button type="submit" class="btn btn-primary modal-footer-save">儲存</button>
           <button type="submit" class="btn btn-outline" id="tx-continue-btn" data-continue="1" title="儲存後保留股票與日期，繼續記下一筆">儲存並再記一筆</button>
-          <button type="button" class="btn btn-danger" id="tx-delete-btn" onclick="deleteTransaction()">刪除</button>
+          <button type="button" class="btn btn-danger" id="tx-delete-btn" data-action="delete-transaction">刪除</button>
         </div>
       </form>
     </div>
@@ -1696,9 +1654,9 @@
     <div class="modal">
       <div class="modal-header">
         <h3 id="managed-account-modal-title">新增代管帳戶</h3>
-        <button class="modal-close" onclick="closeModal('modal-managed-account')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="managed-account-form" onsubmit="return guardSubmit(event, submitManagedAccount)">
+      <form id="managed-account-form" data-submit="save-managed-account">
         <input type="hidden" name="id">
         <div class="form-group">
           <label>帳戶名稱</label>
@@ -1719,8 +1677,8 @@
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">儲存</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-managed-account')">取消</button>
-          <button type="button" id="managed-account-delete-btn" class="btn btn-danger" hidden onclick="deleteManagedAccount()">刪除帳戶</button>
+          <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
+          <button type="button" id="managed-account-delete-btn" class="btn btn-danger" hidden data-action="delete-managed-account">刪除帳戶</button>
         </div>
       </form>
     </div>
@@ -1731,13 +1689,13 @@
     <div class="modal">
       <div class="modal-header">
         <h3 id="managed-cash-modal-title">存入現金</h3>
-        <button class="modal-close" onclick="closeModal('modal-managed-cash')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="managed-cash-form" onsubmit="return guardSubmit(event, submitManagedCash)">
+      <form id="managed-cash-form" data-submit="save-managed-cash">
         <input type="hidden" name="type">
         <div class="form-group">
           <label>幣別</label>
-          <select name="currency" data-segmented aria-label="幣別" onchange="updateManagedCashHint()">
+          <select name="currency" data-segmented aria-label="幣別" data-change="update-managed-cash-hint">
             <option value="TWD">台幣 (TWD)</option>
             <option value="USD">美金 (USD)</option>
           </select>
@@ -1757,7 +1715,7 @@
         </div>
         <div class="form-actions">
           <button type="submit" class="btn btn-primary" id="managed-cash-submit-btn">確認</button>
-          <button type="button" class="btn btn-outline" onclick="closeModal('modal-managed-cash')">取消</button>
+          <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
         </div>
       </form>
     </div>
@@ -1769,9 +1727,9 @@
       <div class="modal-header">
         <h3 id="expense-modal-title">新增紀錄</h3>
         <!-- No header save: on phones the ＋−×÷ row under the amount (right above the keyboard) has 儲存 -->
-        <button class="modal-close" onclick="closeModal('modal-expense')">&times;</button>
+        <button type="button" class="modal-close" data-action="close-modal">&times;</button>
       </div>
-      <form id="expense-form" onsubmit="return guardSubmit(event, submitExpense)">
+      <form id="expense-form" data-submit="save-expense">
         <input type="hidden" name="id">
         <!-- 常用: recorded again and again; a tap fills in the whole record (renderUsualChips) -->
         <div class="form-group" id="expense-usual" hidden>
@@ -1781,21 +1739,21 @@
         <div class="form-group">
           <label>類型</label>
           <div class="type-toggle">
-            <button type="button" class="type-btn active" data-type="expense" onclick="setExpenseType('expense')">支出</button>
-            <button type="button" class="type-btn" data-type="income" onclick="setExpenseType('income')">收入</button>
+            <button type="button" class="type-btn active" data-type="expense" data-action="expense-type">支出</button>
+            <button type="button" class="type-btn" data-type="income" data-action="expense-type">收入</button>
           </div>
           <input type="hidden" name="type" value="expense">
         </div>
         <div class="form-group">
           <label for="expense-amount">金額</label>
           <div class="amount-row">
-            <select name="currency" id="expense-currency" onchange="onExpenseCurrencyChange()" aria-label="幣別"></select><!-- options: buildCurrencyOptions() -->
-            <input data-calc name="amount" id="expense-amount" required oninput="updateExpenseFxHint()">
+            <select name="currency" id="expense-currency" data-change="expense-currency-change" aria-label="幣別"></select><!-- options: buildCurrencyOptions() -->
+            <input data-calc name="amount" id="expense-amount" required data-input="update-expense-fx-hint">
           </div>
           <!-- Foreign currency only: the date's market rate, editable; empty = looked up when saving -->
           <div class="fx-row" id="expense-fx" hidden>
             <label for="expense-fx-rate">1 <span id="expense-fx-cur"></span> =</label>
-            <input type="number" name="fx_rate" id="expense-fx-rate" min="0" step="any" inputmode="decimal" oninput="onExpenseFxInput()">
+            <input type="number" name="fx_rate" id="expense-fx-rate" min="0" step="any" inputmode="decimal" data-input="expense-fx-input">
             <span>TWD</span>
           </div>
           <div class="form-hint" id="expense-fx-hint" hidden><span id="expense-fx-twd"></span><span id="expense-fx-source"></span></div>
@@ -1813,15 +1771,15 @@
           <label>日期</label>
           <!-- one tap for the usual days (most records are today or a day or two late) -->
           <div class="date-quick" id="expense-date-quick">
-            <button type="button" class="btn btn-outline btn-sm" data-days-ago="0" onclick="setExpenseDaysAgo(0)">今天</button>
-            <button type="button" class="btn btn-outline btn-sm" data-days-ago="1" onclick="setExpenseDaysAgo(1)">昨天</button>
-            <button type="button" class="btn btn-outline btn-sm" data-days-ago="2" onclick="setExpenseDaysAgo(2)">前天</button>
-            <input type="date" name="date" required onchange="onExpenseDateChange()" aria-label="日期">
+            <button type="button" class="btn btn-outline btn-sm" data-days-ago="0" data-action="expense-days-ago">今天</button>
+            <button type="button" class="btn btn-outline btn-sm" data-days-ago="1" data-action="expense-days-ago">昨天</button>
+            <button type="button" class="btn btn-outline btn-sm" data-days-ago="2" data-action="expense-days-ago">前天</button>
+            <input type="date" name="date" required data-change="expense-date-change" aria-label="日期">
           </div>
         </div>
         <div class="form-group">
           <label for="expense-note">備註</label>
-          <input type="text" name="note" id="expense-note" placeholder="選填，可加 #標籤" oninput="renderExpenseTagChips()">
+          <input type="text" name="note" id="expense-note" placeholder="選填，可加 #標籤" data-input="render-expense-tag-chips">
           <!-- one tap: recently used #tags (renderExpenseTagChips) -->
           <div class="cat-chips tag-chips" id="expense-tag-chips" aria-label="最近用過的標籤"></div>
           <p class="form-hint" id="expense-tag-hint">在備註加上 #標籤（例如 #日本2026）可以把一趟旅行歸成一組，之後點標籤就能看整趟的花費，跨月份也算在一起。標籤後面空一格再寫其他字。</p>
@@ -1829,49 +1787,16 @@
         <div class="form-actions">
           <button type="submit" class="btn btn-primary">儲存</button>
           <button type="submit" class="btn btn-outline" id="expense-continue-btn" data-continue="1" title="儲存後保留日期、類型和 #標籤，繼續記下一筆">儲存並再記一筆</button>
-          <button type="button" class="btn btn-danger" id="expense-delete-btn" onclick="deleteExpenseFromModal()">刪除</button>
+          <button type="button" class="btn btn-danger" id="expense-delete-btn" data-action="delete-expense-from-modal">刪除</button>
         </div>
       </form>
     </div>
   </dialog>
 
   <!-- Floating add button, shown only on the 收支 tab (body[data-tab]) -->
-  <button type="button" class="fab" data-tour="add-expense" onclick="openExpenseModal()" aria-label="新增收支紀錄" title="新增收支紀錄"><span data-icon="plus"></span></button>
+  <button type="button" class="fab" data-tour="add-expense" data-action="new-expense" aria-label="新增收支紀錄" title="新增收支紀錄"><span data-icon="plus"></span></button>
 
-  <!-- 一般 script、照順序載入：共用工具（ui）→ 各頁（pages）→ app.js 啟動。發布時合併成一檔（tools/build.mjs） -->
-  <script src="js/ui/core.js"></script>
-  <script src="js/ui/charts.js"></script>
-  <script src="js/ui/controls.js"></script>
-  <script src="js/ui/forms.js"></script>
-  <script src="js/ui/stocks.js"></script>
-  <script src="js/ui/trade-form.js"></script>
-  <script src="js/ui/lists.js"></script>
-  <script src="js/ui/datacheck.js"></script>
-  <script src="js/ui/ai-links.js"></script>
-  <script src="js/pages/dashboard.js"></script>
-  <script src="js/pages/snapshots.js"></script>
-  <script src="js/pages/holdings.js"></script>
-  <script src="js/pages/performance.js"></script>
-  <script src="js/pages/realized.js"></script>
-  <script src="js/pages/dividends.js"></script>
-  <script src="js/pages/portfolio.js"></script>
-  <script src="js/pages/transactions.js"></script>
-  <script src="js/pages/expense-form.js"></script>
-  <script src="js/pages/expenses.js"></script>
-  <script src="js/pages/expense-recent.js"></script>
-  <script src="js/pages/expense-insights.js"></script>
-  <script src="js/pages/annual.js"></script>
-  <script src="js/pages/annual-tax.js"></script>
-  <script src="js/pages/ai.js"></script>
-  <script src="js/pages/profile.js"></script>
-  <script src="js/pages/ai-import.js"></script>
-  <script src="js/pages/settings.js"></script>
-  <script src="js/pages/other-assets.js"></script>
-  <script src="js/pages/categories.js"></script>
-  <script src="js/pages/backup.js"></script>
-  <script src="js/pages/managed.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/tour.js"></script>
+  <!-- 入口模組：其他檔案都由它 import。發布時 tools/build.mjs 用 esbuild 從這裡打包成一檔 -->
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

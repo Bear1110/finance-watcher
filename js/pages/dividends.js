@@ -1,10 +1,21 @@
 // 股票 › 股利。
 
+import { onTabActivated } from '../app.js';
+import { loadHoldings } from './holdings.js';
+import { loadTransactions } from './transactions.js';
+import { onAction } from '../ui/actions.js';
+import { fillYearFilter, openForm } from '../ui/controls.js';
+import { api, escapeAttr, escapeHtml, fmt, fmtCur, fmtNum, fmtTWD, mdText, plClass, plSpan, rowBtn, setStat, sharePct, toast, signedWan, todayStr } from '../ui/core.js';
+import { fillForm } from '../ui/forms.js';
+import { deleteRecord } from '../ui/lists.js';
+import { isTW, stockHTML, stockText, symLinkHTML } from '../ui/stocks.js';
+import { closeDialog, guardSubmit, withBusy } from '../ui.js';
+
 let _dividends = [];
 let _divYields = null; // 單次殖利率 (js/server/divyield.js), null until Yahoo answers
 let _divForecast = null;
 
-async function loadDividends() {
+export async function loadDividends() {
   loadDividendSources();
   loadDividendForecast();
   loadMixStatus();
@@ -14,7 +25,7 @@ async function loadDividends() {
     renderDividends();
     loadDividendYields();
   } catch (err) {
-    showToast('載入股利失敗: ' + err.message, 'error');
+    toast('載入股利失敗: ' + err.message, 'error');
   }
 }
 
@@ -49,7 +60,7 @@ function recordYield(d) {
   const r = _divYields?.records[d.id];
   if (!r) return '';
   if (!r.event && d.ex_date) return `<div><small class="text-muted" title="Yahoo 沒有 ${escapeAttr(d.ex_date)} 這次配息，那天之前也沒有這檔的持股紀錄，沒辦法換算每股。&#10;可以檢查除息日，或到「交易」看買入日期對不對。">算不出殖利率 ⓘ</small></div>`;
-  if (!r.event) return `<div><button type="button" class="inline-edit" onclick="openDividendModal(${d.id})">補除息日</button></div>`;
+  if (!r.event) return `<div><button type="button" class="inline-edit" data-action="edit-dividend" data-id="${d.id}">補除息日</button></div>`;
   const notes = [`除息日 ${r.event.ex_date}${d.ex_date ? '' : '（用入帳日對到的，不對可以按編輯改）'}`];
   if (r.own) notes.push('Yahoo 沒有這次配息，每股是用紀錄的稅前金額 ÷ 除息前的股數算的');
   return `<div><small class="text-muted">${yieldTag(r.event, notes)}</small></div>`;
@@ -63,7 +74,7 @@ function showNearExDates(d) {
   if (!r) return;
   box.innerHTML = r.near.length
     ? `<label>Yahoo 在入帳日附近的除息日，按一下填入</label><div class="tag-chips">${r.near.map(ev =>
-      `<button type="button" class="chip-btn chip-sm" onclick="document.querySelector('#div-form [name=ex_date]').value='${ev.ex_date}'">${ev.ex_date}（每股 ${perShareText(ev.per_share)}）</button>`).join('')}</div>`
+      `<button type="button" class="chip-btn chip-sm" data-action="pick-ex-date" data-date="${ev.ex_date}">${ev.ex_date}（每股 ${perShareText(ev.per_share)}）</button>`).join('')}</div>`
     : '<p class="form-hint">Yahoo 在入帳日附近沒有這檔的配息。可以照除息通知書填除息日，每股配息會用這筆的金額 ÷ 當時股數算。</p>';
 }
 
@@ -138,7 +149,7 @@ async function loadDividendForecast() {
   renderDividendForecast();
   renderDividendSuggestions();
 }
-const retryDividends = () => '<button type="button" class="inline-edit" onclick="withBusy(this, loadDividendForecast)">再試一次</button>';
+const retryDividends = () => '<button type="button" class="inline-edit" data-action="retry-dividend-forecast">再試一次</button>';
 
 /** 接下來的股利: a timeline, one row per payout, soonest first. */
 function renderDividendForecast() {
@@ -226,11 +237,11 @@ function renderDividends() {
         <td>${symLinkHTML(d.symbol, true)}${recordYield(d)}</td>
         <td>${d.market === 'TW' ? '台股' : '美股'}</td>
         <td class="positive">${fc(d.amount)}</td>
-        <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" onclick="openMixModal()">⚠ 待核對</button>' : ''}${d.mix ? mixTag(d) : ''}</td>
+        <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" data-action="open-mix">⚠ 待核對</button>' : ''}${d.mix ? mixTag(d) : ''}</td>
         <td>${escapeHtml(d.note || '')}</td>
         <td>
-          ${rowBtn('edit', `openDividendModal(${d.id})`)}
-          ${rowBtn('delete', `deleteDividend(${d.id})`)}
+          ${rowBtn('edit', 'edit-dividend', { id: d.id })}
+          ${rowBtn('delete', 'delete-dividend', { id: d.id })}
         </td>
       </tr>`;
   }).join('');
@@ -268,7 +279,7 @@ async function openMixModal(year = '') {
   document.getElementById('mix-prompt').value = prompt;
   document.getElementById('mix-text').value = '';
   previewMix();
-  openModal('modal-mix');
+  openForm('modal-mix');
 }
 
 /** What the pasted reply gives, one ticked row per record; nothing is saved until 套用. */
@@ -312,7 +323,7 @@ function mixRow(row) {
       : before.withheld === premium ? '金額不用改' : `你填的已扣稅費 ${fmtTWD(before.withheld)} 不會動`,
     [mix.announced && `公告 ${mix.announced}`, mix.source ? `<a href="${escapeAttr(mix.source)}" target="_blank" rel="noopener noreferrer">看來源</a>` : '沒有附來源，請自己確認'].filter(Boolean).join(' · '),
   ];
-  return `<div class="pf-row"><label class="inline-check"><input type="checkbox" class="mix-cb" value="${id}" checked onchange="markMixPicked()"> <strong>${escapeHtml(stockText(mix.symbol))}（${mix.date}）</strong></label>
+  return `<div class="pf-row"><label class="inline-check"><input type="checkbox" class="mix-cb" value="${id}" checked data-change="mark-mix-picked"> <strong>${escapeHtml(stockText(mix.symbol))}（${mix.date}）</strong></label>
     <div class="pf-row-sub">${lines.join('<br>')}</div></div>`;
 }
 
@@ -328,11 +339,11 @@ function markMixPicked() {
 async function applyMix() {
   try {
     const { saved, changed } = await api('/api/dividends/mix/commit', { method: 'POST', body: JSON.stringify({ text: document.getElementById('mix-text').value, ids: mixPicked() }) });
-    closeModal('modal-mix');
-    showToast(`已存 ${saved} 筆配息組成${changed ? `，更正 ${changed} 筆股利的金額` : '，股利金額不用改'}`, 'success');
+    closeDialog('modal-mix');
+    toast(`已存 ${saved} 筆配息組成${changed ? `，更正 ${changed} 筆股利的金額` : '，股利金額不用改'}`, 'success');
     onTabActivated(document.body.dataset.tab); // opened from 股利 or 年度總覽
   } catch (err) {
-    showToast('套用失敗: ' + err.message, 'error');
+    toast('套用失敗: ' + err.message, 'error');
   }
 }
 
@@ -344,13 +355,13 @@ function renderDividendSuggestions() {
   const { suggestions, errors, skipped } = _divForecast;
   const due = suggestions.filter(s => s.due).length;
   const waiting = suggestions.length - due;
-  const link = (text, run) => `<button type="button" class="inline-edit" onclick="${run}">${text}</button>`;
+  const link = (text, action) => `<button type="button" class="inline-edit" data-action="${action}">${text}</button>`;
   document.getElementById('div-todo-count').textContent = due ? `${due} 筆` : '';
   document.getElementById('div-todo-hint').innerHTML = [
     due ? 'Yahoo 有、你還沒記的股利。對照券商的入帳金額，勾選後一次記下。' : errors.length ? '' : '✓ 已經入帳的都記好了。',
-    ...(waiting ? [`另外 ${waiting} 筆已除息、等入帳。${link(_divWaiting ? '收起' : '已經收到了？', '_divWaiting = !_divWaiting; renderDividendSuggestions()')}`] : []),
+    ...(waiting ? [`另外 ${waiting} 筆已除息、等入帳。${link(_divWaiting ? '收起' : '已經收到了？', 'toggle-dividend-waiting')}`] : []),
     ...(errors.length ? [`<span title="${escapeAttr(errors.join('\n'))}">⚠ ${errors.length} 檔查不到除息資料 ⓘ</span>${retryDividends()}`] : []),
-    ...(skipped ? [`略過了 ${skipped} 筆。${link('放回來', 'withBusy(this, restoreSkippedDividends)')}`] : []),
+    ...(skipped ? [`略過了 ${skipped} 筆。${link('放回來', 'restore-skipped-dividends')}`] : []),
   ].filter(Boolean).join(' ');
   // data-idx stays the index into the full list so the picked rows are the right ones
   const rows = suggestions.map((s, i) => ({ s, i })).filter(({ s }) => s.due || _divWaiting).sort((a, b) => b.s.due - a.s.due);
@@ -390,7 +401,7 @@ function markSuggestionsPicked() {
 async function skipDividendSuggestions() {
   const picked = pickedSuggestions();
   await api('/api/dividend-skips', { method: 'POST', body: JSON.stringify(picked.map(s => s.key)) });
-  showToast(`略過了 ${picked.length} 筆，之後不再列出`, 'success');
+  toast(`略過了 ${picked.length} 筆，之後不再列出`, 'success');
   await loadDividendForecast();
 }
 
@@ -418,11 +429,11 @@ async function importDividendSuggestions() {
     });
     document.getElementById('div-todo').hidden = true; // until compared again: a second press would record them twice
     const nStock = picked.filter(s => s.kind === 'stock').length;
-    showToast(`已記下 ${picked.length - nStock} 筆股利${nStock ? `、${nStock} 筆配股（記在交易紀錄）` : ''}`, 'success');
+    toast(`已記下 ${picked.length - nStock} 筆股利${nStock ? `、${nStock} 筆配股（記在交易紀錄）` : ''}`, 'success');
     if (nStock) { loadHoldings(); loadTransactions(); }
     loadDividends();
   } catch (err) {
-    showToast('記錄失敗: ' + err.message, 'error');
+    toast('記錄失敗: ' + err.message, 'error');
     loadDividends();
   }
 }
@@ -443,15 +454,15 @@ async function submitDividend(e) {
   try {
     if (editId) {
       await api(`/api/dividends/${editId}`, { method: 'PUT', body: JSON.stringify(data) });
-      showToast('股利已更新', 'success');
+      toast('股利已更新', 'success');
     } else {
       await api('/api/dividends', { method: 'POST', body: JSON.stringify(data) });
-      showToast('股利已記錄', 'success');
+      toast('股利已記錄', 'success');
     }
-    closeModal('modal-dividend');
+    closeDialog('modal-dividend');
     loadDividends();
   } catch (err) {
-    showToast('儲存股利失敗: ' + err.message, 'error');
+    toast('儲存股利失敗: ' + err.message, 'error');
   }
 }
 
@@ -467,7 +478,29 @@ function openDividendModal(id) {
   document.getElementById('div-modal-title').textContent = d ? `編輯股利 · ${stockText(d.symbol)}` : '手動新增股利';
   showNearExDates(d);
   updateDividendCurrency();
-  openModal('modal-dividend');
+  openForm('modal-dividend');
 }
 
-const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, '確定要刪除此筆股利嗎？', loadDividends, '股利已刪除');
+const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, { title: '刪除這筆股利？' }, loadDividends, '股利已刪除');
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'new-dividend': () => openDividendModal(),
+  'edit-dividend': (el) => openDividendModal(Number(el.dataset.id)),
+  'delete-dividend': (el) => deleteDividend(Number(el.dataset.id)),
+  'pick-ex-date': (el) => { document.querySelector('#div-form [name=ex_date]').value = el.dataset.date; },
+  'retry-dividend-forecast': (el) => withBusy(el, loadDividendForecast),
+  'open-mix': (el) => openMixModal(el.dataset.year),
+  'preview-mix': () => previewMix(),
+  'mark-mix-picked': () => markMixPicked(),
+  'apply-mix': (el) => withBusy(el, applyMix),
+  'toggle-dividend-waiting': () => { _divWaiting = !_divWaiting; renderDividendSuggestions(); },
+  'restore-skipped-dividends': (el) => withBusy(el, restoreSkippedDividends),
+  'skip-dividend-suggestions': (el) => withBusy(el, skipDividendSuggestions),
+  'import-dividend-suggestions': (el) => withBusy(el, importDividendSuggestions),
+  'toggle-all-suggestions': (el) => toggleAllSuggestions(el.checked),
+  'mark-suggestions-picked': () => markSuggestionsPicked(),
+  'render-dividends': () => renderDividends(),
+  'update-dividend-currency': () => updateDividendCurrency(),
+  'save-dividend': (el, e) => guardSubmit(e.target, () => submitDividend(e)),
+});

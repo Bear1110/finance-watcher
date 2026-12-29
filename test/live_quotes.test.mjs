@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 const mem = new Map();
 globalThis.window = { localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } };
 const { fetchQuotes, invalidateCache, lastQuotes, usSession } = await import('../js/server/market.js');
-const db = await import('../js/server/db.js');
+const db = await import('../js/db.js');
+const device = await import('../js/server/device.js');
 
 const yahoo = (price, prev) => ({ chart: { result: [{ meta: { regularMarketPrice: price, chartPreviousClose: prev, currency: 'USD', shortName: 'X', exchangeName: 'NMS', instrumentType: 'EQUITY' } }] } });
 
@@ -81,7 +82,7 @@ test('the last quote seen: used when a new one fails, not kept once the data is 
   const asking = fetchQuotes(['AAPL']);
   db.clearLocal();
   await asking;
-  assert.deepEqual(db.savedQuotes(), {});
-  db.saveQuotes({ OLD: { price: 1, fetched_at: '2020-01-01T00:00:00.000Z' } });
-  assert.deepEqual(db.savedQuotes(), {});
+  assert.deepEqual(device.savedQuotes(), {});
+  device.saveQuotes({ OLD: { price: 1, fetched_at: '2020-01-01T00:00:00.000Z' } });
+  assert.deepEqual(device.savedQuotes(), {});
 });

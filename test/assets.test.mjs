@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { carriedCash } from '../js/server/assets.js';
 
 const snap = (o) => ({ cash_twd: 0, cash_usd: 0, total_asset: 0, note: '', ...o });

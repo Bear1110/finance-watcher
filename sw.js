@@ -9,9 +9,11 @@ const PREFIX = 'finance-watcher-';
 const CACHE = PREFIX + BUILD;
 const SHELL = [
   './',
-  `app.css?v=${BUILD}`,
-  `app.js?v=${BUILD}`,
-  `main.js?v=${BUILD}`,
+  `css/style.css?v=${BUILD}`,
+  `css/site.css?v=${BUILD}`,
+  `css/legal.css?v=${BUILD}`, // 隱私權政策、服務條款
+  `js/boot.js?v=${BUILD}`,
+  `js/main.js?v=${BUILD}`, // 入口模組，包含它 import 的所有畫面程式
   'manifest.webmanifest',
   'vendor/lightweight-charts-5.4.0.js',
   // 只放頁面上會顯示的圖示；安裝用的 192／512／maskable／apple-touch 由瀏覽器自己抓

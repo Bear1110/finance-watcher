@@ -1,4 +1,28 @@
-// 網址與換頁、啟動。最後載入：這時各頁的函式都已經在了。
+// 網址與換頁、啟動（DOMContentLoaded：js/main.js 載入資料之後）。
+
+import { _aiImportParsed, drawImportPreview, loadAIImport } from './pages/ai-import.js';
+import { buildAnalysisPrompt, initAnalysis } from './pages/ai.js';
+import { _annualFacts, drawAnnual, loadAnnual } from './pages/annual.js';
+import { _overview, initDashboard, loadDashboard, redrawDashboard } from './pages/dashboard.js';
+import { loadDividends } from './pages/dividends.js';
+import { initExpenseDefaults } from './pages/expense-form.js';
+import { loadExpenses } from './pages/expenses.js';
+import { _stocks, drawHoldings, initHoldings, loadHoldings } from './pages/holdings.js';
+import { _mngData, drawManaged, initManaged, loadManagedAccounts } from './pages/managed.js';
+import { initPerf, loadPerformance, loadXirr } from './pages/performance.js';
+import { initPortfolio, loadPortfolioAnalysis } from './pages/portfolio.js';
+import { _profile, loadProfile, renderProfileSummary } from './pages/profile.js';
+import { initRealized, loadRealized } from './pages/realized.js';
+import { initDisplay, loadSettings } from './pages/settings.js';
+import { loadTransactions } from './pages/transactions.js';
+import { onAction } from './ui/actions.js';
+import { renderAISites } from './ui/ai-links.js';
+
+import { applyIcons, refreshUSDTWDRate, todayStr } from './ui/core.js';
+import { loadDataCheckBadge } from './ui/datacheck.js';
+import { initCalcInputs } from './ui/forms.js';
+import { initListTables, initSegmented, initTapTips } from './ui.js';
+import { loadStockNames } from './ui/stocks.js';
 
 // ============================================================
 // Tab Navigation
@@ -24,7 +48,7 @@ const ROUTES = {
   import: { tab: 'import', parent: 'settings' },
   annual: { tab: 'annual', parent: 'settings' },
 };
-const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
+export const routeName = () => (ROUTES[location.hash.slice(1)] ? location.hash.slice(1) : 'overview');
 /** The route of a page (股票: the sub-tab it was last on) */
 const routeOf = (tab, sub = tab === 'stocks' && document.querySelector('#tab-stocks .sub-tab-btn.active')?.dataset.subtab) =>
   Object.keys(ROUTES).find(r => ROUTES[r].tab === tab && (!ROUTES[r].sub || ROUTES[r].sub === sub)) || 'overview';
@@ -74,11 +98,11 @@ function navigate() {
   loaded.finally(() => done?.());
   return loaded;
 }
-// Registered before main.js's tabbar (module scripts run later): the bar unfolds after the page has scrolled
+// Registered before main.js's initTabbar() (main.js runs after the modules it imports): the bar unfolds after the page has scrolled
 window.addEventListener('hashchange', () => navigate());
 
 /** Go to a route (a new history entry); resolves once that page has loaded. The page it is on → drawn again from the top. */
-function go(name, { top = false } = {}) {
+export function go(name, { top = false } = {}) {
   _routeTop = top;
   _routeDone?.(); // an earlier go() whose page never came (this one replaces it): don't leave it waiting
   _routeDone = null;
@@ -87,7 +111,7 @@ function go(name, { top = false } = {}) {
 }
 
 /** Show a page (and optionally a 股票 sub-tab), from the top; also for pages without a nav button */
-function goToTab(tab, subtab) { return go(routeOf(tab, subtab), { top: true }); }
+export function goToTab(tab, subtab) { return go(routeOf(tab, subtab), { top: true }); }
 function goBack() { return go(routeOf(activeNav().dataset.tab)); }
 
 function initTabs() {
@@ -98,7 +122,8 @@ function initTabs() {
 /** Set once the page has started loading its data (before that there is nothing to redraw). */
 let appStarted = false;
 
-/** Called by togglePrivacy() (index.html): redraw so every formatted number picks up the mode. */
+/** The eye was pressed (js/boot.js): redraw so every formatted number picks up the mode. */
+document.addEventListener('privacychange', () => onPrivacyChange());
 function onPrivacyChange() {
   if (!appStarted) return;
   const tab = document.body.dataset.tab || 'dashboard';
@@ -130,7 +155,7 @@ const STOCKS_SUBTAB_LOADERS = {
 };
 
 /** Loads the page's data; resolves once it is drawn (總覽, 收支, 股票; the others don't say). */
-function onTabActivated(tab) {
+export function onTabActivated(tab) {
   _loadedDay = todayStr();
   document.body.dataset.tab = tab; // CSS shows tab-specific controls (e.g. the 收支 + button)
   switch (tab) {
@@ -152,38 +177,12 @@ function onTabActivated(tab) {
 // Initialization
 // ============================================================
 
-/**
- * js/main.js (the data layer) failed to load — e.g. a page opened while a deploy was
- * landing, with files from two versions. Say so with a reload button instead of loading forever.
- */
-function showLoadFailure() {
-  document.body.dataset.loadFailed = ''; // tour.js doesn't start over it
-  const box = document.createElement('div');
-  box.className = 'load-failure';
-  box.setAttribute('role', 'alert');
-  box.innerHTML = '<p>⚠️ 網站剛更新，有部分檔案沒有載入完成</p><button type="button" class="btn btn-primary" onclick="reloadClean()">重新整理</button>';
-  document.body.appendChild(box);
-}
-
-/** Drops the copy sw.js keeps on this device, so the reload gets every file from the server. Not in js/update.js: that's part of what failed to load. */
-async function reloadClean() {
-  try {
-    const reg = await navigator.serviceWorker?.getRegistration();
-    await reg?.unregister();
-    for (const k of await caches.keys()) if (k.startsWith('finance-watcher-')) await caches.delete(k);
-  } catch (e) { console.warn(e); }
-  location.reload();
-}
-
 document.addEventListener('DOMContentLoaded', () => {
-  // Module scripts run before DOMContentLoaded, so no LocalAPI here means main.js failed.
-  if (!window.LocalAPI) return showLoadFailure();
   appStarted = true;
   initDisplay();
   applyIcons();
   initTapTips();
   initCalcInputs();
-  applyPrivacyUI();
   initTabs();
   initPerf();
   initSegmented();
@@ -207,4 +206,11 @@ document.addEventListener('DOMContentLoaded', () => {
     const moved = r && r.previous > 0 && Math.abs(r.usd_twd_rate / r.previous - 1) >= 0.001;
     if (moved && document.querySelector('#tab-dashboard.active')) loadDashboard();
   });
+});
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'go-tab': (el) => goToTab(el.dataset.go, el.dataset.sub),
+  'go-route': (el) => go(el.dataset.route, { top: true }),
+  'go-back': () => goBack(),
 });

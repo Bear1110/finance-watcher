@@ -4,7 +4,7 @@
 // Delete all go through it, so backdated or edited trades can never leave
 // holdings stale.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { isBonusShares, isCounted, isHistorySell, normalizeSymbolMarket, twFeeDiscount, round4, badRequest, cmp } from './util.js';
 import { amountField } from './amount.js';
 import { lotFromBuy, takeLots, lotsTotal, twTradeCost } from './lots.js';

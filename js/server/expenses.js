@@ -1,6 +1,6 @@
 // Income/expense entries, their TWD values and the 收支 page statistics.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, cmp, daysInMonth, isDate, monthBack, saveSettingSet, settingSet, storedUSDTWDRate, toTWD, ymd } from './util.js';
 import { fetchFxRate } from './market.js';

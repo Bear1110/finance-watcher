@@ -5,7 +5,7 @@
 // Stored as one JSON setting ('profile'); 每月生活費 stays its own setting (monthly_expense)
 // because the dashboard's 現金可撐幾個月 (and the Settings page) already use it.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body } from './util.js';
 import { portfolioData } from './portfolio.js';

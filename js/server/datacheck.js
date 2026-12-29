@@ -2,7 +2,7 @@
 // Flags records that make performance, XIRR or the dashboard less accurate, and
 // suggests a performance start date after the last holding import.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { isDate, isSelfHistorySell, cmp, daysBetween } from './util.js';
 import { hasProxy } from './market.js';

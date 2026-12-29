@@ -1,5 +1,13 @@
 // 記交易的視窗（補登、編輯、刪除）：自己的交易（股票 › 交易）和代管帳戶共用。
 
+import { tradeAmount } from '../server/stocks.js';
+import { onAction } from './actions.js';
+import { openForm } from './controls.js';
+import { api, escapeAttr, escapeHtml, fmt, fmtCur, fmtPLCur, toast, todayStr } from './core.js';
+import { calcValue, fillForm } from './forms.js';
+import { stockName, stockText, typedMarket } from './stocks.js';
+import { closeDialog, confirmOver, guardSubmit } from '../ui.js';
+
 /**
  * Whose trades the window writes, given by the page that opens it: { title, list(): the trades, addUrl, itemUrl(id),
  * saved(): after each save, closed(): once, when the window closes after a save (the slower parts) }.
@@ -9,7 +17,7 @@ let _txEditing = null; // the record open in the modal, null when adding
 let _txSaved = false;  // saved since the modal opened: _txBook.closed() once it closes
 
 /** Add a trade (no id; `symbol` already filled in when given) or edit one: same window, delete only when editing. */
-function openTradeForm(book, id, symbol = '') {
+export function openTradeForm(book, id, symbol = '') {
   _txBook = book;
   const form = document.getElementById('tx-form');
   const t = _txEditing = id != null ? book.list().find(x => x.id === id) : null;
@@ -22,7 +30,7 @@ function openTradeForm(book, id, symbol = '') {
   document.getElementById('tx-continue-btn').style.display = t ? 'none' : '';
   document.getElementById('tx-delete-btn').style.display = t ? '' : 'none';
   updateTxForm();
-  openModal('modal-tx');
+  openForm('modal-tx');
   if (!t) form.querySelector(symbol ? '[name="shares"]' : '[name="symbol"]').focus();
 }
 
@@ -81,13 +89,13 @@ async function submitTransaction(e) {
       if (sameTxSymbol()) data.market = old.market;
       data.realized_pl = old.realized_pl || 0;
       const result = await api(_txBook.itemUrl(old.id), { method: 'PUT', body: JSON.stringify(data) });
-      showToast('交易已更新，持倉與已實現損益已重新計算', 'success');
+      toast('交易已更新，持倉與已實現損益已重新計算', 'success');
       showLedgerWarnings(result);
     } else {
       const result = await api(_txBook.addUrl, { method: 'POST', body: JSON.stringify(data) });
       const pl = data.action === 'SELL' && result && result.realized_pl != null
         ? `，已實現損益 ${fmtPLCur(result.realized_pl, result.currency)}` : '';
-      showToast(`已記錄 ${stockText(result.symbol)} ${data.action === 'BUY' ? '買入' : '賣出'} ${fmt(data.shares)} 股${pl}`, 'success');
+      toast(`已記錄 ${stockText(result.symbol)} ${data.action === 'BUY' ? '買入' : '賣出'} ${fmt(data.shares)} 股${pl}`, 'success');
     }
     onTxSaved();
     if (!old && e.submitter?.dataset.continue) {
@@ -96,28 +104,35 @@ async function submitTransaction(e) {
       updateTxForm();
       form.querySelector('[name="shares"]').focus();
     } else {
-      closeModal('modal-tx');
+      closeDialog('modal-tx');
     }
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
 async function deleteTransaction() {
-  if (!_txEditing || !confirm('確定要刪除此筆交易嗎？')) return;
+  if (!_txEditing || !(await confirmOver({ title: '刪除這筆交易？', items: ['持倉與已實現損益會重新計算'], confirm: '刪除', danger: true }))) return;
   try {
     const result = await api(_txBook.itemUrl(_txEditing.id), { method: 'DELETE' });
-    showToast('交易已刪除，持倉與已實現損益已重新計算', 'success');
+    toast('交易已刪除，持倉與已實現損益已重新計算', 'success');
     showLedgerWarnings(result);
     onTxSaved();
-    closeModal('modal-tx');
+    closeDialog('modal-tx');
   } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
+    toast('刪除失敗: ' + err.message, 'error');
   }
 }
 
 // Server reports SELLs that lost their BUY records after an edit/delete
-function showLedgerWarnings(result) {
+export function showLedgerWarnings(result) {
   const warnings = result && result.warnings;
-  if (warnings && warnings.length) showToast(warnings.join('\n'), 'error');
+  if (warnings && warnings.length) toast(warnings.join('\n'), 'error');
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'update-tx-form': () => updateTxForm(),
+  'delete-transaction': () => deleteTransaction(),
+  'save-transaction': (el, e) => guardSubmit(e.target, () => submitTransaction(e)),
+});

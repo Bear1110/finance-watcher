@@ -32,7 +32,7 @@ for (const [w, h, touch] of WIDTHS) {
   await page.goto(base);
   await page.waitForTimeout(2500);
   for (const [name, tab, sub] of PAGES) {
-    await page.evaluate(([t, s]) => { window.goToTab?.(t, s); window.scrollTo(0, 0); }, [tab, sub]);
+    await page.evaluate(([t, s]) => { window.fw?.goToTab(t, s); window.scrollTo(0, 0); }, [tab, sub]);
     await page.waitForTimeout(1200);
     const check = await page.evaluate((coarse) => {
       // body has overflow-x: clip, so scrollWidth can't see a row that runs off the screen: look for elements
@@ -69,7 +69,7 @@ for (const [w, h, touch] of WIDTHS) {
     await page.screenshot({ path: `${OUT}/${PREFIX}-${w}-${name}.png`, fullPage: true });
   }
   // 記帳視窗
-  await page.evaluate(() => { window.goToTab?.('expenses'); window.openExpenseModal?.(); });
+  await page.evaluate(() => { window.fw?.goToTab('expenses'); window.fw?.openExpenseModal(); });
   await page.waitForTimeout(800);
   await page.screenshot({ path: `${OUT}/${PREFIX}-${w}-expense-modal.png` });
   if (errors.length) report.push({ width: w, errors });

@@ -2,9 +2,10 @@
 // /api/stocks/performance and /api/stocks/portfolio live in performance.js /
 // twr.js / portfolio.js.)
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { fetchQuotes, invalidateCache, lastFetchTime, lastQuotes } from './market.js';
+import { savedQuotes } from './device.js';
 import { dividendsBySymbol } from './dividends.js';
 import {
   HttpError, badRequest, body, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD, fmtLocal, round2, cmp, sellCostBasis, sellReturnPct, isBonusShares,
@@ -139,7 +140,7 @@ export async function portfolioValues() {
 export function fallbackPrice(h) {
   let last = null;
   for (const r of db.where('price_history', (r) => r.symbol === h.symbol && r.close > 0)) if (!last || r.date > last.date) last = r;
-  const seen = db.savedQuotes()[h.symbol];
+  const seen = savedQuotes()[h.symbol];
   const seenOn = seen?.price > 0 ? db.today(new Date(seen.price_at || seen.fetched_at)) : '';
   if (seenOn && !(last?.date > seenOn)) return { price: seen.price, basis: 'quote', date: seenOn };
   return last ? { price: last.close, basis: 'close', date: last.date } : { price: h.avg_cost, basis: 'cost', date: '' };

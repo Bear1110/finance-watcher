@@ -1,7 +1,19 @@
 // 收支頁：月份、摘要、分類排行、圖表、明細（最近 7 天和每月固定在 expense-recent.js，跟平常比在 expense-insights.js）。
 
+import { editExpense, openExpenseModal } from './expense-form.js';
+import { renderInsights, usualRange } from './expense-insights.js';
+import { renderRecentDays, renderRecurring } from './expense-recent.js';
+import { TAG_RE, expenseListSummary, monthDays, noteTags } from '../server/expenses.js';
+import { expensePeriod } from '../server/spending.js';
+import { onAction } from '../ui/actions.js';
+import { axisSteps, seriesColor, wanTick } from '../ui/charts.js';
+import { searchWords } from '../ui/controls.js';
+import { MASK, api, catDisplay, catLabel, changePct, dayLabel, debounce, escapeAttr, escapeHtml, expAmountCell, expCurrency, fmtNum, fmtPL, fmtTWD, fullDate, plSpan, privacyOn, rateText, setStat, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { undoToast } from '../ui/lists.js';
+import { ListSelect, confirmOver, onRowOpen } from '../ui.js';
+
 /** Years from next year back to `startYear` (a rebuild keeps the current choice). */
-function initYearSelector(id, startYear = 2020) {
+export function initYearSelector(id, startYear = 2020) {
   const select = document.getElementById(id);
   if (!select) return;
   const currentYear = new Date().getFullYear();
@@ -26,12 +38,12 @@ function setExpenseStartYear(firstYear) {
 }
 
 /** Note text with its #tags as tappable chips (inside the row button: the tap searches instead of editing). */
-function noteHTML(note) {
+export function noteHTML(note) {
   note = String(note || '');
   let html = '', last = 0;
   for (const m of note.matchAll(TAG_RE)) {
     html += escapeHtml(note.slice(last, m.index)) +
-      `<span class="e-tag" data-tag="#${escapeAttr(m[1])}" onclick="searchExpenseTag(event, this.dataset.tag)" title="看這個標籤的所有紀錄">${escapeHtml(m[0])}</span>`;
+      `<span class="e-tag" data-tag="#${escapeAttr(m[1])}" data-action="search-tag" title="看這個標籤的所有紀錄">${escapeHtml(m[0])}</span>`;
     last = m.index + m[0].length;
   }
   return html + escapeHtml(note.slice(last));
@@ -87,9 +99,10 @@ let _expCatFilter = null;      // raw category clicked in the ranking ('' = 未�
 let _expStats = null;          // /api/expenses/stats of the selected year
 let _expPeriod = null;         // expensePeriod(): the selected month (or year) of it
 let _expInsights = null;       // /api/expenses/insights of the selected period (spending.js)
-let _expAll = [];              // /api/expenses
+export let _expAll = [];              // /api/expenses
+export const setExpAll = (list) => { _expAll = list; }; // the 記帳 window loaded them itself (expense-form.js)
 
-function initMonthSelector() {
+export function initMonthSelector() {
   const select = document.getElementById('exp-month-filter');
   select.innerHTML = '<option value="0">全年</option>' +
     Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}月</option>`).join('');
@@ -100,7 +113,7 @@ const expYear = () => Number(document.getElementById('exp-year-filter').value) |
 const expMonth = () => Number(document.getElementById('exp-month-filter').value) || 0; // 0 = whole year
 
 /** Records (all years) + the selected year's stats; after a record changes. */
-async function loadExpenses() {
+export async function loadExpenses() {
   try {
     // Offline estimates → market rates when there's a connection (a no-op otherwise)
     if (_expAll.some(e => e.fx_pending) || !_expAll.length) await api('/api/expenses/refresh-fx', { method: 'POST' }).catch(() => {});
@@ -108,7 +121,7 @@ async function loadExpenses() {
     _expAll = Array.isArray(expenses) ? expenses : [];
     renderRecentDays();
   } catch (err) {
-    showToast('載入收支資料失敗: ' + err.message, 'error');
+    toast('載入收支資料失敗: ' + err.message, 'error');
     return;
   }
   await Promise.all([renderRecurring(), loadExpenseStats()]);
@@ -159,7 +172,7 @@ async function loadExpenseStats() {
     }
     renderExpensePage();
   } catch (err) {
-    showToast('載入收支資料失敗: ' + err.message, 'error');
+    toast('載入收支資料失敗: ' + err.message, 'error');
   }
 }
 
@@ -168,7 +181,7 @@ async function loadExpenseStats() {
  *「跟過去的自己比」(spending.js), which also adds the lines under the ranking.
  */
 let _expInsightSeq = 0;
-async function renderExpensePage() {
+export async function renderExpensePage() {
   if (!_expStats) return; // not loaded yet
   const year = expYear();
   const month = expMonth();
@@ -208,7 +221,7 @@ function renderCalendar(year, month) {
     + _expCal.map((d, i) => {
       const tip = escapeAttr(`${dayLabel(d.date)} ${countTotals(d) || '沒有紀錄'}`);
       return `<button type="button" class="cal-day${d.date === today ? ' today' : ''}" data-date="${d.date}" data-level="${d.level}"${i ? '' : ` style="grid-column:${first + 1}"`}
-        title="${tip}" aria-label="${tip}" onclick="pickCalendarDay(this.dataset.date)"><span class="cal-box"><b>${i + 1}</b>
+        title="${tip}" aria-label="${tip}" data-action="pick-calendar-day"><span class="cal-box"><b>${i + 1}</b>
         <small>${d.expense ? calAmount(d.expense) : ''}</small><small class="cal-in">${d.income ? `+${calAmount(d.income)}` : ''}</small></span></button>`;
     }).join('');
   pickCalendarDay(_expCalDay);
@@ -265,7 +278,7 @@ function renderCategoryRank() {
     const base = ins?.base?.kind === 'regular'
       ? `<i class="cat-base" style="left:${Math.min(100, ins.base.median / max * 100).toFixed(1)}%"></i>` : '';
     return `
-    <button type="button" class="cat-row${c === _expCatFilter ? ' active' : ''}" data-cat="${escapeAttr(c)}" onclick="showCategoryRecords(this.classList.contains('active') ? null : this.dataset.cat, _expCatType)">
+    <button type="button" class="cat-row${c === _expCatFilter ? ' active' : ''}" data-cat="${escapeAttr(c)}" data-action="category-row">
       <span class="cat-name">${escapeHtml(catDisplay(c))}</span>
       <span class="source-bar cat-track"><span style="width:${(v / max * 100).toFixed(1)}%"></span>${base}</span>
       <span class="cat-amt">${fmtTWD(v)}</span>
@@ -384,10 +397,10 @@ function expTotals({ income, expense }) {
 }
 
 /** "4 筆 · 支出 NT$ 530" ('' for none). sum: expenseListSummary. */
-const countTotals = (sum) => sum.count ? [`${sum.count} 筆`, expTotals(sum)].filter(Boolean).join(' · ') : '';
+export const countTotals = (sum) => sum.count ? [`${sum.count} 筆`, expTotals(sum)].filter(Boolean).join(' · ') : '';
 
 /** One 收支 row (category, note / meta, amount); tap = edit, or pick while `select` (a ListSelect) is on. */
-function expRowHTML(e, meta, select = null) {
+export function expRowHTML(e, meta, select = null) {
   return `
       <button type="button" class="exp-row exp-${e.type || 'expense'}${select ? select.rowClass(e.id) : ''}" data-sel="${e.id}" aria-label="${select?.on ? '勾選' : '編輯'} ${escapeAttr(catLabel(e.category))}">
         <span class="sel-box"></span>
@@ -433,12 +446,28 @@ function renderExpenseTable(month) {
 
 const expSelect = new ListSelect('exp-card', {
   render: () => renderExpenseTable(expMonth()),
-  open: editExpense,
+  open: (id) => editExpense(Number(id)),
   async remove(picked) {
     const totals = expTotals(expenseListSummary(picked));
-    if (!confirm(`確定要刪除這 ${picked.length} 筆收支嗎？${totals ? `\n\n${totals}` : ''}`)) return false;
+    if (!(await confirmOver({ title: `刪除這 ${picked.length} 筆收支？`, items: totals ? [totals] : [], confirm: '刪除', danger: true }))) return false;
     const result = await api('/api/expenses/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(e => e.id) }) });
     undoToast(`已刪除 ${result.deleted} 筆紀錄`, { path: '/api/expenses/restore', rows: result.rows, noun: '紀錄', reload: loadExpenses });
     loadExpenses();
   },
+});
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'search-tag': (el, e) => searchExpenseTag(e, el.dataset.tag),
+  'pick-calendar-day': (el) => pickCalendarDay(el.dataset.date),
+  'new-expense-calendar-day': () => openExpenseModal(_expCalDay),
+  'category-row': (el) => showCategoryRecords(el.classList.contains('active') ? null : el.dataset.cat, _expCatType),
+  'show-category': (el) => showCategoryRecords(el.dataset.cat),
+  'category-type': (el) => setCategoryType(el.dataset.catType),
+  'clear-category-filter': () => setCategoryFilter(null),
+  'step-exp-period': (el) => stepExpPeriod(Number(el.dataset.step)),
+  'exp-year-change': () => onExpYearChange(),
+  'expense-search': () => onExpenseSearch(),
+  'render-expense-table': () => renderExpenseTable(expMonth()),
+  'render-expense-page': () => renderExpensePage(),
 });

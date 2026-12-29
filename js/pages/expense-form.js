@@ -1,5 +1,14 @@
 // 收支的記帳視窗：分類、標籤、外幣換算、儲存。
 
+import { onTabActivated } from '../app.js';
+import { _expAll, initMonthSelector, initYearSelector, loadExpenses, setExpAll } from './expenses.js';
+import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, TAG_RE, noteTags } from '../server/expenses.js';
+import { onAction } from '../ui/actions.js';
+import { openForm } from '../ui/controls.js';
+import { api, catDisplay, catEmoji, escapeAttr, escapeHtml, fmt, fmtTWD, localDateStr, shortDate, toast, svgIcon, todayStr } from '../ui/core.js';
+import { calcValue, refreshCalcInputs } from '../ui/forms.js';
+import { closeDialog, guardSubmit } from '../ui.js';
+
 /**
  * Categories the dialog offers for `type`: the presets plus every one used before, the most used
  * in the last 90 days first (ties: preset order, then custom ones by name).
@@ -27,7 +36,7 @@ function renderCategoryChips(type, selected) {
   const choices = categoryChoices(type);
   if (selected && selected !== '__custom__' && !choices.includes(selected)) choices.push(selected); // editing a record of a hidden category
   const chip = (value, label) =>
-    `<button type="button" class="cat-chip" role="radio" data-cat="${escapeAttr(value)}" onclick="selectCategory(this.dataset.cat, true)">${label}</button>`;
+    `<button type="button" class="cat-chip" role="radio" data-cat="${escapeAttr(value)}" data-action="pick-category">${label}</button>`;
   document.getElementById('expense-cat-chips').innerHTML =
     choices.map(c => chip(c, escapeHtml(catDisplay(c)))).join('') + chip('__custom__', '＋ 自訂');
   selectCategory(selected === undefined ? choices[0] : selected);
@@ -50,7 +59,7 @@ function selectCategory(cat, tapped = false) {
 }
 
 /** The chosen category ('' when none). */
-function chosenCategory() {
+export function chosenCategory() {
   const cat = document.querySelector('#expense-cat-chips .cat-chip.active')?.dataset.cat || '';
   return cat === '__custom__' ? document.getElementById('custom-category-input').value.trim() : cat;
 }
@@ -60,7 +69,7 @@ function buildCurrencyOptions() {
     EXPENSE_CURRENCIES.map(c => `<option value="${c.code}">${c.flag} ${c.name}</option>`).join('');
 }
 
-function initExpenseDefaults() {
+export function initExpenseDefaults() {
   buildCurrencyOptions();
   initYearSelector('exp-year-filter');
   initMonthSelector();
@@ -78,7 +87,7 @@ function setExpenseType(type, category) {
 }
 
 /** Clears the add/edit form back to a new expense dated today. */
-function resetExpenseForm(date = todayStr()) {
+export function resetExpenseForm(date = todayStr()) {
   const form = document.getElementById('expense-form');
   form.reset();
   form.querySelector('[name="id"]').value = '';
@@ -95,7 +104,7 @@ function resetExpenseForm(date = todayStr()) {
 
 let _fxSeq = 0; // latest lookup wins
 
-const expField = (name) => document.getElementById('expense-form').elements[name];
+export const expField = (name) => document.getElementById('expense-form').elements[name];
 const expForeign = () => expField('currency').value !== 'TWD';
 const fxManual = () => 'manual' in expField('fx_rate').dataset;
 const setFxSource = (text) => { document.getElementById('expense-fx-source').textContent = text; };
@@ -132,7 +141,7 @@ function onExpenseDateChange() {
 }
 
 /** The date N days before today (local), like todayStr. */
-function daysAgoStr(n) {
+export function daysAgoStr(n) {
   const d = new Date();
   d.setDate(d.getDate() - n);
   return localDateStr(d);
@@ -193,7 +202,7 @@ function updateExpenseFxHint() {
 }
 
 /** Fills in a kind of record that comes back (每月固定, 常用); the date stays. */
-function fillExpenseForm({ type, category, currency, amount, note }) {
+export function fillExpenseForm({ type, category, currency, amount, note }) {
   setExpenseType(type, category);
   setExpenseCurrency(currency);
   expField('amount').value = amount ?? '';
@@ -214,7 +223,7 @@ async function renderUsualChips(editing) {
   box.hidden = !_usual.length || !!expField('id').value; // a record may have been opened meanwhile
   document.getElementById('expense-usual-chips').innerHTML = _usual.map((u, i) => {
     const amount = u.amount == null ? '' : ` <b>${u.currency === 'TWD' ? '' : `${u.currency} `}${fmt(u.amount, Number.isInteger(u.amount) ? 0 : 2)}</b>`;
-    return `<button type="button" class="cat-chip" onclick="pickUsual(${i})">${escapeHtml(u.note ? `${catEmoji(u.category)} ${u.note}` : catDisplay(u.category))}${amount}</button>`;
+    return `<button type="button" class="cat-chip" data-action="pick-usual" data-i="${i}">${escapeHtml(u.note ? `${catEmoji(u.category)} ${u.note}` : catDisplay(u.category))}${amount}</button>`;
   }).join('');
 }
 
@@ -225,7 +234,7 @@ function pickUsual(i) {
 }
 
 /** Shows the expense modal in add or edit mode and focuses the amount. */
-function showExpenseModal(editing) {
+export function showExpenseModal(editing) {
   document.getElementById('expense-modal-title').textContent = editing ? '編輯紀錄' : '新增紀錄';
   document.getElementById('expense-continue-btn').style.display = editing ? 'none' : '';
   document.getElementById('expense-delete-btn').style.display = editing ? '' : 'none';
@@ -236,14 +245,14 @@ function showExpenseModal(editing) {
   // page): re-read the records (local, fast) for the recent tags; the hidden tags may have synced in
   Promise.all([api('/api/expenses'), api('/api/expenses/hidden-tags'), api('/api/expenses/categories')]).then(([r, hidden, cats]) => {
     if (!Array.isArray(r)) return;
-    _expAll = r;
+    setExpAll(r);
     _hiddenTags = new Set(hidden);
     const before = _hiddenCats;
     _hiddenCats = hiddenCatKeys(cats);
     if ([...before].join() !== [..._hiddenCats].join()) rerenderCategoryChips();
     refreshTagChips();
   }, () => {});
-  openModal('modal-expense');
+  openForm('modal-expense');
   document.querySelector('#expense-form [name="amount"]').focus();
 }
 
@@ -269,9 +278,10 @@ let _recentTags = []; // newest first; worked out when the dialog opens, not on 
 // also brings one back when a new record uses it. Typing one in a note still works.
 let _hiddenTags = new Set();
 let _hiddenCats = new Set(); // "type:name" chips turned off in 設定 › 收支分類
+export const setHiddenCats = (keys) => { _hiddenCats = keys; }; // 設定 › 收支分類 changed them
 
 /** /api/expenses/categories → the hidden "type:name" keys. */
-const hiddenCatKeys = (cats) => new Set(Object.entries(cats).flatMap(([type, list]) => list.filter(c => c.hidden).map(c => `${type}:${c.name}`)));
+export const hiddenCatKeys = (cats) => new Set(Object.entries(cats).flatMap(([type, list]) => list.filter(c => c.hidden).map(c => `${type}:${c.name}`)));
 
 /** The dialog is already open when the hidden categories arrive: redraw its chips (a new record drops a hidden default). */
 function rerenderCategoryChips() {
@@ -300,9 +310,9 @@ async function hideExpenseTag(tag) {
     const r = await api('/api/expenses/hide-tag', { method: 'POST', body: JSON.stringify({ tag }) });
     _hiddenTags = new Set(r.hidden);
     refreshTagChips();
-    showToast(`不再推薦 ${tag}（之後再用到這個標籤會自動恢復）`, 'success');
+    toast(`不再推薦 ${tag}（之後再用到這個標籤會自動恢復）`, 'success');
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
@@ -316,9 +326,9 @@ function renderExpenseTagChips() {
   box.innerHTML = tags.map(t => {
     const on = inNote.some(x => sameTag(x, t));
     const a = escapeAttr(t);
-    const chip = `<button type="button" class="cat-chip${on ? ' active' : ''}" aria-pressed="${on}" data-tag="${a}" onclick="toggleExpenseTag(this.dataset.tag)">${escapeHtml(t)}</button>`;
+    const chip = `<button type="button" class="cat-chip${on ? ' active' : ''}" aria-pressed="${on}" data-tag="${a}" data-action="toggle-expense-tag">${escapeHtml(t)}</button>`;
     if (on) return chip; // in the note: tap the chip to take it out first
-    return `<span class="tag-chip">${chip}<button type="button" class="tag-hide" data-tag="${a}" onclick="hideExpenseTag(this.dataset.tag)" aria-label="不再推薦 ${a}" title="不再推薦這個標籤">${svgIcon('x')}</button></span>`;
+    return `<span class="tag-chip">${chip}<button type="button" class="tag-hide" data-tag="${a}" data-action="hide-expense-tag" aria-label="不再推薦 ${a}" title="不再推薦這個標籤">${svgIcon('x')}</button></span>`;
   }).join('');
 }
 
@@ -341,7 +351,7 @@ function toggleExpenseTag(tag) {
 }
 
 /** New record; `date` (YYYY-MM-DD) pre-fills the date, e.g. a past day picked in「最近 7 天」. */
-function openExpenseModal(date) {
+export function openExpenseModal(date) {
   resetExpenseForm(date || undefined);
   showExpenseModal(false);
 }
@@ -352,7 +362,7 @@ async function submitExpense(e) {
   const id = form.querySelector('[name="id"]').value;
   const category = chosenCategory();
   if (!category) {
-    showToast('請選擇或輸入分類', 'error');
+    toast('請選擇或輸入分類', 'error');
     return;
   }
 
@@ -370,10 +380,10 @@ async function submitExpense(e) {
   try {
     if (id) {
       await api(`/api/expenses/${id}`, { method: 'PUT', body: JSON.stringify(data) });
-      showToast('紀錄已更新', 'success');
+      toast('紀錄已更新', 'success');
     } else {
       await api('/api/expenses', { method: 'POST', body: JSON.stringify(data) });
-      showToast('紀錄已新增', 'success');
+      toast('紀錄已新增', 'success');
       try { localStorage.setItem('expenseCurrency', data.currency); } catch (err) { /* ignore */ }
     }
     if (!id && e.submitter?.dataset.continue) {
@@ -383,15 +393,15 @@ async function submitExpense(e) {
       updateExpenseFxHint();
       form.querySelector('[name="amount"]').focus();
     } else {
-      closeModal('modal-expense');
+      closeDialog('modal-expense');
     }
     onTabActivated(document.body.dataset.tab || 'expenses'); // also opened from the dashboard
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
-function editExpense(id) {
+export function editExpense(id) {
   const e = _expAll.find(x => x.id === id);
   if (!e) return;
   const form = document.getElementById('expense-form');
@@ -422,19 +432,37 @@ async function deleteExpense(id) {
     const undo = e && (async () => {
       const { type, amount, currency, fx_rate, fx_pending, category, date, note } = e;
       await api('/api/expenses', { method: 'POST', body: JSON.stringify({ type, amount, currency, fx_rate, fx_pending, category, date, note }) });
-      showToast('已復原', 'success');
+      toast('已復原', 'success');
       loadExpenses();
     });
-    showToast('紀錄已刪除', 'success', undo ? { action: { label: '復原', run: undo }, timeout: 6000 } : {});
+    toast('紀錄已刪除', 'success', undo ? { action: { label: '復原', run: undo }, timeout: 6000 } : {});
     loadExpenses();
     return true;
   } catch (err) {
-    showToast('刪除失敗: ' + err.message, 'error');
+    toast('刪除失敗: ' + err.message, 'error');
     return false;
   }
 }
 
 async function deleteExpenseFromModal() {
   const id = document.querySelector('#expense-form [name="id"]').value;
-  if (id && await deleteExpense(id)) closeModal('modal-expense');
+  if (id && await deleteExpense(id)) closeDialog('modal-expense');
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'new-expense': () => openExpenseModal(),
+  'expense-type': (el) => setExpenseType(el.dataset.type),
+  'expense-days-ago': (el) => setExpenseDaysAgo(Number(el.dataset.daysAgo)),
+  'pick-category': (el) => selectCategory(el.dataset.cat, true),
+  'pick-usual': (el) => pickUsual(Number(el.dataset.i)),
+  'toggle-expense-tag': (el) => toggleExpenseTag(el.dataset.tag),
+  'hide-expense-tag': (el) => hideExpenseTag(el.dataset.tag),
+  'render-expense-tag-chips': () => renderExpenseTagChips(),
+  'expense-date-change': () => onExpenseDateChange(),
+  'expense-currency-change': () => onExpenseCurrencyChange(),
+  'expense-fx-input': () => onExpenseFxInput(),
+  'update-expense-fx-hint': () => updateExpenseFxHint(),
+  'delete-expense-from-modal': () => deleteExpenseFromModal(),
+  'save-expense': (el, e) => guardSubmit(e.target, () => submitExpense(e)),
+});

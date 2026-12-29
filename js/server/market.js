@@ -13,7 +13,8 @@
 // when it answers; without it (worker has no Tiingo token) they stay Yahoo's.
 
 import { DEFAULT_YAHOO_PROXY } from '../config.js';
-import { dataEpoch, saveQuotes, savedQuotes, today } from './db.js';
+import { dataEpoch, today } from '../db.js';
+import { saveQuotes, savedQuotes } from './device.js';
 import { addDays } from './twr_calc.js';
 
 const QUOTE_TTL_MS = 5 * 60 * 1000;

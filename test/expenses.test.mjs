@@ -21,7 +21,7 @@ globalThis.fetch = async (url) => {
   return Response.json({ chart: { result: [{ meta: { gmtoffset: 0 }, timestamp: ts, indicators: { quote: [{ close: [0.21] }] } }], error: null } });
 };
 
-const db = await import('../js/server/db.js');
+const db = await import('../js/db.js');
 const { handle } = await import('../js/server/router.js');
 await import('../js/server/expenses.js');
 

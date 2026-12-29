@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { BACKUP_GROUPS, buildBackup } from '../js/server/backup.js';
 
 test('backup groups: every synced table in exactly one group', () => {

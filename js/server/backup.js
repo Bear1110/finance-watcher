@@ -1,6 +1,6 @@
 // Backup: a JSON dump of the synced tables, all of them or some groups, and the import that reads it back.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, download, fmtLocal, sum } from './util.js';
 

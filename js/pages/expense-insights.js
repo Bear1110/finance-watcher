@@ -1,7 +1,9 @@
 // 收支頁的「跟平常比／跟去年同期比」和歷年分類支出（計算在 js/server/spending.js）。
 
+import { catDisplay, catLabel, changePct, escapeAttr, escapeHtml, fmt, fmtNum, fmtTWD, mdText, rateText } from '../ui/core.js';
+
 /** 平常 of a category as text: NT$ 6,000～8,000, or one amount when the middle half is flat. */
-function usualRange(b) {
+export function usualRange(b) {
   return Math.round(b.low) === Math.round(b.high) ? fmtTWD(b.median) : `${fmtTWD(b.low)}～${fmt(b.high)}`;
 }
 
@@ -21,10 +23,10 @@ function insightTip(ins) {
 }
 const ymText = (ym) => `${ym.slice(0, 4)}/${Number(ym.slice(5, 7))}`;
 const insightCat = (c) => `<strong>${escapeHtml(catDisplay(c.category))}</strong>`;
-const tagLink = (tag) => `<span class="e-tag" data-tag="${escapeAttr(tag)}" onclick="searchExpenseTag(event, this.dataset.tag)" title="看這個標籤的所有紀錄">${escapeHtml(tag)}</span>`;
+const tagLink = (tag) => `<span class="e-tag" data-tag="${escapeAttr(tag)}" data-action="search-tag" title="看這個標籤的所有紀錄">${escapeHtml(tag)}</span>`;
 
 /** 「跟過去的自己比」: a few sentences for the period (each { level, html }), the years table under them. */
-function renderInsights(ins) {
+export function renderInsights(ins) {
   const card = document.getElementById('exp-insight-card');
   card.hidden = !ins || !ins.history.years.some(y => y.income || y.expense);
   if (card.hidden) return;
@@ -44,7 +46,7 @@ function renderInsights(ins) {
   }
   document.getElementById('exp-insight-list').innerHTML = items.map(i => i.cat == null
     ? `<li class="insight insight-${i.level}"><span>${i.html}</span></li>`
-    : `<li class="insight insight-${i.level} insight-link" role="button" tabindex="0" data-cat="${escapeAttr(i.cat)}" onclick="showCategoryRecords(this.dataset.cat)" onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); this.click(); }" title="看這個分類的紀錄"><span>${i.html}</span></li>`).join('');
+    : `<li class="insight insight-${i.level} insight-link" role="button" tabindex="0" data-cat="${escapeAttr(i.cat)}" data-action="show-category" data-keydown="enter-clicks" title="看這個分類的紀錄"><span>${i.html}</span></li>`).join('');
   renderSpendingHistory(ins.history);
 }
 

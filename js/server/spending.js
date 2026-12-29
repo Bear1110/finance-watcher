@@ -4,7 +4,7 @@
 // (except the whole-year estimate: it builds on everything already spent); the period's tagged
 // spending is listed on its own. The 收支 page, 總覽's alerts and the AI prompt all use this.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { daysBetween, daysInMonth, ymd } from './util.js';
 import { expenseTWD, noteTags } from './expenses.js';

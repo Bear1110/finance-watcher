@@ -1,5 +1,16 @@
 // 股票 › 持倉，加上個股視窗和買賣視窗。
 
+import { goToTab } from '../app.js';
+import { loadRealized } from './realized.js';
+import { loadTransactions, setTxSymbol } from './transactions.js';
+import { onAction } from '../ui/actions.js';
+import { THEME, chartLine, cssVar, drawLines } from '../ui/charts.js';
+import { openForm, rememberSelect, searchWords } from '../ui/controls.js';
+import { agoText, api, debounce, escapeAttr, escapeHtml, fact, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, setStat, toast, todayStr } from '../ui/core.js';
+
+import { MARKET_LABEL, cellSub, dayChangeHTML, fmtYield, holdingCells, refreshQuotes, stockHTML, stockName, stockText, symCode, symLinkHTML, txTagHTML } from '../ui/stocks.js';
+import { closeDialog, guardSubmit, onRowOpen } from '../ui.js';
+
 /**
  * The stock's page on Google Finance. Listed Taiwan stocks are CODE:TPE; Google has no
  * 上櫃 (.TWO) quotes, and a US quote needs the exchange (from the Yahoo quote), so those
@@ -20,14 +31,14 @@ function renderHoldingRow(s) {
       <td class="h-wide"><span class="${plClass(s.div_return_percent)}">${fmtPct(s.div_return_percent)}</span>${cellSub(s.div_total ? `股利 ${fmtCur(s.div_total, s.currency)}` : '還沒領過股利')}</td>
       <td class="h-wide">${fmtYield(s.yield_price)}${s.yield_cost ? cellSub(`成本 ${fmtYield(s.yield_cost)}`) : ''}</td>
       <td class="h-wide action-buttons">
-        <button type="button" class="btn btn-outline btn-sm" onclick="tradeHolding('BUY', '${escapeAttr(s.symbol)}')">買</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="tradeHolding('SELL', '${escapeAttr(s.symbol)}')">賣</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="trade-holding" data-side="BUY" data-symbol="${escapeAttr(s.symbol)}">買</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="trade-holding" data-side="SELL" data-symbol="${escapeAttr(s.symbol)}">賣</button>
       </td>
     </tr>
   `;
 }
 
-let _stocks = { holdings: [], markets: [] }; // last /api/stocks
+export let _stocks = { holdings: [], markets: [] }; // last /api/stocks
 let _stocksAsked = 0;
 
 /** Holdings at live prices, kept in _stocks (a slower, older answer never replaces a newer one). */
@@ -60,7 +71,7 @@ function fillStockModalPosition(symbol) {
   document.getElementById('stock-modal-quote').href = quoteURL(h || { symbol });
 }
 
-async function openStockModal(symbol) {
+export async function openStockModal(symbol) {
   _stockModalSym = symbol;
   document.getElementById('stock-modal-title').innerHTML = stockHTML(symbol);
   fillStockModalPosition(symbol);
@@ -73,7 +84,7 @@ async function openStockModal(symbol) {
   document.getElementById('stock-modal-tx').innerHTML = '<tr><td colspan="5" class="empty-state">載入中...</td></tr>';
   drawLines('chart-stock', null);
   document.getElementById('stock-modal-chart').hidden = false;
-  openModal('modal-stock');
+  openForm('modal-stock');
   loadStockChart(symbol);
   try {
     const a = await api(`/api/stocks/${encodeURIComponent(symbol)}/activity`);
@@ -138,7 +149,7 @@ function renderStockModal(a) {
 
 /** 「在交易紀錄看全部」: 交易紀錄 searched for this stock, all years. */
 function showStockTransactions() {
-  closeModal('modal-stock');
+  closeDialog('modal-stock');
   goToTab('stocks', 'transactions');
   document.getElementById('tx-year-filter').value = '';
   document.getElementById('tx-search').value = '';
@@ -146,7 +157,7 @@ function showStockTransactions() {
 }
 
 function tradeFromStockModal(side) {
-  closeModal('modal-stock');
+  closeDialog('modal-stock');
   tradeHolding(side, _stockModalSym);
 }
 
@@ -156,14 +167,14 @@ function tradeHolding(side, symbol) {
 }
 
 /** 持倉 from _stocks. */
-function drawHoldings(updating = false) {
+export function drawHoldings(updating = false) {
   renderHoldingsSummary(_stocks);
   renderHoldingsTable();
   const at = _stocks.quote_fetched_at;
   document.getElementById('quote-fetched-at').textContent = at && `報價 ${at}${updating ? '，更新中…' : ''}`;
 }
 
-async function loadHoldings() {
+export async function loadHoldings() {
   try {
     if (!_stocksAsked) { // just opened: the last prices seen, while the new ones are on their way
       const saved = await api('/api/stocks?quotes=saved').catch(() => null);
@@ -177,7 +188,7 @@ async function loadHoldings() {
     return data; // refreshQuotes says what it found
   } catch (err) {
     if (_stocks.quotes_saved) drawHoldings(); // nothing is updating any more
-    showToast('載入持倉失敗: ' + err.message, 'error');
+    toast('載入持倉失敗: ' + err.message, 'error');
   }
 }
 const MARKET_FLAG = { TW: '\u{1F1F9}\u{1F1FC}', US: '\u{1F1FA}\u{1F1F8}' };
@@ -212,7 +223,7 @@ const onHoldingsSearch = debounce(() => renderHoldingsTable());
 // The order of the holdings within each market, remembered on this device
 const HOLDING_SORTS = { value: s => s.market_value, day: s => s.day_change_pct, pl: s => s.pl_percent };
 
-function initHoldings() {
+export function initHoldings() {
   rememberSelect('holdings-sort', 'holdingsSort');
   onRowOpen(document.getElementById('holdings-body'), openStockModal, 'symbol');
 }
@@ -244,13 +255,13 @@ function renderHoldingsTable() {
   }).join('');
 }
 
-function openHoldingModal() {
+export function openHoldingModal() {
   const form = document.getElementById('holding-form');
   form.reset();
   // Default to TW
   form.querySelector('[name="market"]').value = 'TW';
   onHoldingMarketChange(form.querySelector('[name="market"]'));
-  openModal('modal-holding');
+  openForm('modal-holding');
 }
 
 function onHoldingMarketChange(select) {
@@ -286,12 +297,12 @@ async function submitHolding(e) {
 
   try {
     await api('/api/stocks', { method: 'POST', body: JSON.stringify(data) });
-    showToast('持倉已匯入（含買入交易紀錄）', 'success');
-    closeModal('modal-holding');
+    toast('持倉已匯入（含買入交易紀錄）', 'success');
+    closeDialog('modal-holding');
     loadHoldings();
     loadTransactions();
   } catch (err) {
-    showToast('新增失敗: ' + err.message, 'error');
+    toast('新增失敗: ' + err.message, 'error');
   }
 }
 
@@ -333,7 +344,7 @@ function openTradeModal(action, symbol, market, currency, currentShares, current
   }
 
   document.getElementById('trade-result').style.display = 'none';
-  openModal('modal-trade');
+  openForm('modal-trade');
 }
 
 async function submitTrade(e) {
@@ -361,16 +372,31 @@ async function submitTrade(e) {
       resultBox.style.display = 'block';
       resultBox.className = 'tx-result-box success';
       resultBox.innerHTML = `賣出完成！已實現損益 <strong>${plSpan(result.realized_pl, v => fmtPLCur(v, result.currency))}</strong>`;
-      showToast(`${stockText(data.symbol)} 賣出 ${data.shares} 股完成`, 'success');
+      toast(`${stockText(data.symbol)} 賣出 ${data.shares} 股完成`, 'success');
     } else {
-      showToast(`${stockText(data.symbol)} 買入 ${data.shares} 股完成`, 'success');
-      closeModal('modal-trade');
+      toast(`${stockText(data.symbol)} 買入 ${data.shares} 股完成`, 'success');
+      closeDialog('modal-trade');
     }
 
     loadHoldings();
     loadTransactions();
     loadRealized();
   } catch (err) {
-    showToast('交易失敗: ' + err.message, 'error');
+    toast('交易失敗: ' + err.message, 'error');
   }
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'open-stock': (el) => openStockModal(el.dataset.symbol),
+  'trade-holding': (el) => tradeHolding(el.dataset.side, el.dataset.symbol),
+  'trade-from-stock': (el) => tradeFromStockModal(el.dataset.side),
+  'show-stock-transactions': () => showStockTransactions(),
+  'new-holding': () => openHoldingModal(),
+  'holdings-search': () => onHoldingsSearch(),
+  'holding-market-change': (el) => onHoldingMarketChange(el),
+  'render-holdings-table': () => renderHoldingsTable(),
+  'refresh-holdings-quotes': (el) => refreshQuotes(el, loadHoldings),
+  'save-holding': (el, e) => guardSubmit(e.target, () => submitHolding(e)),
+  'save-trade': (el, e) => guardSubmit(e.target, () => submitTrade(e)),
+});

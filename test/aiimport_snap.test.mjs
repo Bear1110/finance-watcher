@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { parseImport } from '../js/server/aiimport.js';
 
 test('AI import 資產快照: cash per date, no trades → cash only; duplicates skipped; bad rows reported', async () => {

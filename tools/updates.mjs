@@ -10,12 +10,13 @@ const site = await mkdtemp(join(tmpdir(), 'fw-updates-'));
 const first = join(site, 'first'), live = join(site, 'live');
 const id = await build(first);
 const CACHE = `finance-watcher-${id}`; // sw.js
+const NEXT = 'next0build'; // 下一版的版本：不能是檔案內容裡剛好有的字（例如圖示路徑裡的 v2），sw.js 靠它認版本
 const browser = await launch();
 let failed = 0;
 
 /** 發布另一版：內容一樣，只有版本不同。 */
 async function publish(version, { stale } = {}) {
-  for (const f of (await readdir(first)).filter((f) => /\.(html|js|css)$/.test(f) && f !== stale)) {
+  for (const f of (await readdir(first, { recursive: true })).filter((f) => /\.(html|js|css)$/.test(f) && !f.startsWith('vendor/') && f !== stale)) {
     await writeFile(join(live, f), (await readFile(join(first, f), 'utf8')).replaceAll(id, version));
   }
 }
@@ -78,50 +79,50 @@ await check('第二次打開不用等網路，離線也開得起來', async (t) 
 
 await check('打開後沒碰畫面：新版在背景裝好就自己換上', async (t) => {
   await t.installed();
-  await publish('v2');
+  await publish(NEXT);
   await t.open();
   is(await t.version(), id, '一打開先用存好的版本');
-  await t.becomes('v2');
+  await t.becomes(NEXT);
 });
 
 await check('正在填東西：只顯示提醒，內容還在；按「重新整理」才換', async (t) => {
   const page = await t.installed();
-  await page.evaluate(() => openExpenseModal());
+  await page.evaluate(() => fw.openExpenseModal());
   await page.locator('dialog[open] input[data-calc]').first().fill('123');
-  await publish('v2');
+  await publish(NEXT);
   await t.foreground();
   await t.banner();
   is(await t.version(), id, '版本');
   is(await page.locator('dialog[open] input[data-calc]').first().inputValue(), '123', '填到一半的金額');
   await page.evaluate(() => document.querySelector('dialog[open]').close());
   await page.locator('#update-banner button').click();
-  await t.becomes('v2');
+  await t.becomes(NEXT);
 });
 
 await check('已經在用（點過畫面）：顯示提醒，下次回到前景才自己換', async (t) => {
   const page = await t.installed();
-  await publish('v2');
+  await publish(NEXT);
   await t.foreground();
   await page.mouse.click(5, 400);
   await t.banner();
   is(await t.version(), id, '版本');
   await t.foreground();
-  await t.becomes('v2');
+  await t.becomes(NEXT);
 });
 
 await check('別的分頁換了新版：這一頁也跟著換', async (t) => {
   const other = await t.installed();
   const page = await t.ctx.newPage();
   await page.goto(t.server.base);
-  await publish('v2');
-  await page.evaluate(() => reloadApp()).catch(() => {}); // the reload cuts the call off
-  await t.becomes('v2');
+  await publish(NEXT);
+  await page.evaluate(() => fw.reloadApp()).catch(() => {}); // the reload cuts the call off
+  await t.becomes(NEXT);
   await other.close();
 });
 
-for (const stale of ['index.html', 'main.js']) await check(`${stale} 還沒換成新版時不裝，換好了再裝`, async (t) => {
+for (const stale of ['index.html', 'js/main.js']) await check(`${stale} 還沒換成新版時不裝，換好了再裝`, async (t) => {
   await t.installed();
-  await publish('v2', { stale });
+  await publish(NEXT, { stale });
   const page = await t.open();
   // 等到試裝過而且放棄了
   await page.evaluate(async () => {
@@ -131,9 +132,9 @@ for (const stale of ['index.html', 'main.js']) await check(`${stale} 還沒換�
   });
   is(await t.version(), id, '版本');
   is(await page.evaluate(async () => (await caches.keys()).join()), CACHE, '存在裝置上的版本');
-  await publish('v2');
+  await publish(NEXT);
   await t.foreground();
-  await t.becomes('v2');
+  await t.becomes(NEXT);
 });
 
 await check('存好的檔案被清掉：從網路打開，順便存回來', async (t) => {
@@ -154,7 +155,7 @@ await check('主程式壞掉：按「重新整理」會丟掉存好的檔案，�
   }, CACHE);
   const broken = await t.open();
   await broken.locator('.load-failure button').click();
-  await broken.waitForFunction(() => window.LocalAPI, null, { timeout: 10_000 });
+  await broken.waitForFunction(() => window.fw, null, { timeout: 10_000 });
   t.errors.length = 0; // 上面故意弄壞的
 });
 

@@ -1,6 +1,6 @@
 // Cash dividends, Yahoo-based suggestions (cash and 台股配股) and per-symbol totals.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';

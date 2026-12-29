@@ -1,22 +1,30 @@
 // AI 匯入：選要匯入什麼、把提示詞和資料交給 AI、貼回它的回覆，預覽後寫入（js/server/aiimport.js）。
 
+import { go } from '../app.js';
+import { onAction } from '../ui/actions.js';
+import { checkedValues } from '../ui/controls.js';
+import { api, catDisplay, escapeHtml, expAmountCell, fmt, fmtCur, fmtNum, fmtPLCur, fmtPrice, fmtTWD, fmtUSD, plClass, toast } from '../ui/core.js';
+
+import { stockHTML, stockText } from '../ui/stocks.js';
+import { withBusy } from '../ui.js';
+
 let _aiImportMode = 'add'; // 'replace' = 以對帳單取代 (stock trades)
 let _aiImportKinds = {}; // kind id -> label, from /api/ai-import/kinds
 let _aiImportPick = null; // the kind another page asked for (openAIImport)
-let _aiImportParsed = null; // the preview on screen, from /api/ai-import/parse
+export let _aiImportParsed = null; // the preview on screen, from /api/ai-import/parse
 let _aiImportRun = 0; // the preview being read: an older answer isn't drawn over it
 
 /** Where each kind's records are shown, for the way there after an import. */
 const IMPORT_PAGES = { expenses: 'expenses', transactions: 'transactions', asset_snapshots: 'overview' };
 
 /** From another page (e.g. 收支): the import page with only that kind ticked. */
-function openAIImport(kind) {
+export function openAIImport(kind) {
   _aiImportPick = kind;
   return go('import', { top: true });
 }
 
 /** Page opened (or redrawn): builds the kind checkboxes once; opened for one kind, ticks that one. */
-async function loadAIImport() {
+export async function loadAIImport() {
   const pick = _aiImportPick;
   _aiImportPick = null;
   try {
@@ -25,7 +33,7 @@ async function loadAIImport() {
       const kinds = await api('/api/ai-import/kinds');
       _aiImportKinds = Object.fromEntries(kinds.map(k => [k.id, k.label]));
       box.innerHTML = kinds.map(k => `
-        <label class="llm-check"><input type="checkbox" value="${k.id}" onchange="onImportKindsChange()">
+        <label class="llm-check"><input type="checkbox" value="${k.id}" data-change="import-kinds-change">
           <span class="check-text"><strong>${escapeHtml(k.label)}</strong><small>${escapeHtml(k.from)}</small></span></label>`).join('');
     }
     if (pick) {
@@ -34,7 +42,7 @@ async function loadAIImport() {
     }
     await refreshImportPrompt(); // it lists the categories in use, which may have changed
   } catch (err) {
-    showToast('AI 匯入載入失敗: ' + err.message, 'error');
+    toast('AI 匯入載入失敗: ' + err.message, 'error');
   }
 }
 
@@ -67,7 +75,7 @@ function resetImportPreview() {
 async function previewAIImport() {
   const text = document.getElementById('ai-import-text').value;
   if (!text.trim()) {
-    showToast('請先貼上 AI 的回覆', 'error');
+    toast('請先貼上 AI 的回覆', 'error');
     return;
   }
   const run = ++_aiImportRun;
@@ -83,14 +91,14 @@ async function previewAIImport() {
   }
 }
 
-function drawImportPreview() {
+export function drawImportPreview() {
   const parsed = _aiImportParsed;
   const replacing = _aiImportMode === 'replace' && Object.values(parsed).some(r => r.plan);
   const blocked = replacing && Object.values(parsed).some(r => r.plan && !r.plan.ok);
   const total = Object.values(parsed).reduce((n, r) => n + r.records.length, 0);
   document.getElementById('ai-import-preview').innerHTML = Object.entries(parsed).map(([kind, r]) => renderImportSection(kind, r)).join('') +
     (blocked ? '<p class="import-error">上面列的問題解決前不能取代；可以取消勾選，改用一般匯入（只新增、略過重複）。</p>'
-      : total ? `<button type="button" class="btn btn-primary" onclick="withBusy(this, commitAIImport)">${replacing ? '確認取代並匯入' : '確認匯入'} ${total} 筆</button>`
+      : total ? `<button type="button" class="btn btn-primary" data-action="commit-ai-import">${replacing ? '確認取代並匯入' : '確認匯入'} ${total} 筆</button>`
       : '<p class="form-hint">沒有新的資料可以匯入。</p>');
 }
 
@@ -143,7 +151,7 @@ function renderReplacePlan(plan) {
   const on = _aiImportMode === 'replace';
   const syms = plan.symbols.map(s => escapeHtml(stockText(s.symbol))).join('、');
   let html = `<div class="replace-box">
-    <label class="inline-check"><input type="checkbox" ${on ? 'checked' : ''} onchange="setAIImportMode(this.checked)"> 以對帳單取代這幾檔股票的交易</label>
+    <label class="inline-check"><input type="checkbox" ${on ? 'checked' : ''} data-change="ai-import-mode"> 以對帳單取代這幾檔股票的交易</label>
     <p class="form-hint">把 ${syms} 在下面各自期間內的舊交易換成這份對帳單；期間開始前的持股用一筆「匯入持倉」補上（由目前持股倒推）。
     同一檔股票如果在別的券商帳戶也有交易，請不要勾：那些交易會一起被刪掉。</p>`;
   if (on) {
@@ -176,11 +184,22 @@ async function commitAIImport() {
     resetImportPreview();
     // Both: the line stays with the way there, the toast is seen even if a double tap already went there
     const done = added.length ? `已匯入${added.map(([kind, n]) => `${_aiImportKinds[kind]} ${n} 筆`).join('、')}` : '這些資料都已經有了，沒有新增';
-    showToast(done, added.length ? 'success' : 'info');
+    toast(done, added.length ? 'success' : 'info');
     document.getElementById('ai-import-preview').innerHTML = `<p class="import-done">✓ ${escapeHtml(done)}</p>
       <div class="settings-actions">${added.map(([kind]) =>
-        `<button type="button" class="btn btn-outline" onclick="go('${IMPORT_PAGES[kind]}', { top: true })">看${escapeHtml(_aiImportKinds[kind])}</button>`).join('')}</div>`;
+        `<button type="button" class="btn btn-outline" data-action="go-route" data-route="${IMPORT_PAGES[kind]}">看${escapeHtml(_aiImportKinds[kind])}</button>`).join('')}</div>`;
   } catch (err) {
-    showToast('匯入失敗: ' + err.message, 'error');
+    toast('匯入失敗: ' + err.message, 'error');
   }
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'open-ai-import': (el) => openAIImport(el.dataset.kind),
+  'import-kinds-change': () => onImportKindsChange(),
+  'ai-import-mode': (el) => setAIImportMode(el.checked),
+  'reset-import-preview': () => resetImportPreview(),
+  'preview-ai-import': (el) => withBusy(el, previewAIImport),
+  'preview-ai-import-soon': () => setTimeout(previewAIImport), // 貼上後輸入框的內容才會變
+  'commit-ai-import': (el) => withBusy(el, commitAIImport),
+});

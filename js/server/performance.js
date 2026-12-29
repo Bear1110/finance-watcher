@@ -1,7 +1,7 @@
 // Money-weighted return (XIRR),
 // GET /api/stocks/xirr.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { isDate, storedUSDTWDRate, toTWD, goRound } from './util.js';
 import { portfolioValues } from './stocks.js';

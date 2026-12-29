@@ -1,6 +1,14 @@
 // 總覽的「每月快照」：一個月一格的章、所有快照、新增／編輯視窗。
 
-let _snapshots = []; // newest first (/api/assets)
+import { _overview, changeHtml, loadDashboard } from './dashboard.js';
+import { onAction } from '../ui/actions.js';
+import { fillYearFilter, openForm } from '../ui/controls.js';
+import { api, escapeHtml, fmtNum, fmtTWD, fmtUSD, rowBtn, shortDate, toast, todayStr } from '../ui/core.js';
+import { fillForm } from '../ui/forms.js';
+import { deleteRecord } from '../ui/lists.js';
+import { closeDialog, guardSubmit } from '../ui.js';
+
+export let _snapshots = []; // newest first (/api/assets)
 
 /** One history row: date, total and change in the summary; tap for the rest. */
 function snapshotRowHtml(a, prev) {
@@ -21,8 +29,8 @@ function snapshotRowHtml(a, prev) {
       </dl>
       ${a.note ? `<p class="snap-note">${escapeHtml(a.note)}</p>` : ''}
       <div class="snap-actions">
-        ${rowBtn('edit', `editSnapshot(${a.id})`)}
-        ${rowBtn('delete', `deleteSnapshot(${a.id})`)}
+        ${rowBtn('edit', 'edit-snapshot', { id: a.id })}
+        ${rowBtn('delete', 'delete-snapshot', { id: a.id })}
       </div>
     </div>
   </details>`;
@@ -32,7 +40,7 @@ function snapshotRowHtml(a, prev) {
  * 每月快照 card (overview.js snapshotMonths / snapshotStreak): a stamp card, one stamp a month.
  * A stamped month opens that snapshot; an empty one records that month (dated its last day).
  */
-function renderSnapshotStrip(months, streak) {
+export function renderSnapshotStrip(months, streak) {
   const cur = months.at(-1); // this month
   const done = cur?.snapshot;
   const month = cur && Number(cur.ym.slice(5));
@@ -47,15 +55,15 @@ function renderSnapshotStrip(months, streak) {
   document.getElementById('snap-months').innerHTML = months.map(({ ym, date, snapshot: s }, i) => {
     const m = Number(ym.slice(5));
     const label = m === 1 || i === 0 ? `${ym.slice(2, 4)}/${m}` : `${m}月`; // the year where it changes
-    const [cls, onclick, title, glyph] = s
-      ? ['done', `editSnapshot(${s.id})`, `${s.date} 的快照，點一下查看或修改`, '✓']
-      : [i === months.length - 1 ? 'now' : '', `openSnapshotModal('${date}')`, `${m} 月沒有快照，點一下補記`, '+'];
-    return `<button type="button" class="snap-month ${cls}" onclick="${onclick}" title="${title}"><span class="snap-dot">${glyph}</span>${label}</button>`;
+    const [cls, action, title, glyph] = s
+      ? ['done', `data-action="edit-snapshot" data-id="${s.id}"`, `${s.date} 的快照，點一下查看或修改`, '✓']
+      : [i === months.length - 1 ? 'now' : '', `data-action="new-snapshot" data-date="${date}"`, `${m} 月沒有快照，點一下補記`, '+'];
+    return `<button type="button" class="snap-month ${cls}" ${action} title="${title}"><span class="snap-dot">${glyph}</span>${label}</button>`;
   }).join('');
 }
 
 /** 所有快照 (folded): one year at a time (year buttons), newest first; rows expand. */
-function renderSnapshots(assets) {
+export function renderSnapshots(assets) {
   _snapshots = assets;
   document.getElementById('snap-history').hidden = !assets.length;
   if (!assets.length) return;
@@ -85,7 +93,7 @@ function setSnapshotMode(mode) {
 }
 
 /** New snapshot, dated today unless backfilling a month (date). */
-function openSnapshotModal(date = todayStr()) {
+export function openSnapshotModal(date = todayStr()) {
   const form = document.getElementById('snapshot-form');
   form.reset();
   form.querySelector('[name="id"]').value = '';
@@ -98,7 +106,7 @@ function openSnapshotModal(date = todayStr()) {
   document.getElementById('snapshot-modal-title').textContent = '新增資產快照';
   setSnapshotMode('auto');
   document.getElementById('snapshot-cash-hint').hidden = !carried;
-  openModal('modal-snapshot');
+  openForm('modal-snapshot');
 }
 
 function editSnapshot(id) {
@@ -113,7 +121,7 @@ function editSnapshot(id) {
   document.getElementById('snapshot-modal-title').textContent = '編輯資產快照';
   setSnapshotMode('manual'); // editing always shows all fields
   document.getElementById('snapshot-cash-hint').hidden = true;
-  openModal('modal-snapshot');
+  openForm('modal-snapshot');
 }
 
 async function submitSnapshot(e) {
@@ -144,17 +152,27 @@ async function submitSnapshot(e) {
   try {
     if (id) {
       await api(`/api/assets/${id}`, { method: 'PUT', body: JSON.stringify(data) });
-      showToast('快照已更新', 'success');
+      toast('快照已更新', 'success');
     } else {
       const msg = mode === 'auto' ? '快照已新增（股票市值已自動擷取）' : '快照已新增（手動填入）';
       await api('/api/assets', { method: 'POST', body: JSON.stringify(data) });
-      showToast(msg, 'success');
+      toast(msg, 'success');
     }
-    closeModal('modal-snapshot');
+    closeDialog('modal-snapshot');
     loadDashboard();
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
-const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, '確定要刪除此快照嗎？', loadDashboard, '快照已刪除');
+const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, { title: '刪除這筆快照？' }, loadDashboard, '快照已刪除');
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'new-snapshot': (el) => openSnapshotModal(el.dataset.date),
+  'edit-snapshot': (el) => editSnapshot(Number(el.dataset.id)),
+  'delete-snapshot': (el) => deleteSnapshot(Number(el.dataset.id)),
+  'render-snapshot-year': () => renderSnapshotYear(),
+  'set-snapshot-mode': (el) => setSnapshotMode(el.value),
+  'save-snapshot': (el, e) => guardSubmit(e.target, () => submitSnapshot(e)),
+});

@@ -4,7 +4,7 @@
 // sheet) with the numbers they were based on, and next year's prompt hands the AI last year's review so it
 // can check how the plans went.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, storedUSDTWDRate, round2, inYear, isBonusShares, sum } from './util.js';
 import { USDTWD_SYMBOL } from './market.js';

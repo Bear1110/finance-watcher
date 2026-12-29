@@ -3,7 +3,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-const db = await import('../js/server/db.js');
+const db = await import('../js/db.js');
 const { replaySymbol } = await import('../js/server/ledger.js');
 const { handle } = await import('../js/server/router.js');
 await import('../js/server/stocks.js');

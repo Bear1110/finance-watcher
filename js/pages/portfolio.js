@@ -1,13 +1,19 @@
 // 股票 › 分析。數字來自 js/server 的 portfolio.js（每一檔）、lookthrough.js（拆開 ETF）、profile.js（股市大跌時）。
 
+import { onAction } from '../ui/actions.js';
+import { rememberSelect } from '../ui/controls.js';
+import { api, bigExpenseLabel, escapeHtml, fmtTWD, fmtWan, setStat } from '../ui/core.js';
+import { stockHTML, stockText, symCode, symLinkHTML } from '../ui/stocks.js';
+
 const CONCENTRATION = { warn: ['偏高', 'risk-warn'], danger: ['高度集中', 'risk-danger'] };
 
 let _pf; // /api/stocks/portfolio; null: nothing held, undefined: not loaded (or failed: _pfError)
 let _lt; // /api/stocks/lookthrough, undefined until the ETFs' holdings are in
+export const lookthrough = () => _lt; // for tools/flows.mjs (window.fw)
 let _pfError = '';
 let _pfAsked = 0;
 
-async function loadPortfolioAnalysis() {
+export async function loadPortfolioAnalysis() {
   loadStressTest();
   const asked = ++_pfAsked;
   const lookThrough = api('/api/stocks/lookthrough').catch(() => undefined); // asks Yahoo about every ETF: slower
@@ -78,7 +84,7 @@ async function loadStressTest() {
 
   const hints = [max
     ? `細線是你能接受的跌幅（淨資產 −${max}%）。`
-    : '到 <a href="#ai" onclick="openProfile(\'max_drawdown\'); return false">AI 分析 › 關於你</a> 填「可接受的最大跌幅」，這裡會標出超過的情境。'];
+    : '到 <a href="#ai" data-action="open-profile" data-field="max_drawdown">AI 分析 › 關於你</a> 填「可接受的最大跌幅」，這裡會標出超過的情境。'];
   if (st.big.length) {
     const list = st.big.map(bigExpenseLabel).join('、');
     hints.push(`${st.years} 年內的大筆支出：${list}。` + (
@@ -94,7 +100,7 @@ async function loadStressTest() {
 const DIST_ROWS = 10; // rows shown before 顯示全部
 let _distAll = false;
 
-function initPortfolio() {
+export function initPortfolio() {
   rememberSelect('dist-mode', 'distMode');
 }
 
@@ -208,3 +214,9 @@ function companyRow(r, { value, weight, width, etfOnly, colors }) {
       `<span class="lt-src" style="--c:${colors.get(src)}">${escapeHtml(srcText(src))}${sources.length > 1 ? ` ${fmtTWD(v)}` : ''}</span>`).join(' ')}` : ''}`,
   };
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'toggle-dist-all': () => toggleDistAll(),
+  'dist-mode': () => onDistMode(),
+});

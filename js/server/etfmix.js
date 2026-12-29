@@ -4,7 +4,7 @@
 // previewed, then kept in etf_payout_mix (one row per payout) with the estimated records corrected.
 // The rules that use it (taxedIncome, premiumByMix, isPremiumEstimate) are in dividends.js.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, round2 } from './util.js';
 import { extractJson, normDate } from './aiimport.js';

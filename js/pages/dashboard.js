@@ -1,10 +1,25 @@
 // 總覽（每月快照在 snapshots.js）。
 
+import { goToTab } from '../app.js';
+import { auth } from '../cloud/sync.js';
+import { openExpenseModal } from './expense-form.js';
+import { openHoldingModal, openStockModal } from './holdings.js';
+import { _perfData, getPerf, perfErrorText } from './performance.js';
+import { _snapshots, openSnapshotModal, renderSnapshotStrip, renderSnapshots } from './snapshots.js';
+import { onAction } from '../ui/actions.js';
+import { GROWTH_PARTS, THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
+import { api, changePct, escapeAttr, escapeHtml, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { CHECK_ICONS, _dashChecks, checkActionBtn, setDashChecks, checkItemsHtml, dataCheckWarnings, getDataCheck } from '../ui/datacheck.js';
+import { saveSetting } from '../ui/forms.js';
+
+import { refreshQuotes, stockHTML, stockText, symCode, txCells } from '../ui/stocks.js';
+import { onRowOpen } from '../ui.js';
+
 // ============================================================
 // Dashboard
 // ============================================================
 
-let _overview = null; // /api/overview; its carried-forward cash also prefills a new snapshot
+export let _overview = null; // /api/overview; its carried-forward cash also prefills a new snapshot
 let _nwYears = 3; // net worth chart window, 0 = all
 
 /** Net worth parts in the hero's bar */
@@ -40,7 +55,7 @@ function renderDataStatus() {
   const ov = _overview;
   const top = document.getElementById('data-status');
   const [text, title, label] = ov ? [`重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, '重試'] : [`讀取失敗：${escapeHtml(_dsLoadError)}`, '', '重新讀取'];
-  const err = _dsLoadError ? dsItem('warn', text, title, ` <button type="button" class="ds-action" onclick="loadDashboard()">${label}</button>`) : '';
+  const err = _dsLoadError ? dsItem('warn', text, title, ` <button type="button" class="ds-action" data-action="reload-dashboard">${label}</button>`) : '';
   if (top.innerHTML !== err) top.innerHTML = err;
   top.hidden = !err;
 
@@ -65,7 +80,7 @@ function renderDataStatus() {
 }
 
 /** 總覽: the numbers come from /api/overview (js/server/overview.js); this renders them. */
-async function loadDashboard() {
+export async function loadDashboard() {
   if (!_overview) { // just opened: at the last quotes seen, while the new ones are on their way
     const saved = await api('/api/overview?quotes=saved').catch(() => null);
     if (saved && !_overview) await showDashboard(saved);
@@ -76,7 +91,7 @@ async function loadDashboard() {
   } catch (err) {
     _dsLoadError = err.message; // the numbers already on screen (if any) stay: the top line says they didn't reload
     renderDataStatus();
-    showToast('載入總覽資料失敗: ' + err.message, 'error');
+    toast('載入總覽資料失敗: ' + err.message, 'error');
     if (_overview?.quotes_saved) renderDashSlow();
     return undefined;
   }
@@ -101,13 +116,13 @@ async function showDashboard(ov) {
     painted().then(ov.quotes_saved ? renderNetWorthChart : renderDashSlow); // 績效 waits for the new quotes, not worked out twice
     return _overview;
   } catch (err) {
-    showToast('顯示總覽資料失敗: ' + err.message, 'error'); // read fine, a part didn't draw
+    toast('顯示總覽資料失敗: ' + err.message, 'error'); // read fine, a part didn't draw
     return undefined;
   }
 }
 
 /** 總覽 again from what is already loaded (privacy mode switched, 每月生活費 cancelled). */
-function redrawDashboard() {
+export function redrawDashboard() {
   document.getElementById('dash-living')?.remove();
   return showDashboard(_overview);
 }
@@ -120,9 +135,9 @@ function renderDashSlow() {
   setTimeout(() => { if (!_perfData) renderNetWorthChart(); }, 300);
   // Data check warnings join the alerts (a stale snapshot shows on the 每月快照 card instead)
   getDataCheck().then(d => {
-    _dashChecks = dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title }));
+    setDashChecks(dataCheckWarnings(d).filter(c => c.action !== 'assets').map(c => ({ ...c, text: c.title })));
     renderAlerts([..._overview.alerts, ..._dashChecks]);
-  }).catch(() => { _dashChecks = []; });
+  }).catch(() => { setDashChecks([]); });
 }
 
 /** Under 淨資產: the most important alert shows, the others fold under「還有 N 項提醒」. */
@@ -160,17 +175,17 @@ function renderGettingStarted(done) {
   // the data check's rows (check-item): a numbered step, or ✓ once it's done
   document.getElementById('gs-steps').innerHTML = GS_STEPS.map((s, i) => `<li class="check-item${done[s.key] ? ' check-ok' : ''}">
       <div class="check-title"><span class="check-icon">${done[s.key] ? '✓' : `${i + 1}.`}</span><span>${s.text}</span>
-        ${done[s.key] ? '' : `<button type="button" class="btn btn-primary btn-sm" onclick="GS_STEPS[${i}].run()">${s.label}</button>`}</div>
+        ${done[s.key] ? '' : `<button type="button" class="btn btn-primary btn-sm" data-action="gs-step" data-step="${i}">${s.label}</button>`}</div>
       <div class="check-detail">${done[s.key] ? '已完成' : s.hint}</div>
     </li>`).join('');
-  document.getElementById('gs-storage').innerHTML = window.fwCloud?.()?.email ? '紀錄會同步到你 Google 雲端硬碟裡的試算表。'
-    : '紀錄先存在這台裝置；想換裝置也看得到，到 <a href="#settings" onclick="goToTab(\'settings\');return false">設定 › 帳號與同步</a> 用 Google 登入。';
+  document.getElementById('gs-storage').innerHTML = auth.getEmail() ? '紀錄會同步到你 Google 雲端硬碟裡的試算表。'
+    : '紀錄先存在這台裝置；想換裝置也看得到，到 <a href="#settings" data-action="go-tab" data-go="settings">設定 › 帳號與同步</a> 用 Google 登入。';
 }
 
 function hideGettingStarted() {
   try { localStorage.setItem(GS_HIDDEN_KEY, '1'); } catch { /* storage blocked: hidden for this visit only */ }
   document.getElementById('getting-started').hidden = true;
-  showToast('已隱藏「開始使用」', 'info');
+  toast('已隱藏「開始使用」', 'info');
 }
 
 /** 總覽: which holdings are priced without a live quote, so a big drop isn't taken at face value. */
@@ -215,7 +230,7 @@ function renderHero(ov) {
   const counted = [c.trades && `${c.trades} 筆交易`, c.dividends && `${c.dividends} 筆股利`].filter(Boolean);
   const sub = $('dash-net-date');
   // This month not recorded yet: said where the older cash is used
-  const due = ov.snapshot_months.at(-1)?.snapshot ? '' : ' · <button type="button" class="inline-edit" onclick="openSnapshotModal()">更新現金</button>';
+  const due = ov.snapshot_months.at(-1)?.snapshot ? '' : ' · <button type="button" class="inline-edit" data-action="new-snapshot">更新現金</button>';
   sub.innerHTML = `現金：${recentDate(c.date)} 快照${counted.length ? `＋之後 ${counted.join('、')}` : ''}${due}`;
   sub.title = counted.length ? `現金調整：台幣 ${fmtPL(c.moved_twd)}、美金 ${fmtPLCur(c.moved_usd, 'USD')}` : '';
 }
@@ -224,15 +239,15 @@ function renderHero(ov) {
 const monthlyExpenseNote = (f) => `每月 ${fmtTWD(f.monthly_expense)}${f.source === 'records' ? '，依收支紀錄估算' : ''}`;
 
 /** 總覽: change 每月生活費 right where 現金可撐幾個月 uses it (empty = from the records). */
-function editLivingCost() {
+export function editLivingCost() {
   const foot = document.getElementById('dash-runway');
   const f = _overview.spending;
   const est = f.recorded_monthly_expense;
   foot.innerHTML = `<label class="runway-edit">每月生活費 NT$
       <input type="number" id="dash-living" class="input-sm" min="0" step="1000" value="${f.source === 'setting' ? f.monthly_expense : ''}" placeholder="${est ? `留空＝依收支估 ${Math.round(est)}` : '例如 50000'}">
     </label>
-    <button type="button" class="btn btn-primary btn-sm" onclick="saveLivingCost()">儲存</button>
-    <button type="button" class="btn btn-outline btn-sm" onclick="redrawDashboard()">取消</button>`;
+    <button type="button" class="btn btn-primary btn-sm" data-action="save-living-cost">儲存</button>
+    <button type="button" class="btn btn-outline btn-sm" data-action="cancel-living-cost">取消</button>`;
   const input = document.getElementById('dash-living');
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveLivingCost(); });
   input.focus();
@@ -251,7 +266,7 @@ function renderMonth(m, f) {
   if (!m.in_use) return;
   document.getElementById('dash-month-range').textContent = `${shortDate(m.from)}–${shortDate(m.to)}`;
   const cashLine = f.cash_months != null
-    ? `<p class="month-foot" id="dash-runway">現金可撐 <strong>${Math.max(0, f.cash_months).toFixed(1)}</strong> 個月生活費（${monthlyExpenseNote(f)}）<button type="button" class="inline-edit" onclick="editLivingCost()">修改</button></p>`
+    ? `<p class="month-foot" id="dash-runway">現金可撐 <strong>${Math.max(0, f.cash_months).toFixed(1)}</strong> 個月生活費（${monthlyExpenseNote(f)}）<button type="button" class="inline-edit" data-action="edit-living-cost">修改</button></p>`
     : '';
   const body = document.getElementById('dash-month-body');
   if (!m.count) {
@@ -307,7 +322,7 @@ function setNetWorthView(view) {
   document.querySelectorAll('[data-nw-view]').forEach(el => { el.hidden = el.dataset.nwView !== view; });
 }
 
-function initDashboard() {
+export function initDashboard() {
   onRowOpen(document.getElementById('dash-tx-body'), openStockModal, 'symbol');
 }
 
@@ -382,7 +397,7 @@ function segmentsHtml(parts) {
 const growthBarHtml = (g) => `<div class="source-bar" aria-hidden="true">${segmentsHtml(growthParts(g))}</div>`;
 
 /** Colored change from base to cur: "+12,345 (+1.23%)", or just the percent when compact. '' without a base. */
-function changeHtml(cur, base, compact = false) {
+export function changeHtml(cur, base, compact = false) {
   if (!(base > 0)) return '';
   return `<span class="${plClass(cur - base)}">${compact ? fmtPct((cur - base) / base * 100) : changePlainText(cur, base)}</span>`;
 }
@@ -416,3 +431,16 @@ async function renderDashPerf() {
   }).join('')}</tbody></table></div>` +
     (data.missing?.length ? '<p class="form-hint chart-note">有些股票查不到歷史股價，用成交價估算，數字僅供參考。</p>' : '');
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'reload-dashboard': () => loadDashboard(),
+  'refresh-dashboard-quotes': (el) => refreshQuotes(el, loadDashboard),
+  'gs-step': (el) => GS_STEPS[Number(el.dataset.step)].run(),
+  'hide-getting-started': () => hideGettingStarted(),
+  'save-living-cost': () => saveLivingCost(),
+  'cancel-living-cost': () => redrawDashboard(),
+  'edit-living-cost': () => editLivingCost(),
+  'net-worth-view': (el) => setNetWorthView(el.dataset.view),
+  'net-worth-period': (el) => setNetWorthPeriod(Number(el.dataset.years)),
+});

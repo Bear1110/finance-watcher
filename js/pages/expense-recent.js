@@ -1,5 +1,13 @@
 // 收支頁最上面，跟選的月份無關：最近 7 天、每月固定還沒記的。
 
+import { editExpense, fillExpenseForm, openExpenseModal, resetExpenseForm, showExpenseModal } from './expense-form.js';
+import { _expAll, countTotals, expRowHTML, noteHTML } from './expenses.js';
+import { recentDays } from '../server/expenses.js';
+import { onAction } from '../ui/actions.js';
+import { api, applyIcons, catDisplay, dayLabel, escapeAttr, escapeHtml, fmtNum, fmtTWD, plClass, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';
+import { onRowOpen } from '../ui.js';
+
+
 // --- 最近 7 天 card: did I record today (or yesterday…)? Days with nothing are hollow; tap a day to
 // see its records right there, and「記這天」adds one on that day. Not tied to the month selector.
 let _expRecentDay = null; // picked date; null = today
@@ -7,7 +15,7 @@ let _expRecentToday = '';
 let _expRecent = []; // recentDays() for the records on screen; a pick only re-renders from it
 
 /** Records changed (loadExpenses) or the date rolled over: recount the 7 days. */
-function renderRecentDays() {
+export function renderRecentDays() {
   const today = todayStr();
   if (today !== _expRecentToday) { _expRecentToday = today; _expRecentDay = null; } // past midnight: back to today
   _expRecent = recentDays(_expAll, today); // js/server/expenses.js
@@ -18,7 +26,7 @@ function renderRecentDays() {
     const tip = escapeAttr(`${dayLabel(d.date)} ${countTotals(d) || '還沒有紀錄'}`);
     // A dot per record, 5 at most (it's "did I record"; the exact count is in the tooltip and under the days); none: one ring
     const dots = '<i></i>'.repeat(Math.min(d.count, 5) || 1);
-    return `<button type="button" class="recent-day${d.count ? '' : ' empty'}${isToday ? ' today' : ''}" data-date="${d.date}" title="${tip}" aria-label="${tip}" onclick="pickRecentDay(this.dataset.date)">
+    return `<button type="button" class="recent-day${d.count ? '' : ' empty'}${isToday ? ' today' : ''}" data-date="${d.date}" title="${tip}" aria-label="${tip}" data-action="pick-recent-day">
         <span class="rd-wd">${isToday ? '今天' : `週${weekdayChar(d.date)}`}</span><span class="rd-date">${Number(d.date.slice(8))}</span><span class="rd-dots" aria-hidden="true">${dots}</span>
       </button>`;
   }).join('');
@@ -49,7 +57,7 @@ onRowOpen(document.getElementById('exp-recent-detail'), id => editExpense(Number
 let _recurring = [];
 
 /** 每月固定: this month's missing monthly items, whichever month the page below shows. */
-async function renderRecurring() {
+export async function renderRecurring() {
   const card = document.getElementById('exp-recurring-card');
   _recurring = await api('/api/expenses/recurring').catch(() => []);
   card.hidden = !_recurring.length;
@@ -65,8 +73,8 @@ async function renderRecurring() {
         </div>
         <span class="rec-amount ${r.type === 'income' ? plClass(1) : ''}">${r.type === 'income' ? '+' : ''}${amount}</span>
         <span class="rec-actions">
-          <button type="button" class="btn btn-outline btn-sm btn-icon" onclick="dismissRecurring(${i})" aria-label="這個月不用" title="這個月不用"><span class="i" data-icon="x"></span></button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="recordRecurring(${i})">記上</button>
+          <button type="button" class="btn btn-outline btn-sm btn-icon" data-action="dismiss-recurring" data-i="${i}" aria-label="這個月不用" title="這個月不用"><span class="i" data-icon="x"></span></button>
+          <button type="button" class="btn btn-primary btn-sm" data-action="record-recurring" data-i="${i}">記上</button>
         </span>
       </div>`;
   }).join('');
@@ -88,6 +96,14 @@ async function dismissRecurring(i) {
     await api('/api/expenses/recurring/dismiss', { method: 'POST', body: JSON.stringify({ key: _recurring[i].key }) });
     renderRecurring();
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
   }
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'pick-recent-day': (el) => pickRecentDay(el.dataset.date),
+  'new-expense-recent-day': () => openExpenseModal(_expRecentDay),
+  'dismiss-recurring': (el) => dismissRecurring(Number(el.dataset.i)),
+  'record-recurring': (el) => recordRecurring(Number(el.dataset.i)),
+});

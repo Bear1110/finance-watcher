@@ -20,7 +20,7 @@ async function flow(name, fn, opts) {
   page.on('pageerror', (e) => errors.push(e.message));
   try {
     await page.goto(server.base);
-    await page.waitForFunction(() => window.LocalAPI);
+    await page.waitForFunction(() => window.fw);
     await page.waitForTimeout(1500); // first load: quotes fail (offline) and the 總覽 settles
     const checks = await fn(page);
     if (errors.length) checks.push([false, `JS 錯誤：${errors.join(' | ')}`]);
@@ -37,15 +37,22 @@ async function flow(name, fn, opts) {
 }
 
 const scrollY = (page) => page.evaluate(() => window.scrollY);
+/** 範本的確認（#confirm，confirmOver）一跳出來就按確定；重新載入後也是 */
+async function acceptConfirms(page) {
+  const auto = () => setInterval(() => document.querySelector('#confirm[open] button[value=ok]')?.click(), 50);
+  await page.addInitScript(auto);
+  await page.evaluate(auto);
+}
+
 async function reloadApp(page) {
   await page.reload();
-  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForFunction(() => window.fw);
   await page.waitForTimeout(1000);
 }
-const count = (page, path) => page.evaluate(async (p) => (await window.LocalAPI.handle(p, { method: 'GET' })).length, path);
+const count = (page, path) => page.evaluate(async (p) => (await fw.handle(p, { method: 'GET' })).length, path);
 /** Waits until there are n records, then a little longer (one too many would show up); returns how many. */
 async function settledCount(page, path, n) {
-  await page.waitForFunction(async ([p, want]) => (await window.LocalAPI.handle(p, { method: 'GET' })).length === want, [path, n], { timeout: 10000 }).catch(() => {});
+  await page.waitForFunction(async ([p, want]) => (await fw.handle(p, { method: 'GET' })).length === want, [path, n], { timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(300);
   return count(page, path);
 }
@@ -80,17 +87,17 @@ await flow('報價、字型很慢時，先用上次的報價', async (page) => {
     const price = slow ? 1200 : 1100;
     await route.fulfill({ json: { chart: { result: [{ meta: { regularMarketPrice: price, chartPreviousClose: 1000, currency: 'TWD', gmtoffset: 0 }, timestamp: [], indicators: { quote: [{ close: [] }] } }] } } }).catch(() => {});
   });
-  await page.evaluate(() => api('/api/stocks/refresh', { method: 'POST' }).then(loadDashboard));
+  await page.evaluate(() => fw.api('/api/stocks/refresh', { method: 'POST' }).then(fw.loadDashboard));
   const last = await page.locator('#dash-net-worth').innerText();
   slow = true;
   await page.reload({ waitUntil: 'commit' });
   const first = await page.waitForFunction(() => document.getElementById('dash-net-worth')?.textContent.includes('NT$') && document.getElementById('dash-net-worth').innerText, null, { timeout: 8000 }).then((h) => h.jsonValue(), () => '');
   const updating = await freshText(page);
-  await page.evaluate(() => togglePrivacy());
+  await page.click('.privacy-toggle');
   const hidden = await page.waitForFunction(() => document.getElementById('dash-net-worth').textContent.includes('****'), null, { timeout: 2000 }).then(() => true, () => false);
-  await page.evaluate(() => togglePrivacy());
+  await page.click('.privacy-toggle');
   await page.waitForTimeout(300);
-  await page.evaluate(() => { editLivingCost(); document.getElementById('dash-living').value = '50000'; });
+  await page.evaluate(() => { fw.editLivingCost(); document.getElementById('dash-living').value = '50000'; });
   release();
   const fresh = await page.waitForFunction((t) => !document.getElementById('data-status-items').textContent.includes('更新中') && document.getElementById('dash-net-worth').innerText !== t, first, { timeout: 8000 }).then(() => true, () => false);
   return [
@@ -112,14 +119,14 @@ await flow('全新使用者', async (page) => {
 await flow('總覽：今日和今年、近期交易、快照', async (page) => {
   const moves = await page.locator('#dash-moves').innerText();
   const order = await page.evaluate(() => document.querySelector('.hero-card').compareDocumentPosition(document.getElementById('dash-alerts')) & Node.DOCUMENT_POSITION_FOLLOWING);
-  await page.evaluate(() => setStockNames({ '2330.TW': '台積電' }));
+  await page.evaluate(() => fw.setStockNames({ '2330.TW': '台積電' }));
   await page.locator('#dash-tx-body .sym-name').first().click(); // the name has a title of its own
   await page.waitForSelector('#modal-stock[open]');
   const tip = await page.locator('#tip-bubble').isVisible();
   await page.keyboard.press('Escape');
   await page.locator('#dash-tx').getByRole('button', { name: '看全部' }).click();
   const hash = await page.evaluate(() => location.hash);
-  await page.evaluate(() => goToTab('dashboard'));
+  await page.evaluate(() => fw.goToTab('dashboard'));
   await settled(page);
   await page.locator('#snap-history > summary').click();
   const listed = await page.locator('#snapshot-history .snap-row').count();
@@ -145,10 +152,10 @@ await flow('總覽：今日和今年、近期交易、快照', async (page) => {
 
 await flow('重新讀取失敗', async (page) => {
   await page.evaluate(async () => {
-    const real = window.api;
-    window.api = (url, o) => (url.startsWith('/api/overview') ? Promise.reject(new Error('離線')) : real(url, o));
-    await window.loadDashboard();
-    window.api = real;
+    const real = fw.apiBackend.handle;
+    fw.apiBackend.handle = (url, o) => (url.startsWith('/api/overview') ? Promise.reject(new Error('離線')) : real(url, o));
+    await fw.loadDashboard();
+    fw.apiBackend.handle = real;
   });
   const t = await statusText(page);
   return [
@@ -174,7 +181,7 @@ await flow('更新報價', async (page) => {
 
 await flow('記帳連按兩次儲存', async (page) => {
   const before = await count(page, '/api/expenses');
-  await page.evaluate(() => { window.goToTab('expenses'); window.openExpenseModal(); });
+  await page.evaluate(() => { fw.goToTab('expenses'); fw.openExpenseModal(); });
   await page.fill('#expense-amount', '123');
   await page.locator('#expense-cat-chips .cat-chip').first().click();
   await page.locator('#expense-form .form-actions .btn-primary').dblclick(); // 第二下時按鈕已停用
@@ -183,11 +190,11 @@ await flow('記帳連按兩次儲存', async (page) => {
 });
 
 await flow('選取刪除後復原', async (page) => {
-  await page.evaluate(() => window.goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await page.locator('#exp-card .exp-row').first().waitFor();
   await settled(page);
   const before = await count(page, '/api/expenses');
-  page.on('dialog', (d) => d.accept());
+  await acceptConfirms(page);
   await page.locator('#exp-card .select-btn').click();
   const rows = page.locator('#exp-card .exp-row');
   await rows.nth(0).click();
@@ -206,19 +213,19 @@ await flow('選取刪除後復原', async (page) => {
 });
 
 await flow('清除資料後不能復原', async (page) => {
-  await page.evaluate(() => window.goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await page.locator('#exp-card .exp-row').first().waitFor();
   await settled(page);
-  page.on('dialog', (d) => d.accept());
+  await acceptConfirms(page);
   await page.locator('#exp-card .select-btn').click();
   await page.locator('#exp-card .exp-row').first().click();
   await page.locator('#exp-card .select-delete').click();
   await page.locator('.toast button', { hasText: '復原' }).waitFor();
-  await page.evaluate(() => window.goToTab('settings'));
+  await page.evaluate(() => fw.goToTab('settings'));
   await settled(page);
   await page.locator('.danger-zone .settings-row', { hasText: '清除這台裝置的資料' }).getByRole('button', { name: '清除' }).click();
-  await page.fill('#danger-input', '清除');
-  await page.locator('#danger-ok').click();
+  await page.fill('#confirm-word', '清除');
+  await page.locator('#modal [type=submit]').click();
   await settledCount(page, '/api/expenses', 0);
   await page.locator('.toast button', { hasText: '復原' }).click();
   await page.locator('.toast-error', { hasText: '復原' }).waitFor({ timeout: 10000 }).catch(() => {});
@@ -232,17 +239,17 @@ await flow('清除資料後不能復原', async (page) => {
 
 await flow('清除這台裝置要打字確認', async (page) => {
   const before = await count(page, '/api/expenses');
-  await page.evaluate(() => window.goToTab('settings'));
+  await page.evaluate(() => fw.goToTab('settings'));
   await settled(page);
   await page.locator('.danger-zone .settings-row', { hasText: '清除這台裝置的資料' }).getByRole('button', { name: '清除' }).click();
-  const ok = page.locator('#danger-ok');
-  const open = await page.locator('#modal-danger[open]').count() === 1;
+  const ok = page.locator('#modal [type=submit]');
+  const open = await page.locator('#modal[open]').count() === 1;
   const startDisabled = await ok.isDisabled();
-  await page.fill('#danger-input', '清');
+  await page.fill('#confirm-word', '清');
   const partialDisabled = await ok.isDisabled();
-  await page.fill('#danger-input', '清除');
+  await page.fill('#confirm-word', '清除');
   const enabled = await ok.isEnabled();
-  await page.locator('#modal-danger button', { hasText: '取消' }).click();
+  await page.locator('#modal button', { hasText: '取消' }).click();
   await page.waitForTimeout(200);
   const after = await count(page, '/api/expenses');
   return [
@@ -254,23 +261,23 @@ await flow('清除這台裝置要打字確認', async (page) => {
 });
 
 await flow('清除台股要打字確認', async (page) => {
-  await page.evaluate(() => window.goToTab('settings'));
+  await page.evaluate(() => fw.goToTab('settings'));
   await settled(page);
   const row = page.locator('.danger-zone .settings-row', { hasText: '清除股票交易與持倉' });
   await row.getByRole('radio', { name: '台股', exact: true }).click(); // 分段按鈕（原生 select 藏起來）
   const tradesBefore = await count(page, '/api/transactions');
   await row.getByRole('button', { name: '清除' }).click();
-  await page.waitForSelector('#modal-danger[open]');
-  const body = await page.locator('#danger-body').innerText();
+  await page.waitForSelector('#modal[open]');
+  const body = await page.locator('#modal .modal').innerText();
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   const afterEsc = await count(page, '/api/transactions');
   await row.getByRole('button', { name: '清除' }).click();
-  await page.waitForSelector('#modal-danger[open]');
-  await page.fill('#danger-input', '清除');
-  await page.locator('#danger-ok').click();
-  await until(page, async () => (await window.LocalAPI.handle('/api/stocks', { method: 'GET' })).holdings.every((h) => !h.symbol.endsWith('.TW')));
-  const holdings = await page.evaluate(async () => (await window.LocalAPI.handle('/api/stocks', { method: 'GET' })).holdings);
+  await page.waitForSelector('#modal[open]');
+  await page.fill('#confirm-word', '清除');
+  await page.locator('#modal [type=submit]').click();
+  await until(page, async () => (await fw.handle('/api/stocks', { method: 'GET' })).holdings.every((h) => !h.symbol.endsWith('.TW')));
+  const holdings = await page.evaluate(async () => (await fw.handle('/api/stocks', { method: 'GET' })).holdings);
   return [
     [/\d+ 筆交易/.test(body) && body.includes('美股'), '視窗寫出要刪幾筆、美股不受影響'],
     [afterEsc === tradesBefore, `按 Esc 不刪（${afterEsc} 筆）`],
@@ -285,7 +292,7 @@ await flow('開始使用（新使用者）', async (page) => {
   await card.getByRole('button', { name: '記一筆' }).click();
   const opened = await page.locator('#modal-expense[open]').count() === 1;
   await page.keyboard.press('Escape');
-  await page.evaluate(() => window.goToTab('dashboard'));
+  await page.evaluate(() => fw.goToTab('dashboard'));
   await settled(page);
   await card.getByRole('button', { name: '不用了' }).click();
   await reloadApp(page);
@@ -306,7 +313,7 @@ async function tapNav(page, tab) {
 }
 
 await flow('回到上一頁保留捲動位置', async (page) => {
-  await page.evaluate(() => window.goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await settled(page);
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 1200));
@@ -334,7 +341,7 @@ await flow('每頁有自己的網址，上一頁回上一頁', async (page) => {
   const back = await page.evaluate(() => [location.hash, document.querySelector('#subtab-transactions').classList.contains('active'),
     document.querySelector('.tab-btn.active')?.dataset.tab]);
   await page.reload();
-  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForFunction(() => window.fw);
   await page.waitForTimeout(1200);
   const reloaded = await page.evaluate(() => [location.hash, document.querySelector('#subtab-transactions').classList.contains('active')]);
   await page.goBack();
@@ -365,7 +372,7 @@ await flow('上一頁的捲動位置不被瀏覽器蓋掉；直接開子頁面�
   const again = await scrollY(page);
   await page.goto(page.url().replace(/#.*$/, '') + '#annual');
   await page.reload();
-  await page.waitForFunction(() => window.LocalAPI);
+  await page.waitForFunction(() => window.fw);
   await page.waitForTimeout(1200);
   const back = await page.locator('#tab-annual > .back-link').innerText();
   return [
@@ -376,24 +383,24 @@ await flow('上一頁的捲動位置不被瀏覽器蓋掉；直接開子頁面�
 
 await flow('年度總覽：產生提示詞、存回顧', async (page) => {
   // the fixture only has an ETF payout without its 組成, which isn't counted as 股利所得
-  await page.evaluate((d) => api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '2330.TW', amount: 10000, withheld: 0, date: d }]) }), `${new Date().getFullYear()}-01-02`);
-  await page.evaluate(() => window.goToTab('annual'));
+  await page.evaluate((d) => fw.api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '2330.TW', amount: 10000, withheld: 0, date: d }]) }), `${new Date().getFullYear()}-01-02`);
+  await page.evaluate(() => fw.goToTab('annual'));
   await settled(page);
   await page.waitForFunction(() => document.getElementById('annual-prompt').value.length > 0);
   const prompt = await page.locator('#annual-prompt').inputValue();
   const thisYear = new Date().getFullYear();
   await page.fill('#annual-review', '今年的回覆');
-  await page.evaluate((y) => loadAnnual(y - 1), thisYear);
+  await page.evaluate((y) => fw.loadAnnual(y - 1), thisYear);
   const other = await page.locator('#annual-review').inputValue();
-  await page.evaluate((y) => loadAnnual(y), thisYear);
+  await page.evaluate((y) => fw.loadAnnual(y), thisYear);
   const kept = await page.locator('#annual-review').inputValue();
   await page.fill('#annual-review', '## 一句話總結\n- **存了不少**');
   const paste = await page.locator('#annual-review').isVisible(); // no review yet: the steps are open
   await page.locator('#tab-annual .form-actions .btn-primary').dblclick();
   await page.waitForFunction(() => !document.getElementById('annual-review-delete').hidden && !document.getElementById('annual-make').open, null, { timeout: 10000 }).catch(() => {});
   await page.waitForTimeout(300); // the second tap must not open the steps again
-  const masked = await page.evaluate(() => { togglePrivacy(); const t = document.getElementById('annual-body').innerText; togglePrivacy(); return t; });
-  const saved = await page.evaluate(async () => (await window.LocalAPI.handle('/api/annual/reviews', { method: 'GET' })));
+  const masked = await page.evaluate(() => { const eye = document.querySelector('.privacy-toggle'); eye.click(); const t = document.getElementById('annual-body').innerText; eye.click(); return t; });
+  const saved = await page.evaluate(async () => (await fw.handle('/api/annual/reviews', { method: 'GET' })));
   const html = await page.locator('.annual-review-text').first().innerHTML();
   return [
     [/年度財務回顧/.test(prompt) && !/undefined|NaN/.test(prompt), `提示詞有內容（${prompt.length} 字）`],
@@ -410,7 +417,7 @@ await flow('年度總覽：產生提示詞、存回顧', async (page) => {
 });
 
 await flow('績效頁的交易成本', async (page) => {
-  await page.evaluate(() => window.goToTab('stocks', 'performance'));
+  await page.evaluate(() => fw.goToTab('stocks', 'performance'));
   await settled(page);
   await page.waitForFunction(() => !/載入中/.test(document.getElementById('costs-body').textContent), null, { timeout: 15000 });
   const text = await page.locator('#costs-card').innerText();
@@ -421,7 +428,7 @@ await flow('績效頁的交易成本', async (page) => {
 });
 
 await flow('績效頁：期間和市場管整頁', async (page) => {
-  await page.evaluate(() => window.goToTab('stocks', 'performance'));
+  await page.evaluate(() => fw.goToTab('stocks', 'performance'));
   await settled(page);
   await page.waitForFunction(() => document.getElementById('perf-twr').textContent !== '--', null, { timeout: 15000 });
   const tab = page.locator('#subtab-performance');
@@ -438,9 +445,14 @@ await flow('績效頁：期間和市場管整頁', async (page) => {
   await page.locator('#chart-perf', { hasText: '累計已實現' }).waitFor({ timeout: 10000 }).catch(() => {}); // the chart is drawn after the numbers
   const note = await text('#chart-perf');
   // 沒有交易時，走勢的按鈕還在：按了不能出錯（JS 錯誤由 flow 檢查）
-  await page.evaluate(() => { _perfData = { periods: [] }; showNoPerf('沒有'); });
+  await page.evaluate(async () => { // the page as it is without trades
+    const real = fw.apiBackend.handle;
+    fw.apiBackend.handle = (url, o) => (url.startsWith('/api/stocks/performance') ? Promise.resolve({ periods: [] }) : real(url, o));
+    fw.invalidatePerf();
+    try { await fw.loadPerformance(); } finally { fw.apiBackend.handle = real; }
+  });
   await tab.getByRole('radio', { name: '市值' }).click();
-  await page.evaluate(() => { invalidatePerf(); return loadPerformance(); });
+  await page.evaluate(() => { fw.invalidatePerf(); return fw.loadPerformance(); });
   const all = await tab.innerText();
   return [
     [before !== tw && heat === '台股', `選台股，賺賠和月報酬都跟著換（${before} → ${tw}）`],
@@ -452,7 +464,7 @@ await flow('績效頁：期間和市場管整頁', async (page) => {
 }, { width: 390, touch: true });
 
 await flow('股利頁接下來的股利（離線）', async (page) => {
-  await page.evaluate(() => window.goToTab('stocks', 'dividends'));
+  await page.evaluate(() => fw.goToTab('stocks', 'dividends'));
   await settled(page);
   await page.waitForFunction(() => !/載入中/.test(document.getElementById('div-fc-hint').textContent), null, { timeout: 15000 });
   const text = await page.locator('#div-fc-card').innerText();
@@ -471,7 +483,7 @@ await flow('股利頁接下來的股利是時間軸', async (page) => {
     const dividends = Object.fromEntries(days.map((n) => [day(n), { amount: 5, date: day(n) }]));
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ chart: { result: [{ events: { dividends } }] } }) });
   });
-  await page.evaluate(() => window.goToTab('stocks', 'dividends'));
+  await page.evaluate(() => fw.goToTab('stocks', 'dividends'));
   await settled(page);
   await page.locator('#div-fc-rows .fc-item').first().waitFor({ timeout: 15000 }).catch(() => {});
   const text = await page.locator('#div-fc-rows').innerText();
@@ -488,7 +500,7 @@ await flow('待記錄的股利：自動比對、略過、放回來、記下', as
     const dividends = Object.fromEntries(days.map((n) => [sec(n), { amount: 5, date: sec(n) }]));
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ chart: { result: [{ events: { dividends } }] } }) });
   });
-  await page.evaluate(() => goToTab('stocks', 'dividends'));
+  await page.evaluate(() => fw.goToTab('stocks', 'dividends'));
   await settled(page);
   const rows = page.locator('#div-suggest-body tr');
   const hint = page.locator('#div-todo-hint');
@@ -529,8 +541,8 @@ await flow('股利紀錄的單次殖利率，對不到的可以補除息日', as
       : { meta: { gmtoffset: 28800 }, timestamp: days, indicators: { quote: [{ close: days.map(() => 400) }] } };
     route.fulfill({ contentType: 'application/json', body: JSON.stringify({ chart: { result: [result] } }) });
   });
-  await page.evaluate((date) => api('/api/dividends', { method: 'POST', body: JSON.stringify({ symbol: '2330.TW', amount: 7, withheld: 0, date }) }), iso(-15));
-  await page.evaluate(() => goToTab('stocks', 'dividends'));
+  await page.evaluate((date) => fw.api('/api/dividends', { method: 'POST', body: JSON.stringify({ symbol: '2330.TW', amount: 7, withheld: 0, date }) }), iso(-15));
+  await page.evaluate(() => fw.goToTab('stocks', 'dividends'));
   await settled(page);
   const row = page.locator('#div-body tr', { hasText: iso(-15) });
   await row.locator('button', { hasText: '補除息日' }).click({ timeout: 15000 });
@@ -546,8 +558,8 @@ await flow('股利紀錄的單次殖利率，對不到的可以補除息日', as
 
 await flow('AI 查 ETF 組成', async (page) => {
   const date = `${new Date().getFullYear()}-01-02`;
-  await page.evaluate((d) => api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '0050.TW', amount: 500000, withheld: 0, date: d, ex_date: d }]) }), date);
-  await page.evaluate(() => goToTab('stocks', 'dividends'));
+  await page.evaluate((d) => fw.api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '0050.TW', amount: 500000, withheld: 0, date: d, ex_date: d }]) }), date);
+  await page.evaluate(() => fw.goToTab('stocks', 'dividends'));
   const flagged = await page.locator('#div-body', { hasText: '待核對' }).waitFor({ timeout: 15000 }).then(() => true, () => false);
   await settled(page);
   await page.locator('#div-mix-btn').click();
@@ -570,7 +582,7 @@ await flow('AI 查 ETF 組成', async (page) => {
 });
 
 await flow('股票子分類', async (page) => {
-  await page.evaluate(() => goToTab('stocks', 'realized'));
+  await page.evaluate(() => fw.goToTab('stocks', 'realized'));
   await settled(page);
   await page.waitForFunction(() => document.getElementById('rpl-total').textContent !== '--', null, { timeout: 15000 });
   const labels = await page.locator('[data-tour="stock-subtabs"] .sub-tab-btn').allInnerTexts();
@@ -592,7 +604,7 @@ const fakeFunds = (page) => page.context().route((u) => u.href.includes('/v10/fi
 
 await flow('分析頁：拆開 ETF、大跌', async (page) => {
   await fakeFunds(page);
-  await page.evaluate(() => goToTab('stocks', 'portfolio'));
+  await page.evaluate(() => fw.goToTab('stocks', 'portfolio'));
   await settled(page);
   await page.waitForFunction(() => /已拆開 ETF/.test(document.getElementById('pf-top-sub').textContent), null, { timeout: 15000 });
   const tab = page.locator('#subtab-portfolio');
@@ -601,7 +613,7 @@ await flow('分析頁：拆開 ETF、大跌', async (page) => {
   const all = await pick('拆開 ETF');
   const etf = await pick('只看 ETF');
   // 2330 直接 800 × 1050，加上 0050（2000 × 140）裡的 60%
-  const tsmc = await page.evaluate(() => _lt.rows.find((r) => r.key === '2330.TW').value);
+  const tsmc = await page.evaluate(() => fw.lookthrough().rows.find((r) => r.key === '2330.TW').value);
   const whole = await tab.innerText();
   await reloadApp(page);
   const kept = await page.locator('#dist-mode').inputValue();
@@ -620,7 +632,7 @@ await flow('分析頁：拆開 ETF、大跌', async (page) => {
 }, { width: 390, touch: true });
 
 await flow('分析頁：查不到 ETF 成分股', async (page) => {
-  await page.evaluate(() => goToTab('stocks', 'portfolio'));
+  await page.evaluate(() => fw.goToTab('stocks', 'portfolio'));
   await settled(page);
   await page.locator('#subtab-portfolio').getByRole('radio', { name: '只看 ETF' }).click();
   await page.waitForFunction(() => /查不到/.test(document.getElementById('dist-rows').textContent), null, { timeout: 15000 });
@@ -640,7 +652,7 @@ const realizedData = {
 };
 
 await flow('損益頁：市場、年度、排序、點一檔', async (page) => {
-  await page.evaluate(() => goToTab('stocks', 'realized'));
+  await page.evaluate(() => fw.goToTab('stocks', 'realized'));
   await settled(page);
   await page.locator('.rpl-year').first().waitFor();
   const tab = page.locator('#subtab-realized');
@@ -674,7 +686,7 @@ await flow('損益頁：市場、年度、排序、點一檔', async (page) => {
 }, { width: 390, touch: true, data: realizedData });
 
 await flow('交易頁：每年合計、搜尋、補登台股代號、選取', async (page) => {
-  await page.evaluate(() => goToTab('stocks', 'transactions'));
+  await page.evaluate(() => fw.goToTab('stocks', 'transactions'));
   await settled(page);
   await page.waitForSelector('#tx-body tr[data-sel]');
   const years = await page.locator('#tx-body .tx-year').allInnerTexts();
@@ -684,7 +696,7 @@ await flow('交易頁：每年合計、搜尋、補登台股代號、選取', as
   const sells = await page.locator('#tx-body tr[data-sel]').count();
   const summary = await page.locator('#tx-search-summary').innerText();
   await page.fill('#tx-search', '');
-  await page.evaluate(() => window.openTxModal());
+  await page.evaluate(() => fw.openTxModal());
   const feesHidden = !(await page.locator('#tx-fees').isVisible());
   await page.fill('#tx-form [name=symbol]', 'AAPL');
   const feesForUS = await page.locator('#tx-fees').isVisible();
@@ -701,12 +713,12 @@ await flow('交易頁：每年合計、搜尋、補登台股代號、選取', as
   const preview = await page.locator('#tx-amount').innerText();
   await page.locator('#tx-form').evaluate((f) => f.requestSubmit());
   await page.waitForSelector('#modal-tx[open]', { state: 'detached' });
-  const added = await page.evaluate(async () => (await window.LocalAPI.handle('/api/transactions', { method: 'GET' })).sort((a, b) => b.id - a.id)[0]);
+  const added = await page.evaluate(async () => (await fw.handle('/api/transactions', { method: 'GET' })).sort((a, b) => b.id - a.id)[0]);
   await page.locator('#tx-card .select-btn').click();
   await page.locator('#tx-body tr[data-sel]').first().click();
   const picked = await page.locator('#tx-body tr.selected').count();
   const opened = await page.locator('#modal-tx[open]').count();
-  await page.evaluate(() => goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await settled(page);
   await page.fill('#exp-search', '沒有這種東西');
   const none = page.locator('#exp-search-summary', { hasText: '找到 0 筆' });
@@ -725,13 +737,13 @@ await flow('交易頁：每年合計、搜尋、補登台股代號、選取', as
 });
 
 await flow('持倉：排序、點一檔看細節', async (page) => {
-  await page.evaluate(() => goToTab('stocks', 'holdings'));
+  await page.evaluate(() => fw.goToTab('stocks', 'holdings'));
   await settled(page);
   const row = page.locator('#holdings-body tr[data-symbol]');
   await row.first().waitFor();
   const names = () => row.evaluateAll((rs) => rs.map((r) => r.dataset.symbol));
   const expected = (field) => page.evaluate(async (f) => {
-    const d = await window.LocalAPI.handle('/api/stocks', { method: 'GET' });
+    const d = await fw.handle('/api/stocks', { method: 'GET' });
     return d.markets.flatMap((m) => d.holdings.filter((h) => h.market === m.market).sort((a, b) => b[f] - a[f]).map((h) => h.symbol));
   }, field);
   const same = async (field) => String(await names()) === String(await expected(field));
@@ -759,7 +771,7 @@ await flow('持倉：排序、點一檔看細節', async (page) => {
 }, { width: 390, touch: true });
 
 await flow('收支頁：上月同期、點分類看明細、篩選', async (page) => {
-  await page.evaluate(() => goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await page.waitForSelector('#exp-cat-list .cat-row');
   await settled(page);
   const thisMonth = await page.locator('#exp-sum-expense-sub').innerText();
@@ -808,7 +820,7 @@ await flow('每月固定提醒', async (page) => {
 });
 
 await flow('底部分頁列縮成小圓', async (page) => {
-  await page.evaluate(() => window.goToTab('settings')); // not the first tab: the hidden ones sit before it
+  await page.evaluate(() => fw.goToTab('settings')); // not the first tab: the hidden ones sit before it
   await settled(page);
   await page.waitForTimeout(600);
   await page.mouse.wheel(0, 1500);
@@ -829,7 +841,7 @@ await flow('鍵盤操作', async (page) => {
     const cs = getComputedStyle(el);
     return { tag: el.tagName, text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 10), ring: cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) >= 2 };
   });
-  await page.evaluate(() => { window.goToTab('expenses'); window.openExpenseModal(); });
+  await page.evaluate(() => { fw.goToTab('expenses'); fw.openExpenseModal(); });
   await page.waitForSelector('#modal-expense[open]');
   await page.keyboard.press('Escape');
   const closed = await page.locator('#modal-expense[open]').count() === 0;
@@ -842,7 +854,7 @@ await flow('鍵盤操作', async (page) => {
 const promptReady = (page) => page.waitForFunction(() => document.getElementById('ai-prompt').value, null, { timeout: 20000 });
 
 await flow('AI 分析', async (page) => {
-  await page.evaluate(() => window.goToTab('llm'));
+  await page.evaluate(() => fw.goToTab('llm'));
   await settled(page);
   await promptReady(page);
   const prompt = () => page.locator('#ai-prompt').inputValue();
@@ -877,17 +889,17 @@ await flow('AI 分析', async (page) => {
 });
 
 await flow('AI 匯入', async (page) => {
-  await page.evaluate(() => window.goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await settled(page);
   const before = await count(page, '/api/expenses');
-  await page.evaluate(() => window.openAIImport('expenses'));
+  await page.evaluate(() => fw.openAIImport('expenses'));
   await page.waitForSelector('#ai-import-steps:not([hidden])');
   const ticked = await page.$$eval('#ai-import-kinds input:checked', (l) => l.map((c) => c.value).join());
   const back = await page.locator('#tab-import .back-link').innerText();
   const reply = '```json\n{"expenses":[{"date":"2026-01-03","type":"expense","category":"交通","amount":123,"note":"流程測試"}]}\n```';
   await page.evaluate((text) => { // a real paste: the event comes before the text is in
     const box = document.getElementById('ai-import-text');
-    box.dispatchEvent(new Event('paste'));
+    box.dispatchEvent(new Event('paste', { bubbles: true }));
     box.value = text;
   }, reply);
   const confirm = page.locator('#ai-import-preview .btn-primary');
@@ -912,8 +924,8 @@ await flow('AI 匯入', async (page) => {
 });
 
 await flow('設定', async (page) => {
-  page.on('dialog', (d) => d.accept());
-  await page.evaluate(() => window.goToTab('settings'));
+  await acceptConfirms(page);
+  await page.evaluate(() => fw.goToTab('settings'));
   await settled(page);
   const checks = page.locator('#data-check-list');
   await checks.getByText('項沒問題').waitFor({ timeout: 20000 });
@@ -927,7 +939,7 @@ await flow('設定', async (page) => {
   await page.locator('#other-list', { hasText: '車子' }).waitFor();
   const other = [await page.locator('#other-list').innerText(), await page.locator('#other-form').isHidden(), await page.locator('#other-include-row').isVisible()];
   // 起算日: a year being typed isn't saved, the finished date is
-  const start = () => page.evaluate(async () => (await api('/api/settings')).perf_start_date || '');
+  const start = () => page.evaluate(async () => (await fw.api('/api/settings')).perf_start_date || '');
   await page.fill('#perf-start-date', '0202-03-04');
   await page.waitForTimeout(1000);
   const half = await start();
@@ -938,16 +950,16 @@ await flow('設定', async (page) => {
   await page.locator('#tab-settings').getByRole('radio', { name: '大', exact: true }).click();
   await page.locator('#tab-settings').getByRole('radio', { name: '紅漲綠跌' }).click();
   await reloadApp(page);
-  const look = await page.evaluate(() => [document.documentElement.classList.contains('font-l'), document.documentElement.dataset.updown].join());
+  const look = await page.evaluate(() => [document.documentElement.dataset.font === 'l', document.documentElement.dataset.updown].join());
   // 備份 → 還原
   const before = await count(page, '/api/expenses');
   const [file] = await Promise.all([page.waitForEvent('download'), page.locator('#tab-settings').getByRole('button', { name: '下載', exact: true }).click()]);
   const path = await file.path();
-  await page.evaluate(async () => { const [e] = await api('/api/expenses'); await api(`/api/expenses/${e.id}`, { method: 'DELETE' }); });
+  await page.evaluate(async () => { const [e] = await fw.api('/api/expenses'); await fw.api(`/api/expenses/${e.id}`, { method: 'DELETE' }); });
   await page.setInputFiles('#backup-file', { name: 'backup.json', mimeType: 'application/json', buffer: await readFile(path) });
   await page.getByRole('button', { name: '還原勾選的類別' }).click();
-  await page.fill('#danger-input', '還原');
-  await page.locator('#danger-ok').click();
+  await page.fill('#confirm-word', '還原');
+  await page.locator('#modal [type=submit]').click();
   const after = await settledCount(page, '/api/expenses', before);
   await page.setInputFiles('#backup-file', { name: 'x.json', mimeType: 'application/json', buffer: Buffer.from('oops') });
   await page.locator('#backup-preview', { hasText: '備份檔' }).waitFor({ timeout: 10000 }).catch(() => {});
@@ -974,7 +986,7 @@ function withCloses() {
 }
 
 await flow('走勢圖：滑動看數字、放大、點名稱隱藏；每月長條可以點', async (page) => {
-  await page.waitForFunction(() => _charts.get('chart-asset-trend')?.spec.dates.length > 100); // 每月快照先頂著，等每天的資料
+  await page.waitForFunction(() => fw.charts.get('chart-asset-trend')?.spec.dates.length > 100); // 每月快照先頂著，等每天的資料
   const read = (id) => page.locator(`#${id} .chart-read`).innerText();
   const last = await read('chart-asset-trend');
   const all = page.locator('#chart-asset-trend .chart-all');
@@ -995,15 +1007,15 @@ await flow('走勢圖：滑動看數字、放大、點名稱隱藏；每月長�
   await all.waitFor({ state: 'hidden' });
   await page.touchscreen.tap(3, box.y - 100);
   const back = await read('chart-asset-trend');
-  await page.evaluate(() => window.goToTab('stocks', 'performance'));
+  await page.evaluate(() => fw.goToTab('stocks', 'performance'));
   await settled(page);
   const tw = page.locator('#chart-perf button[data-line="台股"]');
   await tw.tap();
   const off = await tw.getAttribute('aria-pressed');
-  await page.evaluate(() => renderPerf());
+  await page.evaluate(() => fw.renderPerf());
   await page.getByRole('radio', { name: '報酬率' }).waitFor();
   const still = await tw.getAttribute('aria-pressed');
-  await page.evaluate(() => window.goToTab('expenses'));
+  await page.evaluate(() => fw.goToTab('expenses'));
   await settled(page);
   await page.locator('#chart-exp-monthly [data-month="1"]').tap();
   const month = await page.locator('#exp-month-filter').inputValue();
@@ -1017,15 +1029,15 @@ await flow('走勢圖：滑動看數字、放大、點名稱隱藏；每月長�
 }, { width: 390, touch: true });
 
 await flow('個股的走勢圖：買賣點、均價', async (page) => {
-  await page.evaluate(() => openStockModal('2330.TW'));
-  await page.waitForFunction(() => _charts.get('chart-stock')?.spec);
+  await page.evaluate(() => fw.openStockModal('2330.TW'));
+  await page.waitForFunction(() => fw.charts.get('chart-stock')?.spec);
   await page.evaluate(() => document.getElementById('stock-modal-chart').scrollIntoView({ block: 'center', behavior: 'instant' }));
   const box = await page.locator('#chart-stock .chart-plot').boundingBox();
-  const x = await page.evaluate(() => { const c = _charts.get('chart-stock'); return c.time.logicalToCoordinate(c.spec.marks.find((m) => m.shape === 'down').i); });
+  const x = await page.evaluate(() => { const c = fw.charts.get('chart-stock'); return c.time.logicalToCoordinate(c.spec.marks.find((m) => m.shape === 'down').i); });
   await page.touchscreen.tap(box.x + x - 5, box.y + 80); // a finger next to the arrow
   const read = await page.locator('#chart-stock .chart-read').innerText();
   const unknown = page.locator('#stock-modal-chart');
-  await page.evaluate(() => { closeModal('modal-stock'); return openStockModal('9999.TW'); });
+  await page.evaluate(() => { fw.closeModal('modal-stock'); return fw.openStockModal('9999.TW'); });
   await unknown.waitFor({ state: 'hidden' });
   return [
     [/賣 200 股 @ NT\$950/.test(read), `點箭頭附近，寫出那筆交易（${read.replace(/\s+/g, ' ').slice(0, 40)}）`],
@@ -1039,10 +1051,10 @@ await flow('收支：常用項目、每日收支月曆', async (page) => {
   await page.evaluate(async () => {
     for (let n = 0; n < 5; n++) {
       for (const [note, amount] of [['早餐', 60], ['午餐', 100 + n]]) {
-        await api('/api/expenses', { method: 'POST', body: JSON.stringify({ type: 'expense', amount, currency: 'TWD', category: '飲食', date: daysAgoStr(n), note }) });
+        await fw.api('/api/expenses', { method: 'POST', body: JSON.stringify({ type: 'expense', amount, currency: 'TWD', category: '飲食', date: fw.daysAgoStr(n), note }) });
       }
     }
-    goToTab('expenses');
+    fw.goToTab('expenses');
   });
   const before = await count(page, '/api/expenses');
   await page.locator('#exp-cal .cal-day').first().waitFor();
@@ -1054,15 +1066,15 @@ await flow('收支：常用項目、每日收支月曆', async (page) => {
   await page.locator('#exp-cal-add').tap();
   const chips = page.locator('#expense-usual-chips .cat-chip');
   await chips.filter({ hasText: '午餐' }).tap();
-  const lunch = await page.evaluate(() => [expField('amount').value, expField('note').value, document.activeElement.id].join());
+  const lunch = await page.evaluate(() => [fw.expField('amount').value, fw.expField('note').value, document.activeElement.id].join());
   await chips.filter({ hasText: '早餐' }).tap();
-  const breakfast = await page.evaluate(() => [expField('amount').value, expField('note').value, chosenCategory(), expField('date').value === todayStr()].join());
+  const breakfast = await page.evaluate(() => [fw.expField('amount').value, fw.expField('note').value, fw.chosenCategory(), fw.expField('date').value === fw.todayStr()].join());
   await page.locator('#expense-form .form-actions [type=submit]').first().tap();
   await page.waitForFunction(() => document.querySelectorAll('#exp-cal-detail .exp-row').length >= 3);
   const after = await count(page, '/api/expenses');
   await page.locator('#exp-cal-detail .exp-row').first().tap();
   const editing = await page.locator('#expense-usual').isHidden();
-  await page.evaluate(() => { closeModal('modal-expense'); document.getElementById('exp-month-filter').value = '0'; renderExpensePage(); });
+  await page.evaluate(() => { fw.closeModal('modal-expense'); document.getElementById('exp-month-filter').value = '0'; fw.renderExpensePage(); });
   return [
     [/早餐/.test(listed) && /午餐/.test(listed), '點月曆的一天，下面列出那天的紀錄'],
     [lunch === ',午餐,expense-amount', '金額不固定的：填好備註，游標停在金額'],
@@ -1074,12 +1086,12 @@ await flow('收支：常用項目、每日收支月曆', async (page) => {
 }, { width: 390, touch: true });
 
 await flow('代管帳戶', async (page) => {
-  page.on('dialog', (d) => d.accept());
-  await page.evaluate(() => window.goToTab('managed'));
+  await acceptConfirms(page);
+  await page.evaluate(() => fw.goToTab('managed'));
   await settled(page);
   const view = page.locator('#tab-managed');
   await page.locator('#mng-chart-box').waitFor({ timeout: 20000 });
-  const get = (path) => page.evaluate((p) => api(`/api/managed/accounts/${p}`), path);
+  const get = (path) => page.evaluate((p) => fw.api(`/api/managed/accounts/${p}`), path);
   const [s, h] = [await get('1/summary'), await get('1/history')];
   const noButton = await view.getByText('記錄當前快照').count();
   const old = await page.locator('#mng-snapshots-card summary').innerText();
@@ -1115,11 +1127,11 @@ await flow('代管帳戶', async (page) => {
   const empty = await page.locator('#mng-chart-note').innerText();
   await view.getByRole('button', { name: '編輯帳戶' }).click();
   await page.locator('#managed-account-delete-btn').click();
-  await page.fill('#danger-input', '刪除');
-  await page.locator('#danger-ok').click();
+  await page.fill('#confirm-word', '刪除');
+  await page.locator('#modal [type=submit]').click();
   await page.waitForFunction(() => document.getElementById('mng-title').textContent.includes('弟弟'));
   // the trade window is your own again afterwards
-  await page.evaluate(() => { window.goToTab('stocks', 'transactions'); openTxModal(); });
+  await page.evaluate(() => { fw.goToTab('stocks', 'transactions'); fw.openTxModal(); });
   const ownTitle = await page.locator('#tx-modal-title').innerText();
   return [
     [noButton === 0 && old.includes('1 筆'), `不用手動記快照，以前記的還在（${old.trim()}）`],
@@ -1128,7 +1140,7 @@ await flow('代管帳戶', async (page) => {
     [await count(page, '/api/transactions') === own && ownTitle === '補登交易', '自己的交易不受影響'],
     [Math.round(total - s.total_value_twd) === 1500, '存入可以打算式，總價值跟著變'],
     [empty.includes('明天'), `剛開的帳戶說明走勢什麼時候會有（${empty}）`],
-    [(await page.evaluate(() => api('/api/managed/accounts'))).length === 1, '刪除帳戶要打字確認，只刪那一個'],
+    [(await page.evaluate(() => fw.api('/api/managed/accounts'))).length === 1, '刪除帳戶要打字確認，只刪那一個'],
   ];
 });
 

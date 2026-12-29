@@ -1,6 +1,6 @@
 // Net-worth snapshots.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, refreshAndPersistRate, cmp, storedUSDTWDRate, tradeCash } from './util.js';
 import { amountField } from './amount.js';

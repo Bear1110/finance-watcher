@@ -1,7 +1,7 @@
 // 單次殖利率: what each payout was worth against the close before its ex-date. Worked out when shown,
 // never written to a record. (Not in dividends.js: the closes come from twr.js, which imports that.)
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import {

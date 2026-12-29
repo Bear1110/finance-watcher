@@ -1,6 +1,14 @@
 // 股票 › 績效：最上面選期間和市場，整頁跟著變（renderPerf）。總覽的投資績效、淨資產走勢也用 getPerf。
 
-let _perfData = null;
+import { onAction } from '../ui/actions.js';
+import { PCT_AXIS, THEME, chartLine, cssVar, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
+import { fillSegments } from '../ui/controls.js';
+import { api, escapeAttr, escapeHtml, fact, fmtPL, fmtPct, fmtTWD, fmtWan, fullDate, plClass, plSpan, setStat, signedWan } from '../ui/core.js';
+
+import { MARKET_LABEL, symCode } from '../ui/stocks.js';
+import { onRowOpen } from '../ui.js';
+
+export let _perfData = null;
 let _perfPromise = null;
 let _perfAt = 0; // when _perfPromise was started
 let _xirr = {}; // /api/stocks/xirr
@@ -18,7 +26,7 @@ function perfRows() {
 }
 
 /** /api/stocks/performance, shared until data changes (invalidatePerf) or it is over 5 minutes old (today's quotes). */
-function getPerf() {
+export function getPerf() {
   if (Date.now() - _perfAt > 5 * 60 * 1000) invalidatePerf();
   if (!_perfPromise) _perfAt = Date.now();
   _perfPromise ||= api('/api/stocks/performance')
@@ -27,14 +35,15 @@ function getPerf() {
   return _perfPromise;
 }
 
-/** Called by main.js on every data change. */
-function invalidatePerf() {
+/** Called by main.js on every data change, and after 更新報價 (ui/stocks.js refreshQuotes). */
+export function invalidatePerf() {
   _perfPromise = null;
   _perfData = null;
 }
+document.addEventListener('quotesrefreshed', () => invalidatePerf());
 
 /** Why the performance couldn't be worked out; 503 = no Yahoo proxy configured, its message says where to set one. */
-const perfErrorText = (err) => (err.status === 503 ? err.message : '無法計算績效');
+export const perfErrorText = (err) => (err.status === 503 ? err.message : '無法計算績效');
 
 const perfPick = (name) => document.getElementById(`perf-${name}`).value;
 /** The chosen period's numbers; undefined until loaded, or with no trades. */
@@ -46,7 +55,7 @@ function fillPerfSelect(name, options, first) {
   fillSegments(sel, options, sel.value || first);
 }
 
-async function loadXirr() {
+export async function loadXirr() {
   _xirr = await api('/api/stocks/xirr').catch(() => ({})); // leaves the number at --
   renderXirr();
 }
@@ -58,7 +67,7 @@ function renderXirr() {
     r?.xirr == null ? '' : `從 ${fullDate(r.first_date)} 起${r.span_days < 365 ? '，不足一年僅供參考' : ''}`);
 }
 
-async function loadPerformance() {
+export async function loadPerformance() {
   let data;
   try {
     data = await getPerf();
@@ -98,7 +107,7 @@ function showNoPerf(why) {
 }
 
 /** Everything that follows the period, market and benchmark at the top. */
-function renderPerf() {
+export function renderPerf() {
   const p = perfPeriod();
   if (!p) return;
   const r = p.markets[perfPick('seg')];
@@ -144,7 +153,7 @@ function renderPerfTable() {
   }).join('');
 }
 
-function initPerf() {
+export function initPerf() {
   onRowOpen(document.getElementById('perf-body'), key => {
     document.getElementById('perf-period').value = key;
     renderPerf();
@@ -153,7 +162,7 @@ function initPerf() {
 }
 
 /** Benchmark line colors (the first one is the one compared by default). */
-const BENCH_COLORS = ['#c3cede', THEME['lt-1'], THEME['lt-3']];
+const BENCH_COLORS = [THEME['bench-0'], THEME['lt-1'], THEME['lt-3']];
 
 /** 走勢 of the chosen period and market: return against the benchmark, market value against cost, or profit. */
 function renderPerfChart() {
@@ -283,3 +292,10 @@ function renderCosts(data, error) {
   </tr>`).join('');
   foot.textContent = `${rows.length} 年合計 ${fmtTWD(data.costs.total)}`;
 }
+
+// 這個檔的 data-action 等（js/ui/actions.js）
+onAction({
+  'render-perf': () => renderPerf(),
+  'render-perf-chart': () => renderPerfChart(),
+  'perf-bench': (el) => onPerfBench(el),
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as db from '../js/server/db.js';
+import * as db from '../js/db.js';
 import { getProfile, updateProfile, missing } from '../js/server/profile.js';
 import { generateFinancialPrompt } from '../js/server/llm.js';
 

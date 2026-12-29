@@ -1,5 +1,8 @@
 // 表單共用：金額欄位打算式、防連按、把資料填進表單。
 
+import { calcInfo } from '../server/amount.js';
+import { api, fmtNum, toast } from './core.js';
+
 /**
  * Money fields that take a typed sum (`<input data-calc>`, e.g. 120000+35000-500): the result shows
  * under the field as you type, and the form won't submit an unreadable or negative one. The sum is
@@ -44,19 +47,13 @@ function calcParts(input) {
   return { ops, out };
 }
 
-/** calcInfo of a field's text (plain numbers only if amount.js didn't load). */
-function calcOf(raw) {
-  if (window.calcInfo) return window.calcInfo(raw);
-  const n = raw ? Number(raw) : NaN;
-  return { value: Number.isFinite(n) ? n : null, sum: false, open: false };
-}
-
-/** typing: still in the field, so a trailing operator (the next term is coming) isn't shown as an error yet. */
+/** The live result uses js/server/amount.js's calcInfo, the same as the save.
+ * typing: still in the field, so a trailing operator (the next term is coming) isn't shown as an error yet. */
 function updateCalcInput(input, typing = false) {
   const { out } = calcParts(input);
   const raw = input.value.trim();
-  const c = calcOf(raw);
-  const negative = c.value < 0 && c.value !== calcOf(input.dataset.stored).value; // as filled in (an old negative balance) is fine
+  const c = calcInfo(raw);
+  const negative = c.value < 0 && c.value !== calcInfo(input.dataset.stored).value; // as filled in (an old negative balance) is fine
   const err = !raw ? '' : c.value == null ? '看不懂這個算式：只能用數字和 + − × ÷（千分位逗號要三位一組）' : negative ? '不能是負數' : '';
   input.setCustomValidity(err); // still blocks saving while typing
   const quiet = typing && c.open;
@@ -70,20 +67,20 @@ function updateCalcInput(input, typing = false) {
  * the stored value, which can be saved again as it is even when negative (the server's amountField
  * allows the same).
  */
-const refreshCalcInputs = (root) => root.querySelectorAll('input[data-calc]').forEach((i) => {
+export const refreshCalcInputs = (root) => root.querySelectorAll('input[data-calc]').forEach((i) => {
   i.dataset.stored = i.value.trim();
   updateCalcInput(i);
 });
 
 /** A calc field's number for the page's own hints (NaN when empty or unreadable). */
-const calcValue = (input) => calcOf(input.value.trim()).value ?? NaN;
+export const calcValue = (input) => calcInfo(input.value.trim()).value ?? NaN;
 
 /** The markup only says data-calc: text (a sum isn't a number), number pad on phones, no autofill. Rows drawn by code call it too. */
-function setupCalcInputs(root) {
+export function setupCalcInputs(root) {
   for (const i of root.querySelectorAll('input[data-calc]')) Object.assign(i, { type: 'text', inputMode: 'decimal', autocomplete: 'off' });
 }
 
-function initCalcInputs() {
+export function initCalcInputs() {
   setupCalcInputs(document);
   const isCalc = (e) => e.target.matches?.('input[data-calc]');
   document.addEventListener('input', (e) => { if (isCalc(e)) updateCalcInput(e.target, true); });
@@ -105,64 +102,8 @@ function initCalcInputs() {
   document.addEventListener('reset', (e) => setTimeout(() => refreshCalcInputs(e.target)));
 }
 
-/**
- * A double tap on a save button: when the save is done before the second tap, that tap would land on
- * whatever moved under the finger (年度回顧: it opened 請 AI 重寫 again). A click on the same spot
- * within half a second of the one that started a save does nothing.
- */
-let _tap = null; // the last click by hand { x, y, t, saved }: `saved` when it started a save
-document.addEventListener('click', (e) => {
-  if (!e.detail) return; // the keyboard, or a script
-  if (_tap?.saved && e.timeStamp - _tap.t < 500 && Math.hypot(e.clientX - _tap.x, e.clientY - _tap.y) < 10) {
-    e.preventDefault();
-    e.stopPropagation();
-    return;
-  }
-  _tap = { x: e.clientX, y: e.clientY, t: e.timeStamp, saved: false };
-}, true);
-
-/** Busy look for a button that started a save: can't be pressed again, a spinner in place of its icon. */
-function setBusy(btn, on) {
-  if (on && _tap) _tap.saved = true;
-  btn.disabled = on;
-  if (on) btn.setAttribute('aria-busy', 'true'); else btn.removeAttribute('aria-busy');
-  if (on) btn.insertAdjacentHTML('afterbegin', '<span class="spinner" aria-hidden="true"></span>');
-  else btn.querySelector(':scope > .spinner')?.remove();
-}
-
-/** Runs fn with btn busy (a second press while it runs does nothing). */
-async function withBusy(btn, fn) {
-  if (btn.disabled) return undefined;
-  setBusy(btn, true);
-  try {
-    return await fn();
-  } finally {
-    setBusy(btn, false);
-  }
-}
-
-/**
- * Every form that writes records goes through here (onsubmit="return guardSubmit(event, submitX)"):
- * while one save is still running the form ignores more submits (a double tap on 儲存, Enter twice,
- * the ＋−×÷ row's 儲存 right after the footer one), and its save buttons show they're busy.
- */
-function guardSubmit(e, fn) {
-  const form = e.target;
-  if (form.dataset.busy) { e.preventDefault(); return false; }
-  form.dataset.busy = '1';
-  const buttons = [...form.querySelectorAll('[type=submit], .calc-save'), ...(form.id ? document.querySelectorAll(`[type=submit][form="${form.id}"]`) : [])];
-  for (const b of buttons) setBusy(b, true);
-  let result;
-  try { result = fn(e); } catch (err) { result = Promise.reject(err); } // fn calls e.preventDefault() first, synchronously
-  Promise.resolve(result).catch((err) => showToast('儲存失敗: ' + err.message, 'error')).finally(() => {
-    delete form.dataset.busy;
-    for (const b of buttons) setBusy(b, false);
-  });
-  return false;
-}
-
 /** Set named form fields (checkboxes take a boolean); keys with no field (a record's id…) are skipped. */
-function fillForm(form, values) {
+export function fillForm(form, values) {
   Object.entries(values).forEach(([name, v]) => {
     const el = form.querySelector(`[name="${name}"]`);
     if (!el) return;
@@ -173,13 +114,13 @@ function fillForm(form, values) {
 }
 
 /** Saves one setting ('' clears it) and says so; true when it worked. */
-async function saveSetting(key, value, message = '已儲存') {
+export async function saveSetting(key, value, message = '已儲存') {
   try {
     await api('/api/settings', { method: 'PUT', body: JSON.stringify({ [key]: value }) });
-    showToast(message, 'success');
+    toast(message, 'success');
     return true;
   } catch (err) {
-    showToast('儲存失敗: ' + err.message, 'error');
+    toast('儲存失敗: ' + err.message, 'error');
     return false;
   }
 }

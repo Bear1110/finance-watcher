@@ -1,7 +1,7 @@
 // AI analysis: builds a prompt from the user's data; the user takes it to their own AI
 // (ChatGPT / Claude links or copy) — nothing is sent anywhere from here.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { body, storedUSDTWDRate } from './util.js';
 import { buildOverview } from './overview.js';

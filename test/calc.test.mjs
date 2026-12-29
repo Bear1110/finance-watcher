@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 
 const mem = new Map();
 globalThis.window = { localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } };
-const db = await import('../js/server/db.js');
+const db = await import('../js/db.js');
 const { calcExpr, calcInfo, amountField } = await import('../js/server/amount.js');
 const { handle } = await import('../js/server/router.js');
 await import('../js/server/assets.js');

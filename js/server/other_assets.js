@@ -2,7 +2,7 @@
 // Whether they count toward net worth is a setting (include_other_assets, on by default); each row can
 // also be left out on its own (counted: 0), e.g. a property kept here for the record only.
 
-import * as db from './db.js';
+import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, cmp } from './util.js';
 import { amountField } from './amount.js';
