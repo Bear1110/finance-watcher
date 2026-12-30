@@ -3,7 +3,7 @@
 import { go } from '../app.js';
 import { onAction } from '../ui/actions.js';
 import { checkedValues } from '../ui/controls.js';
-import { api, catDisplay, escapeHtml, expAmountCell, fmt, fmtCur, fmtNum, fmtPLCur, fmtPrice, fmtTWD, fmtUSD, plClass, toast } from '../ui/core.js';
+import { api, catDisplay, esc, expAmountCell, fmt, fmtCur, fmtNum, fmtPLCur, fmtPrice, fmtTWD, fmtUSD, plClass, toast } from '../ui/core.js';
 
 import { stockHTML, stockText } from '../ui/stocks.js';
 import { withBusy } from '../ui.js';
@@ -34,7 +34,7 @@ export async function loadAIImport() {
       _aiImportKinds = Object.fromEntries(kinds.map(k => [k.id, k.label]));
       box.innerHTML = kinds.map(k => `
         <label class="llm-check"><input type="checkbox" value="${k.id}" data-change="import-kinds-change">
-          <span class="check-text"><strong>${escapeHtml(k.label)}</strong><small>${escapeHtml(k.from)}</small></span></label>`).join('');
+          <span class="check-text"><strong>${esc(k.label)}</strong><small>${esc(k.from)}</small></span></label>`).join('');
     }
     if (pick) {
       box.querySelectorAll('input').forEach(cb => { cb.checked = cb.value === pick; });
@@ -87,7 +87,7 @@ async function previewAIImport() {
   } catch (err) {
     if (run !== _aiImportRun) return;
     _aiImportParsed = null;
-    document.getElementById('ai-import-preview').innerHTML = `<p class="import-error">${escapeHtml(err.message)}</p>`;
+    document.getElementById('ai-import-preview').innerHTML = `<p class="import-error">${esc(err.message)}</p>`;
   }
 }
 
@@ -107,9 +107,9 @@ const IMPORT_COLUMNS = {
   expenses: [
     ['日期', e => e.date],
     ['類型', e => `<span class="tag-${e.type}">${e.type === 'income' ? '收入' : '支出'}</span>`],
-    ['分類', e => escapeHtml(catDisplay(e.category))],
+    ['分類', e => esc(catDisplay(e.category))],
     ['金額', expAmountCell],
-    ['備註', e => escapeHtml(e.note || '')],
+    ['備註', e => esc(e.note || '')],
   ],
   transactions: [
     ['日期', t => t.date],
@@ -119,7 +119,7 @@ const IMPORT_COLUMNS = {
     ['成交價', t => fmtPrice(t.price, t.currency)],
     ['手續費 / 稅', t => `${fmtCur(t.fee, t.currency)} / ${fmtCur(t.tax, t.currency)}`],
     ['損益', t => (t.history ? `<span class="${plClass(t.realized_pl)}">${fmtPLCur(t.realized_pl, t.currency)}</span>` : '<span class="text-muted">自動計算</span>')],
-    ['備註', t => escapeHtml(t.note || '') + (t.flags || []).map(f => `<div class="import-flag">${escapeHtml(f)}</div>`).join('')],
+    ['備註', t => esc(t.note || '') + (t.flags || []).map(f => `<div class="import-flag">${esc(f)}</div>`).join('')],
   ],
   asset_snapshots: [
     ['日期', s => s.date],
@@ -127,41 +127,41 @@ const IMPORT_COLUMNS = {
     ['美金現金', s => fmtUSD(s.cash_usd)],
     ['股票市值（當天）', s => fmtTWD(s.stock_value_twd)],
     ['合計', s => `<strong>${fmtTWD(s.total_asset)}</strong>`],
-    ['備註', s => escapeHtml(s.note || '')],
+    ['備註', s => esc(s.note || '')],
   ],
 };
 
 /** Preview of one kind: counts, warnings, the rows to add (first 100) and the rows that were skipped. */
 function renderImportSection(kind, r) {
   const label = _aiImportKinds[kind] || kind;
-  const head = `<p class="import-summary"><strong>${escapeHtml(label)}</strong>：新增 ${r.records.length} 筆` +
+  const head = `<p class="import-summary"><strong>${esc(label)}</strong>：新增 ${r.records.length} 筆` +
     (r.duplicates ? `，略過 ${r.duplicates} 筆重複` : '') + (r.errors.length ? `，${r.errors.length} 筆無法匯入` : '') + '</p>';
-  const warnings = (r.warnings || []).map(w => `<p class="import-warning">${escapeHtml(w)}</p>`).join('');
+  const warnings = (r.warnings || []).map(w => `<p class="import-warning">${esc(w)}</p>`).join('');
   const cols = IMPORT_COLUMNS[kind] || [];
   const table = r.records.length && cols.length ? `<div class="table-wrap"><table class="m-list">
     <thead><tr>${cols.map(([h]) => `<th>${h}</th>`).join('')}</tr></thead>
     <tbody>${r.records.slice(0, 100).map(row => `<tr>${cols.map(([, cell]) => `<td>${cell(row)}</td>`).join('')}</tr>`).join('')}</tbody>
     </table></div>` + (r.records.length > 100 ? '<p class="form-hint">只顯示前 100 筆。</p>' : '') : '';
-  const errors = r.errors.length ? `<ul class="import-errors">${r.errors.map(x => `<li>第 ${x.index + 1} 筆：${escapeHtml(x.error)}</li>`).join('')}</ul>` : '';
+  const errors = r.errors.length ? `<ul class="import-errors">${r.errors.map(x => `<li>第 ${x.index + 1} 筆：${esc(x.error)}</li>`).join('')}</ul>` : '';
   return head + (r.plan ? renderReplacePlan(r.plan) : '') + warnings + table + errors;
 }
 
 /** The 「以對帳單取代」 option; when checked, what will be removed and the reworked 匯入持倉. */
 function renderReplacePlan(plan) {
   const on = _aiImportMode === 'replace';
-  const syms = plan.symbols.map(s => escapeHtml(stockText(s.symbol))).join('、');
+  const syms = plan.symbols.map(s => esc(stockText(s.symbol))).join('、');
   let html = `<div class="replace-box">
     <label class="inline-check"><input type="checkbox" ${on ? 'checked' : ''} data-change="ai-import-mode"> 以對帳單取代這幾檔股票的交易</label>
     <p class="form-hint">把 ${syms} 在下面各自期間內的舊交易換成這份對帳單；期間開始前的持股用一筆「匯入持倉」補上（由目前持股倒推）。
     同一檔股票如果在別的券商帳戶也有交易，請不要勾：那些交易會一起被刪掉。</p>`;
   if (on) {
-    html += plan.problems.map(x => `<p class="replace-problem">✗ ${escapeHtml(x)}</p>`).join('') +
-      plan.checks.map(x => `<p class="replace-check">✓ ${escapeHtml(x)}</p>`).join('');
+    html += plan.problems.map(x => `<p class="replace-problem">✗ ${esc(x)}</p>`).join('') +
+      plan.checks.map(x => `<p class="replace-check">✓ ${esc(x)}</p>`).join('');
     html += plan.symbols.map(s => {
       const before = s.transfers.length
         ? s.transfers.map(t => `${t.date} ${fmt(t.shares)} 股`).join('、') : '（沒有）';
       const after = s.transfer ? `${s.transfer.date} ${fmt(s.transfer.shares)} 股 @ ${fmtNum(s.transfer.price, 2)}` : '（刪除）';
-      const rows = s.remove.map(t => `<li>${t.date} ${t.action === 'BUY' ? '買進' : '賣出'} ${fmt(t.shares)} 股 @ ${fmtNum(t.price, 2)}${t.history ? '（歷史損益）' : ''}${t.note ? ' · ' + escapeHtml(t.note) : ''}</li>`).join('');
+      const rows = s.remove.map(t => `<li>${t.date} ${t.action === 'BUY' ? '買進' : '賣出'} ${fmt(t.shares)} 股 @ ${fmtNum(t.price, 2)}${t.history ? '（歷史損益）' : ''}${t.note ? ' · ' + esc(t.note) : ''}</li>`).join('');
       return `<details class="replace-symbol"><summary><strong>${stockHTML(s.symbol)}</strong>（${s.start} ~ ${s.end}）：刪除 ${s.remove.length} 筆舊交易；
         匯入持倉 ${before} → ${after}；匯入後持股 ${fmt(s.current)} 股（不變）</summary>
         ${rows ? `<ul>${rows}</ul>` : '<p class="form-hint">期間內沒有舊交易。</p>'}</details>`;
@@ -185,9 +185,9 @@ async function commitAIImport() {
     // Both: the line stays with the way there, the toast is seen even if a double tap already went there
     const done = added.length ? `已匯入${added.map(([kind, n]) => `${_aiImportKinds[kind]} ${n} 筆`).join('、')}` : '這些資料都已經有了，沒有新增';
     toast(done, added.length ? 'success' : 'info');
-    document.getElementById('ai-import-preview').innerHTML = `<p class="import-done">✓ ${escapeHtml(done)}</p>
+    document.getElementById('ai-import-preview').innerHTML = `<p class="import-done">✓ ${esc(done)}</p>
       <div class="settings-actions">${added.map(([kind]) =>
-        `<button type="button" class="btn btn-outline" data-action="go-route" data-route="${IMPORT_PAGES[kind]}">看${escapeHtml(_aiImportKinds[kind])}</button>`).join('')}</div>`;
+        `<button type="button" class="btn btn-outline" data-action="go-route" data-route="${IMPORT_PAGES[kind]}">看${esc(_aiImportKinds[kind])}</button>`).join('')}</div>`;
   } catch (err) {
     toast('匯入失敗: ' + err.message, 'error');
   }

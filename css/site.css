@@ -3,7 +3,7 @@
 /* ================================================================ 色票、整頁 */
 
 /* --- CSS Variables / Theme --- */
-:root { --accent-hover: #8ab1ff; --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent); --accent-fill: #3461a3; --accent-fill-hover: #3d6db3; --on-accent-fill: #ffffff; --on-status-fill: #1a1209; --accent-tint: #25324a; --accent-tint-hover: #2c3b57; --accent-on-tint: #a9c4ff; --green-bg: color-mix(in srgb, var(--green) 10%, transparent); --red-bg: color-mix(in srgb, var(--red) 10%, transparent); --yellow-bg: color-mix(in srgb, var(--yellow) 10%, transparent); --series-income: var(--accent); --series-expense: #e8925f; --up: var(--green); --down: var(--red); --focus-outline: 2px solid var(--accent); --tour-dim: rgba(0, 0, 0, 0.62); --hero-from: #22262e; --hero-to: #262230; }
+:root { --accent-hover: #8ab1ff; --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent); --accent-fill: #3461a3; --accent-fill-hover: #3d6db3; --on-accent-fill: #ffffff; --on-status-fill: #1a1209; --accent-tint: #25324a; --accent-tint-hover: #2c3b57; --accent-on-tint: #a9c4ff; --green-bg: color-mix(in srgb, var(--green) 10%, transparent); --red-bg: color-mix(in srgb, var(--red) 10%, transparent); --yellow-bg: color-mix(in srgb, var(--yellow) 10%, transparent); --series-income: var(--accent); --series-expense: #e8925f; --focus-outline: 2px solid var(--accent); --tour-dim: rgba(0, 0, 0, 0.62); --hero-from: #22262e; --hero-to: #262230; }
 /* Browsers without color-mix() (Safari < 16.2, Chrome < 111): the same tints as plain rgba(). Elsewhere a missing
    color-mix() only drops a decorative border or the heatmap's tint (its cells show the % too). */
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
@@ -63,21 +63,6 @@
 }
 .tab-content.active {
   display: block;
-}
-.toast-success {
-  background: var(--green-bg);
-  color: var(--green);
-  border: 1px solid color-mix(in srgb, var(--green) 30%, transparent);
-}
-.toast-error {
-  background: var(--red-bg);
-  color: var(--red);
-  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
-}
-.toast-info {
-  background: var(--accent-subtle);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
 }
 /* --- Responsive --- */
 /* 600–768px：上方分頁擠一點。更窄的是範本的底部分頁列（style.css 的 599px 那段），這裡不能蓋過它 */
@@ -225,8 +210,6 @@ thead th { text-transform: uppercase; cursor: default; user-select: none; }
   --up: var(--red);
   --down: var(--green);
 }
-.positive { color: var(--up) !important; }
-.negative { color: var(--down) !important; }
 /* Buy / sell follow the same convention as brokers do (buy in the "up" color) */
 .tag-buy {
   background: color-mix(in srgb, var(--up) 10%, transparent);
@@ -1459,13 +1442,9 @@ body[data-tab="expenses"] .fab { display: flex; }
 .chart-type-btn:not(.seg-more) { display: block; border-radius: 0; }
 .chart-legend { align-items: normal; }
 .sync-pill { justify-content: normal; }
-/* 圖表下的說明：範本的 .chart-note 寫在 .form-hint 前面，被它的 margin-top 蓋掉 */
-.form-hint.chart-note { margin-top: 8px; }
 /* 搜尋框：跟卡片一樣寬，下面的距離由外面的 .list-search 給 */
 .search-field { max-width: none; }
 .list-search .search-field { margin-bottom: 0; }
-/* 表格最後一格的按鈕：格子本身維持表格的格子（範本的 .action-buttons 是 flex） */
-td.action-buttons { display: table-cell; }
 @media (max-width: 599px) {
   /* 標題列右邊的選項維持原寬，跟按鈕排在同一行（範本是獨佔一行、平分寬度） */
   .header-actions:has(.seg-select) { flex-basis: auto; }
@@ -1484,17 +1463,11 @@ td.action-buttons { display: table-cell; }
 
 /* ================================================================ 手機按鈕大小（放最後，元件自己的 min-width 才蓋不掉） */
 
-/* Touch: every button, link-button and field is at least 44×44px to tap (pointer: coarse = finger).
-   Loaded last on purpose: a component's own min-width / min-height can't undercut it. */
+/* 手指點的裝置每個按鈕、欄位至少 44×44px 是範本 style.css 的通用規則；這裡只放本站自己的元件。
+   放最後：元件自己的 min-width / margin 蓋不掉 */
 @media (pointer: coarse) {
-  :is(.btn, button, select, input:not([type=checkbox], [type=radio], [type=hidden]), .chart-type-btn, summary) { min-height: 44px; }
-  :is(.btn, button, .chart-type-btn) { min-width: 44px; }
   /* buttons inside a sentence or a table cell: the 44px target reaches over the line instead of making it taller */
   :is(.inline-edit, .sym-link, .ds-action) { margin-block: -12px; }
-  /* rows that share their width: the bottom tabs (the folded bar is one 48px dot), the 12 snapshot months, 股票's sections */
-  :is(.nav-tabs .tab-btn, .snap-month, #tab-stocks .sub-tab-btn) { min-width: 0; }
-  /* the search box's ✕ grew to 44px: keep the typed text clear of it */
-  .search-field input { padding-right: 48px; }
-  /* a checkbox is tapped through its label: the label is the target */
-  label:has(> input[type=checkbox], > input[type=radio]) { min-height: 44px; align-items: center; }
+  /* rows that share their width: the 12 snapshot months, 股票's sections */
+  :is(.snap-month, #tab-stocks .sub-tab-btn) { min-width: 0; }
 }

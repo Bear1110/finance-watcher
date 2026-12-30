@@ -1,6 +1,6 @@
 // 收支頁的「跟平常比／跟去年同期比」和歷年分類支出（計算在 js/server/spending.js）。
 
-import { catDisplay, catLabel, changePct, escapeAttr, escapeHtml, fmt, fmtNum, fmtTWD, mdText, rateText } from '../ui/core.js';
+import { catDisplay, catLabel, changePct, esc, fmt, fmtNum, fmtTWD, mdText, rateText } from '../ui/core.js';
 
 /** 平常 of a category as text: NT$ 6,000～8,000, or one amount when the middle half is flat. */
 export function usualRange(b) {
@@ -22,8 +22,8 @@ function insightTip(ins) {
       + '全年預估＝今年已經花的＋已先記的未來支出（都含 #標籤）＋剩下的天數照今年平均每天花的（不含 #標籤）。';
 }
 const ymText = (ym) => `${ym.slice(0, 4)}/${Number(ym.slice(5, 7))}`;
-const insightCat = (c) => `<strong>${escapeHtml(catDisplay(c.category))}</strong>`;
-const tagLink = (tag) => `<span class="e-tag" data-tag="${escapeAttr(tag)}" data-action="search-tag" title="看這個標籤的所有紀錄">${escapeHtml(tag)}</span>`;
+const insightCat = (c) => `<strong>${esc(catDisplay(c.category))}</strong>`;
+const tagLink = (tag) => `<span class="e-tag" data-tag="${esc(tag)}" data-action="search-tag" title="看這個標籤的所有紀錄">${esc(tag)}</span>`;
 
 /** 「跟過去的自己比」: a few sentences for the period (each { level, html }), the years table under them. */
 export function renderInsights(ins) {
@@ -39,14 +39,14 @@ export function renderInsights(ins) {
   const items = ins.month ? monthInsights(ins) : yearInsights(ins);
   if (ins.totals.vague) {
     const v = ins.totals.vague;
-    items.push({ level: 'warn', cat: v.category, html: `「其他支出」和未分類佔支出 ${v.pct.toFixed(0)}%（${fmtTWD(v.amount)}），比較時看不出錢花在哪；點這行看「${escapeHtml(catLabel(v.category))}」的紀錄，可以改成更明確的分類` });
+    items.push({ level: 'warn', cat: v.category, html: `「其他支出」和未分類佔支出 ${v.pct.toFixed(0)}%（${fmtTWD(v.amount)}），比較時看不出錢花在哪；點這行看「${esc(catLabel(v.category))}」的紀錄，可以改成更明確的分類` });
   }
   if (ins.tags.length) {
     items.push({ level: 'info', html: `一次性（#標籤）不拿來比：${ins.tags.slice(0, 3).map(t => `${tagLink(t.tag)} ${fmtTWD(t.amount)}`).join('、')}${ins.tags.length > 3 ? ` 等 ${ins.tags.length} 個` : ''}` });
   }
   document.getElementById('exp-insight-list').innerHTML = items.map(i => i.cat == null
     ? `<li class="insight insight-${i.level}"><span>${i.html}</span></li>`
-    : `<li class="insight insight-${i.level} insight-link" role="button" tabindex="0" data-cat="${escapeAttr(i.cat)}" data-action="show-category" data-keydown="enter-clicks" title="看這個分類的紀錄"><span>${i.html}</span></li>`).join('');
+    : `<li class="insight insight-${i.level} insight-link" role="button" tabindex="0" data-cat="${esc(i.cat)}" data-action="show-category" data-keydown="enter-clicks" title="看這個分類的紀錄"><span>${i.html}</span></li>`).join('');
   renderSpendingHistory(ins.history);
 }
 
@@ -119,7 +119,7 @@ function renderSpendingHistory(h) {
     <table class="history-table num-table scroll-grid">
       <thead><tr><th>分類（NT$）</th>${head}</tr></thead>
       <tbody>
-        ${h.rows.map(r => row(escapeHtml(catDisplay(r.category)), r.amounts)).join('')}
+        ${h.rows.map(r => row(esc(catDisplay(r.category)), r.amounts)).join('')}
         ${row('支出合計', h.years.map(y => y.expense), 'total-row')}
         ${row('收入合計', h.years.map(y => y.income), 'total-row')}
       </tbody>

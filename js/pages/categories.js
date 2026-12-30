@@ -2,7 +2,7 @@
 
 import { hiddenCatKeys, setHiddenCats } from './expense-form.js';
 import { onAction } from '../ui/actions.js';
-import { api, catDisplay, escapeAttr, escapeHtml, toast } from '../ui/core.js';
+import { api, catDisplay, esc, toast } from '../ui/core.js';
 import { confirmOver, withBusy } from '../ui.js';
 
 
@@ -13,7 +13,7 @@ export async function loadCategorySettings() {
   try {
     _catSettings = await api('/api/expenses/categories');
   } catch (err) {
-    document.getElementById('cat-settings-list').innerHTML = `<p class="form-hint">${escapeHtml(err.message)}</p>`;
+    document.getElementById('cat-settings-list').innerHTML = `<p class="form-hint">${esc(err.message)}</p>`;
     return;
   }
   setHiddenCats(hiddenCatKeys(_catSettings));
@@ -26,14 +26,14 @@ function renderCategorySettings() {
   const list = _catSettings[type];
   document.getElementById('cat-settings-title').textContent = `看 ${list.length} 個${type === 'income' ? '收入' : '支出'}分類`;
   document.getElementById('cat-settings-list').innerHTML = list.map(c => {
-    const name = escapeAttr(c.name);
-    const label = escapeHtml(catDisplay(c.name));
+    const name = esc(c.name);
+    const label = esc(catDisplay(c.name));
     const meta = c.count ? `${c.count} 筆` : '沒用過';
     if (_catMerging === c.name) {
       const targets = list.filter(x => x.name !== c.name && !x.hidden);
       return `<div class="cat-set-row merging">
           <span class="cat-set-name">${label}</span>
-          <label class="cat-set-merge">併到 <select class="input-sm" data-keep-select id="cat-merge-to">${targets.map(x => `<option value="${escapeAttr(x.name)}">${escapeHtml(catDisplay(x.name))}</option>`).join('')}</select></label>
+          <label class="cat-set-merge">併到 <select class="input-sm" data-keep-select id="cat-merge-to">${targets.map(x => `<option value="${esc(x.name)}">${esc(catDisplay(x.name))}</option>`).join('')}</select></label>
           <span class="cat-set-actions">
             <button type="button" class="btn btn-outline btn-sm" data-action="cat-merge-cancel">取消</button>
             <button type="button" class="btn btn-primary btn-sm" data-cat="${name}" data-action="cat-merge">合併</button>

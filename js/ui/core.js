@@ -2,9 +2,9 @@
 
 import { EXPENSE_CURRENCIES } from '../server/expenses.js';
 import { handle } from '../server/router.js';
-import { downloadFile } from '../ui.js';
+import { downloadFile, esc } from '../ui.js';
 // 共用的小工具（範本的 js/ui.js）：這裡轉出去，畫面程式照舊從 core.js 拿
-export { applyIcons, debounce, rowBtn, svgIcon, toast } from '../ui.js';
+export { applyIcons, debounce, esc, rowBtn, svgIcon, toast } from '../ui.js';
 
 // Privacy mode (eye toggle): amounts and share counts render as MASK.
 // fmt() and the money formatters built on it are masked; prices, FX rates
@@ -97,7 +97,7 @@ export function fmtWan(n) {
 export const signedWan = (v) => (v < 0 ? '−' : '+') + fmtWan(Math.abs(v));
 
 /** A large expense ahead (關於你): 2029 買房 300 萬. */
-export const bigExpenseLabel = (e) => `${e.year} ${escapeHtml(e.what || '支出')} ${fmtWan(e.amount)}`;
+export const bigExpenseLabel = (e) => `${e.year} ${esc(e.what || '支出')} ${fmtWan(e.amount)}`;
 
 /** Format P&L value with sign */
 export function fmtPL(n) {
@@ -223,15 +223,6 @@ export function expAmountCell(e) {
   if ((e.currency || 'TWD') === 'TWD') return fmtTWD(e.amount);
   const est = e.fx_pending ? '<span title="記的時候查不到當天匯率（離線或沒有資料），先用之前的匯率估算；查得到時自動更新"> · 估算</span>' : '';
   return `${fmtMoney(e.amount, e.currency)}<span class="cell-sub">≈ ${fmtTWD(e.amount_twd)}${est}</span>`;
-}
-
-/** For a value inside a double-quoted attribute (escapeHtml leaves quotes alone). */
-export const escapeAttr = (text) => escapeHtml(text).replace(/"/g, '&quot;');
-
-export function escapeHtml(text) {
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
 }
 
 /**

@@ -4,7 +4,7 @@ import { goToTab } from '../app.js';
 import { buildAnalysisPrompt } from './ai.js';
 import { _overview } from './dashboard.js';
 import { onAction } from '../ui/actions.js';
-import { api, bigExpenseLabel, escapeHtml, fact, fmtTWD, fmtWan, toast } from '../ui/core.js';
+import { api, bigExpenseLabel, esc, fact, fmtTWD, fmtWan, toast } from '../ui/core.js';
 import { refreshCalcInputs, setupCalcInputs } from '../ui/forms.js';
 
 export let _profile = null; // { profile, missing, field_count, choices }
@@ -76,7 +76,7 @@ export function renderProfileSummary() {
     row('投資目標', choice('goal')),
     row('可接受的最大跌幅', p.max_drawdown && `${p.max_drawdown}%`),
     row('未來大筆支出', p.big_expenses && (p.big_expenses.map(bigExpenseLabel).join('、') || '沒有')),
-    p.note && row('其他', escapeHtml(p.note)),
+    p.note && row('其他', esc(p.note)),
   ].filter(Boolean).join('')}</div>`;
   renderProfileToggle();
   // Hints that react to what was typed
@@ -121,7 +121,7 @@ function bigExpenseRow(e = {}) {
   return `
     <div class="profile-big-row">
       <input type="number" class="input-sm pf-year" data-big="year" min="${year}" max="${year + 50}" placeholder="年份" value="${e.year ?? ''}" aria-label="年份">
-      <input type="text" class="input-sm" data-big="what" maxlength="40" placeholder="用途，例如買房" value="${escapeHtml(e.what || '')}" aria-label="用途">
+      <input type="text" class="input-sm" data-big="what" maxlength="40" placeholder="用途，例如買房" value="${esc(e.what || '')}" aria-label="用途">
       <label class="settings-input">NT$ <input data-calc class="input-sm pf-amount" data-big="amount" placeholder="金額" value="${e.amount ?? ''}" aria-label="金額"></label>
       <button type="button" class="profile-del" data-action="remove-big-expense" aria-label="刪除" title="刪除">×</button>
     </div>`;

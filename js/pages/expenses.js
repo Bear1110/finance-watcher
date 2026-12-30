@@ -8,7 +8,7 @@ import { expensePeriod } from '../server/spending.js';
 import { onAction } from '../ui/actions.js';
 import { axisSteps, seriesColor, wanTick } from '../ui/charts.js';
 import { searchWords } from '../ui/controls.js';
-import { MASK, api, catDisplay, catLabel, changePct, dayLabel, debounce, escapeAttr, escapeHtml, expAmountCell, expCurrency, fmtNum, fmtPL, fmtTWD, fullDate, plSpan, privacyOn, rateText, setStat, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { MASK, api, catDisplay, catLabel, changePct, dayLabel, debounce, esc, expAmountCell, expCurrency, fmtNum, fmtPL, fmtTWD, fullDate, plSpan, privacyOn, rateText, setStat, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
 import { undoToast } from '../ui/lists.js';
 import { ListSelect, confirmOver, onRowOpen } from '../ui.js';
 
@@ -42,11 +42,11 @@ export function noteHTML(note) {
   note = String(note || '');
   let html = '', last = 0;
   for (const m of note.matchAll(TAG_RE)) {
-    html += escapeHtml(note.slice(last, m.index)) +
-      `<span class="e-tag" data-tag="#${escapeAttr(m[1])}" data-action="search-tag" title="看這個標籤的所有紀錄">${escapeHtml(m[0])}</span>`;
+    html += esc(note.slice(last, m.index)) +
+      `<span class="e-tag" data-tag="#${esc(m[1])}" data-action="search-tag" title="看這個標籤的所有紀錄">${esc(m[0])}</span>`;
     last = m.index + m[0].length;
   }
-  return html + escapeHtml(note.slice(last));
+  return html + esc(note.slice(last));
 }
 
 /** Tapping a tag: the whole trip, so a category picked in the ranking is cleared too. */
@@ -219,7 +219,7 @@ function renderCalendar(year, month) {
   const first = new Date(year, month - 1, 1).getDay();
   document.getElementById('exp-cal').innerHTML = [...'日一二三四五六'].map(w => `<span class="cal-wd" aria-hidden="true">${w}</span>`).join('')
     + _expCal.map((d, i) => {
-      const tip = escapeAttr(`${dayLabel(d.date)} ${countTotals(d) || '沒有紀錄'}`);
+      const tip = esc(`${dayLabel(d.date)} ${countTotals(d) || '沒有紀錄'}`);
       return `<button type="button" class="cal-day${d.date === today ? ' today' : ''}" data-date="${d.date}" data-level="${d.level}"${i ? '' : ` style="grid-column:${first + 1}"`}
         title="${tip}" aria-label="${tip}" data-action="pick-calendar-day"><span class="cal-box"><b>${i + 1}</b>
         <small>${d.expense ? calAmount(d.expense) : ''}</small><small class="cal-in">${d.income ? `+${calAmount(d.income)}` : ''}</small></span></button>`;
@@ -278,8 +278,8 @@ function renderCategoryRank() {
     const base = ins?.base?.kind === 'regular'
       ? `<i class="cat-base" style="left:${Math.min(100, ins.base.median / max * 100).toFixed(1)}%"></i>` : '';
     return `
-    <button type="button" class="cat-row${c === _expCatFilter ? ' active' : ''}" data-cat="${escapeAttr(c)}" data-action="category-row">
-      <span class="cat-name">${escapeHtml(catDisplay(c))}</span>
+    <button type="button" class="cat-row${c === _expCatFilter ? ' active' : ''}" data-cat="${esc(c)}" data-action="category-row">
+      <span class="cat-name">${esc(catDisplay(c))}</span>
       <span class="source-bar cat-track"><span style="width:${(v / max * 100).toFixed(1)}%"></span>${base}</span>
       <span class="cat-amt">${fmtTWD(v)}</span>
       <span class="cat-pct">${sharePct(share)}</span>
@@ -387,7 +387,7 @@ function searchSummaryHTML(records) {
   const { first, last } = sum;
   let range = fullDate(first);
   if (last !== first) range += `–${last.startsWith(first.slice(0, 4)) ? shortDate(last) : fullDate(last)}`;
-  const top = sum.top.map(t => `${escapeHtml(catLabel(t.category))} ${fmtTWD(t.amount)}`).join(' · ');
+  const top = sum.top.map(t => `${esc(catLabel(t.category))} ${fmtTWD(t.amount)}`).join(' · ');
   return `<div>${[`找到 ${countTotals(sum)}`, range].join(' · ')}</div>${top ? `<div>${top}</div>` : ''}`;
 }
 
@@ -402,9 +402,9 @@ export const countTotals = (sum) => sum.count ? [`${sum.count} 筆`, expTotals(s
 /** One 收支 row (category, note / meta, amount); tap = edit, or pick while `select` (a ListSelect) is on. */
 export function expRowHTML(e, meta, select = null) {
   return `
-      <button type="button" class="exp-row exp-${e.type || 'expense'}${select ? select.rowClass(e.id) : ''}" data-sel="${e.id}" aria-label="${select?.on ? '勾選' : '編輯'} ${escapeAttr(catLabel(e.category))}">
+      <button type="button" class="exp-row exp-${e.type || 'expense'}${select ? select.rowClass(e.id) : ''}" data-sel="${e.id}" aria-label="${select?.on ? '勾選' : '編輯'} ${esc(catLabel(e.category))}">
         <span class="sel-box"></span>
-        <span class="e-cat">${escapeHtml(catDisplay(e.category))}${meta ? `<span class="e-meta">${meta}</span>` : ''}</span>
+        <span class="e-cat">${esc(catDisplay(e.category))}${meta ? `<span class="e-meta">${meta}</span>` : ''}</span>
         <span class="e-amt">${expAmountCell(e)}</span>
       </button>`;
 }
@@ -431,7 +431,7 @@ function renderExpenseTable(month) {
   const row = (e, meta) => expRowHTML(e, meta, expSelect);
   if (document.getElementById('exp-sort').value === 'amount') {
     list.innerHTML = filtered.sort((a, b) => b.amount_twd - a.amount_twd)
-      .map(e => row(e, [escapeHtml(dateText(e.date)), noteHTML(e.note)].filter(Boolean).join(' · '))).join('');
+      .map(e => row(e, [esc(dateText(e.date)), noteHTML(e.note)].filter(Boolean).join(' · '))).join('');
     return;
   }
   const days = new Map(); // date -> records, newest first (the API's order)

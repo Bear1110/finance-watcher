@@ -4,7 +4,7 @@ import { renderAnnualTax } from './annual-tax.js';
 import { onAction } from '../ui/actions.js';
 import { GROWTH_PARTS } from '../ui/charts.js';
 import { fillYearFilter } from '../ui/controls.js';
-import { api, catDisplay, changePct, dayLabel, escapeHtml, fact, fmtNum, fmtPL, fmtPct, fmtTWD, fold, fullDate, localDateStr, plSpan, rateText, shortDate, toast } from '../ui/core.js';
+import { api, catDisplay, changePct, dayLabel, esc, fact, fmtNum, fmtPL, fmtPct, fmtTWD, fold, fullDate, localDateStr, plSpan, rateText, shortDate, toast } from '../ui/core.js';
 
 import { undoToast } from '../ui/lists.js';
 import { stockText } from '../ui/stocks.js';
@@ -98,11 +98,11 @@ function renderAnnualCashflow(cf) {
   const last = cf.up_to ? '去年同期' : '去年';
   const vs = (pct) => (pct == null ? '' : `比${last} ${changePct(pct)}`);
   const max = cf.categories[0]?.amount;
-  const cats = cf.categories.map(c => annualBar(escapeHtml(catDisplay(c.category)), c.amount / max, fmtTWD(c.amount),
+  const cats = cf.categories.map(c => annualBar(esc(catDisplay(c.category)), c.amount / max, fmtTWD(c.amount),
     [!cf.prev ? '' : c.prev ? `${last} ${fmtTWD(c.prev)}（${changePct(c.change)}）` : `${last}沒有`,
       c.amount > c.plain ? `含 #標籤 ${fmtTWD(c.amount - c.plain)}` : ''].filter(Boolean).join(' · ')));
   const item = (name, note, when, amount) => `<div class="rec-row"><div class="rec-main">
-      <span class="rec-name">${escapeHtml(catDisplay(name))}${note ? ` <small class="text-muted">${escapeHtml(note)}</small>` : ''}</span>
+      <span class="rec-name">${esc(catDisplay(name))}${note ? ` <small class="text-muted">${esc(note)}</small>` : ''}</span>
       <span class="rec-when">${when}</span></div><span class="rec-amount">${fmtTWD(amount)}</span></div>`;
   el.innerHTML = `
     <div class="facts">
@@ -122,8 +122,8 @@ function renderAnnualInvesting({ returns: r, investing, costs }) {
   const { total, dividend_symbols: from } = investing;
   const markets = [['台股', r?.markets.TW], ['美股', r?.markets.US]].filter(([, v]) => v != null);
   const notes = [];
-  if (r?.bench.length) notes.push(`同期大盤：${r.bench.map(b => `${escapeHtml(b.label)} ${plSpan(b.pct, fmtPct)}`).join('、')}`);
-  if (from.length) notes.push(`股利來自：${from.slice(0, 3).map(d => `${escapeHtml(stockText(d.symbol))} ${fmtTWD(d.amount)}`).join('、')}${from.length > 3 ? ` 等 ${from.length} 檔` : ''}`);
+  if (r?.bench.length) notes.push(`同期大盤：${r.bench.map(b => `${esc(b.label)} ${plSpan(b.pct, fmtPct)}`).join('、')}`);
+  if (from.length) notes.push(`股利來自：${from.slice(0, 3).map(d => `${esc(stockText(d.symbol))} ${fmtTWD(d.amount)}`).join('、')}${from.length > 3 ? ` 等 ${from.length} 檔` : ''}`);
   document.getElementById('annual-invest').innerHTML = `
     <div class="facts">
       ${fact('報酬率', r?.markets.ALL != null ? plSpan(r.markets.ALL, fmtPct) : '--', markets.length > 1 ? markets.map(([m, v]) => `${m} ${fmtPct(v)}`).join(' · ') : '', '時間加權報酬率，跟績效頁同一個算法：不受存入、提領影響，可以直接跟大盤比')}
@@ -138,12 +138,12 @@ function renderAnnualInvesting({ returns: r, investing, costs }) {
 function renderAnnualRecap({ recap: r, current }) {
   const month = (m) => `${Number(m.slice(5))} 月`;
   const n = (v) => `<strong>${fmtNum(v)}</strong>`; // counts, not money: shown in privacy mode too
-  const stock = (s) => escapeHtml(stockText(s));
+  const stock = (s) => esc(stockText(s));
   const items = [
     r.records && `記了 ${n(r.records)} 筆收支，${fmtNum(r.span_days)} 天裡有 ${n(r.days)} 天有記帳，第一筆在 ${shortDate(r.first)}`,
     r.streak && `最長連續記帳 ${n(r.streak.days)} 天（${shortDate(r.streak.from)}～${shortDate(r.streak.to)}）`,
-    r.top_category && `最常記的分類是「${escapeHtml(catDisplay(r.top_category.category))}」，共 ${fmtNum(r.top_category.count)} 筆`,
-    r.top_note && `「${escapeHtml(r.top_note.note)}」出現了 ${n(r.top_note.count)} 次，是最常寫的備註`,
+    r.top_category && `最常記的分類是「${esc(catDisplay(r.top_category.category))}」，共 ${fmtNum(r.top_category.count)} 筆`,
+    r.top_note && `「${esc(r.top_note.note)}」出現了 ${n(r.top_note.count)} 次，是最常寫的備註`,
     r.priciest_day && `花最多的一天是 ${dayLabel(r.priciest_day.date)}，${fmtNum(r.priciest_day.count)} 筆共 <strong>${fmtTWD(r.priciest_day.amount)}</strong>`,
     r.busiest_month && `${month(r.busiest_month.month)}花最多（${fmtTWD(r.busiest_month.amount)}）${r.quietest_month ? `，${month(r.quietest_month.month)}最省（${fmtTWD(r.quietest_month.amount)}）` : ''}`,
     r.per_day && `週末平均一天花 ${fmtTWD(r.per_day.weekend)}，平日 ${fmtTWD(r.per_day.weekday)}`,
@@ -162,7 +162,7 @@ function renderAnnualRecap({ recap: r, current }) {
  * interpreted); a table or anything fancier stays as plain text lines.
  */
 function reviewHTML(text) {
-  const inline = s => escapeHtml(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+  const inline = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
   let html = '';
   let list = false;
   for (const raw of text.split('\n')) {

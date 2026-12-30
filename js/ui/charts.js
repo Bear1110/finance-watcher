@@ -1,6 +1,6 @@
 // 圖表共用：顏色、座標軸。
 
-import { MASK, escapeAttr, escapeHtml, fmtNum, fmtPct, fullDate, painted, privacyOn } from './core.js';
+import { MASK, esc, fmtNum, fmtPct, fullDate, painted, privacyOn } from './core.js';
 
 /** A color token from css/site.css :root (charts can't use var()): one place to change the theme. */
 export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -187,11 +187,11 @@ class LineChart {
     if (!dates[i]) return;
     const value = (l) => (l.data[i] == null ? '--' : tip(l.data[i]));
     const notes = [sub?.(i), ...marks.filter(m => m.i === i).map(m => m.note)].filter(Boolean);
-    const when = `<div class="chart-when">${fullDate(dates[i])}${notes.length ? `　${escapeHtml(notes.join('、'))}` : ''}</div>`;
+    const when = `<div class="chart-when">${fullDate(dates[i])}${notes.length ? `　${esc(notes.join('、'))}` : ''}</div>`;
     this.read.innerHTML = lines.length === 1 ? `<div class="chart-big">${value(lines[0])}</div>${when}`
       : `${when}<div class="chart-values">${lines.map(l => `
-        <button type="button" data-line="${escapeAttr(l.label)}" aria-pressed="${this.isShown(l)}" title="${escapeAttr(l.label)}：點一下顯示或隱藏">
-          <span class="chart-name"><i style="border-top:2px ${l.dash || 'solid'} ${l.color}${l.under ? `;border-image:linear-gradient(90deg,${l.color} 50%,${l.under} 50%) 1` : ''}"></i>${escapeHtml(l.label)}</span><b>${value(l)}</b>
+        <button type="button" data-line="${esc(l.label)}" aria-pressed="${this.isShown(l)}" title="${esc(l.label)}：點一下顯示或隱藏">
+          <span class="chart-name"><i style="border-top:2px ${l.dash || 'solid'} ${l.color}${l.under ? `;border-image:linear-gradient(90deg,${l.color} 50%,${l.under} 50%) 1` : ''}"></i>${esc(l.label)}</span><b>${value(l)}</b>
         </button>`).join('')}</div>`;
   }
 

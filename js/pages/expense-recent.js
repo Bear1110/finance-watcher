@@ -4,7 +4,7 @@ import { editExpense, fillExpenseForm, openExpenseModal, resetExpenseForm, showE
 import { _expAll, countTotals, expRowHTML, noteHTML } from './expenses.js';
 import { recentDays } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
-import { api, applyIcons, catDisplay, dayLabel, escapeAttr, escapeHtml, fmtNum, fmtTWD, plClass, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';
+import { api, applyIcons, catDisplay, dayLabel, esc, fmtNum, fmtTWD, plClass, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';
 import { onRowOpen } from '../ui.js';
 
 
@@ -23,7 +23,7 @@ export function renderRecentDays() {
   document.getElementById('exp-recent-detail').style.setProperty('--rows', Math.min(2, Math.max(1, ..._expRecent.map(d => d.count))));
   document.getElementById('exp-recent-days').innerHTML = _expRecent.map(d => {
     const isToday = d.date === today;
-    const tip = escapeAttr(`${dayLabel(d.date)} ${countTotals(d) || '還沒有紀錄'}`);
+    const tip = esc(`${dayLabel(d.date)} ${countTotals(d) || '還沒有紀錄'}`);
     // A dot per record, 5 at most (it's "did I record"; the exact count is in the tooltip and under the days); none: one ring
     const dots = '<i></i>'.repeat(Math.min(d.count, 5) || 1);
     return `<button type="button" class="recent-day${d.count ? '' : ' empty'}${isToday ? ' today' : ''}" data-date="${d.date}" title="${tip}" aria-label="${tip}" data-action="pick-recent-day">
@@ -68,7 +68,7 @@ export async function renderRecurring() {
     const when = r.overdue ? `通常 ${r.day} 號，已經過了` : r.due_today ? '通常今天' : `通常 ${r.day} 號`;
     return `<div class="rec-row">
         <div class="rec-main">
-          <span class="rec-name">${escapeHtml(catDisplay(r.category))}${r.note ? ` <small class="text-muted">${escapeHtml(r.note)}</small>` : ''}</span>
+          <span class="rec-name">${esc(catDisplay(r.category))}${r.note ? ` <small class="text-muted">${esc(r.note)}</small>` : ''}</span>
           <span class="rec-when${r.overdue ? ' text-warn' : ''}">${when}</span>
         </div>
         <span class="rec-amount ${r.type === 'income' ? plClass(1) : ''}">${r.type === 'income' ? '+' : ''}${amount}</span>

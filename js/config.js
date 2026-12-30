@@ -141,3 +141,6 @@ export const ICONS = {
   trending: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
   'add-box': '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',
 };
+
+// 共用檔的字（reze-helper docs/i18n.md）：同步出錯時本站一直寫「同步失敗」
+export const t = { 'sync.st.error': '同步失敗' };

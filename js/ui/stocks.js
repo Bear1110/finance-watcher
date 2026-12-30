@@ -1,6 +1,6 @@
 // 股票共用：名稱、市場、交易標籤、更新報價。
 
-import { api, debounce, escapeAttr, escapeHtml, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, refreshUSDTWDRate, shortDate, toast } from './core.js';
+import { api, debounce, esc, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, refreshUSDTWDRate, shortDate, toast } from './core.js';
 import { withBusy } from '../ui.js';
 
 
@@ -65,12 +65,12 @@ export const stockText = (sym) => [symCode(sym), stockName(sym)].filter(Boolean)
 
 /** The code, then the name small and gray (tables and lists); `fallback`: a name to show until ours is known. */
 export function stockHTML(sym, fallback = '') {
-  return `<span data-sym="${escapeAttr(sym || '')}">${stockInner(sym, fallback)}</span>`; // setStockNames fills the name in later
+  return `<span data-sym="${esc(sym || '')}">${stockInner(sym, fallback)}</span>`; // setStockNames fills the name in later
 }
 
 function stockInner(sym, fallback = '') {
   const n = stockName(sym, fallback);
-  return `${escapeHtml(symCode(sym) || '--')}${n ? ` <span class="sym-name" title="${escapeAttr(n)}">${escapeHtml(n)}</span>` : ''}`;
+  return `${esc(symCode(sym) || '--')}${n ? ` <span class="sym-name" title="${esc(n)}">${esc(n)}</span>` : ''}`;
 }
 
 /**
@@ -122,7 +122,7 @@ export function txRowCells(t, date = shortDate(t.date)) {
       <td>${c.amount}</td>
       <td${feeTitle}>${fees ? fmt(fees, t.currency === 'USD' ? 2 : 0) : ''}</td>
       <td>${c.pl}</td>
-      <td>${escapeHtml(t.note || '')}</td>`;
+      <td>${esc(t.note || '')}</td>`;
 }
 
 /** Where a holding's price came from when its quote didn't come back (fallbackPrice). */
@@ -157,7 +157,7 @@ export const fmtYield = (v) => (v > 0 ? `${fmtNum(v, 2)}%` : '--'); // 0: no div
 /** A stock that opens 個股 when tapped (持倉, 已實現損益, 股利紀錄, 持股分布). */
 export function symLinkHTML(sym, bold = false) {
   const inner = bold ? `<strong>${stockHTML(sym)}</strong>` : stockHTML(sym);
-  return `<button type="button" class="sym-link" data-action="open-stock" data-symbol="${escapeAttr(sym)}" title="看這檔的交易紀錄">${inner}</button>`;
+  return `<button type="button" class="sym-link" data-action="open-stock" data-symbol="${esc(sym)}" title="看這檔的交易紀錄">${inner}</button>`;
 }
 
 export const MARKET_LABEL = { TW: '台股', US: '美股' };

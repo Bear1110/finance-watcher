@@ -6,7 +6,7 @@ import { loadTransactions, setTxSymbol } from './transactions.js';
 import { onAction } from '../ui/actions.js';
 import { THEME, chartLine, cssVar, drawLines } from '../ui/charts.js';
 import { openForm, rememberSelect, searchWords } from '../ui/controls.js';
-import { agoText, api, debounce, escapeAttr, escapeHtml, fact, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, setStat, toast, todayStr } from '../ui/core.js';
+import { agoText, api, debounce, esc, fact, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, setStat, toast, todayStr } from '../ui/core.js';
 
 import { MARKET_LABEL, cellSub, dayChangeHTML, fmtYield, holdingCells, refreshQuotes, stockHTML, stockName, stockText, symCode, symLinkHTML, txTagHTML } from '../ui/stocks.js';
 import { closeDialog, guardSubmit, onRowOpen } from '../ui.js';
@@ -26,13 +26,13 @@ function quoteURL(s) {
 /** One holding. Phones show the name, price, value and P&L on three short lines (.holdings-table in css/); the rest is in the 個股 window. */
 function renderHoldingRow(s) {
   return `
-    <tr data-symbol="${escapeAttr(s.symbol)}">
+    <tr data-symbol="${esc(s.symbol)}">
       <td class="c-sym">${symLinkHTML(s.symbol, true)}</td>${holdingCells(s)}
       <td class="h-wide"><span class="${plClass(s.div_return_percent)}">${fmtPct(s.div_return_percent)}</span>${cellSub(s.div_total ? `股利 ${fmtCur(s.div_total, s.currency)}` : '還沒領過股利')}</td>
       <td class="h-wide">${fmtYield(s.yield_price)}${s.yield_cost ? cellSub(`成本 ${fmtYield(s.yield_cost)}`) : ''}</td>
       <td class="h-wide action-buttons">
-        <button type="button" class="btn btn-outline btn-sm" data-action="trade-holding" data-side="BUY" data-symbol="${escapeAttr(s.symbol)}">買</button>
-        <button type="button" class="btn btn-outline btn-sm" data-action="trade-holding" data-side="SELL" data-symbol="${escapeAttr(s.symbol)}">賣</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="trade-holding" data-side="BUY" data-symbol="${esc(s.symbol)}">買</button>
+        <button type="button" class="btn btn-outline btn-sm" data-action="trade-holding" data-side="SELL" data-symbol="${esc(s.symbol)}">賣</button>
       </td>
     </tr>
   `;
@@ -91,7 +91,7 @@ export async function openStockModal(symbol) {
     if (_stockModalSym === symbol) renderStockModal(a);
   } catch (err) {
     if (_stockModalSym !== symbol) return; // another stock was opened meanwhile
-    document.getElementById('stock-modal-tx').innerHTML = `<tr><td colspan="5" class="empty-state">載入失敗：${escapeHtml(err.message)}</td></tr>`;
+    document.getElementById('stock-modal-tx').innerHTML = `<tr><td colspan="5" class="empty-state">載入失敗：${esc(err.message)}</td></tr>`;
   }
 }
 

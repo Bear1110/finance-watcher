@@ -3,7 +3,7 @@
 import { onAction } from '../ui/actions.js';
 import { PCT_AXIS, THEME, chartLine, cssVar, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
 import { fillSegments } from '../ui/controls.js';
-import { api, escapeAttr, escapeHtml, fact, fmtPL, fmtPct, fmtTWD, fmtWan, fullDate, plClass, plSpan, setStat, signedWan } from '../ui/core.js';
+import { api, esc, fact, fmtPL, fmtPct, fmtTWD, fmtWan, fullDate, plClass, plSpan, setStat, signedWan } from '../ui/core.js';
 
 import { MARKET_LABEL, symCode } from '../ui/stocks.js';
 import { onRowOpen } from '../ui.js';
@@ -72,7 +72,7 @@ export async function loadPerformance() {
   try {
     data = await getPerf();
   } catch (err) {
-    return showNoPerf(escapeHtml(perfErrorText(err)));
+    return showNoPerf(esc(perfErrorText(err)));
   }
   if (!data.periods.length) return showNoPerf('還沒有買賣紀錄。');
 
@@ -127,7 +127,7 @@ function renderPerfVs(r) {
   const sym = perfPick('bench');
   const vs = r.vs[sym];
   document.getElementById('perf-vs-label').textContent = `和 ${symCode(sym)} 比 ⓘ`;
-  setStat('perf-vs', vs ? plSpan(vs.excess, fmtPct) : '--', vs ? `同期 ${escapeHtml(symCode(sym))} ${plSpan(vs.bench, fmtPct)}` : '');
+  setStat('perf-vs', vs ? plSpan(vs.excess, fmtPct) : '--', vs ? `同期 ${esc(symCode(sym))} ${plSpan(vs.bench, fmtPct)}` : '');
 }
 
 function onPerfBench(sel) {
@@ -140,7 +140,7 @@ function renderPerfTable() {
   const rows = perfRows();
   const bench = perfPick('bench');
   const picked = perfPick('period');
-  document.getElementById('perf-head').innerHTML = `<th></th>${rows.map(r => `<th>${r.name}</th>`).join('')}<th>${escapeHtml(symCode(bench))}</th>`;
+  document.getElementById('perf-head').innerHTML = `<th></th>${rows.map(r => `<th>${r.name}</th>`).join('')}<th>${esc(symCode(bench))}</th>`;
   document.getElementById('perf-body').innerHTML = _perfData.periods.map(p => {
     const cells = rows.map(({ seg }) => {
       const r = p.markets[seg];
@@ -256,7 +256,7 @@ function renderRolling() {
   const pct = v => plSpan(v, fmtPct);
   body.innerHTML = [...rows.map(r => [r.seg, r.name, r.name]), ...benchmarks.map(b => [b.symbol, symCode(b.symbol), b.label])].map(([key, name, full]) => {
     const r = rolling[key];
-    return `<tr><td title="${escapeAttr(full)}">${escapeHtml(name)}</td>${!r ? '<td>--</td>'.repeat(4) : `
+    return `<tr><td title="${esc(full)}">${esc(name)}</td>${!r ? '<td>--</td>'.repeat(4) : `
       <td>${pct(r.best)}<span class="cell-sub">到 ${fullDate(r.best_date)}</span></td>
       <td>${pct(r.worst)}<span class="cell-sub">到 ${fullDate(r.worst_date)}</span></td>
       <td>${pct(r.median)}</td><td>${r.negative_pct.toFixed(0)}%</td>`}</tr>`;

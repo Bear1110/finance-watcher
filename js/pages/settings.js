@@ -6,7 +6,7 @@ import { loadOtherAssets } from './other-assets.js';
 import { onAction } from '../ui/actions.js';
 import { renderCloudStatus } from '../ui/cloud.js';
 import { openForm, rememberSelect } from '../ui/controls.js';
-import { api, debounce, escapeHtml, fold, fullDate, toast, svgIcon } from '../ui/core.js';
+import { api, debounce, esc, fold, fullDate, toast, svgIcon } from '../ui/core.js';
 import { CHECK_ICONS, checkActionBtn, checkItemsHtml, getDataCheck, invalidateDataCheck } from '../ui/datacheck.js';
 import { saveSetting } from '../ui/forms.js';
 import { confirmTyped, withBusy } from '../ui.js';
@@ -73,7 +73,7 @@ async function loadDataCheck() {
     if (run !== _checkRun) return;
   } catch (err) {
     if (run !== _checkRun) return;
-    list.innerHTML = `<p class="import-error">檢查失敗：${escapeHtml(err.message)}</p>`;
+    list.innerHTML = `<p class="import-error">檢查失敗：${esc(err.message)}</p>`;
     return;
   }
   renderPerfStart(d);
@@ -85,9 +85,9 @@ async function loadDataCheck() {
 
 function checkRow(c) {
   return `<div class="check-item check-${c.level}">
-      <div class="check-title"><span class="check-icon">${CHECK_ICONS[c.level]}</span><span>${escapeHtml(c.title)}</span>
+      <div class="check-title"><span class="check-icon">${CHECK_ICONS[c.level]}</span><span>${esc(c.title)}</span>
         ${checkActionBtn(c)}</div>
-      ${c.detail ? `<div class="check-detail">${escapeHtml(c.detail)}</div>` : ''}
+      ${c.detail ? `<div class="check-detail">${esc(c.detail)}</div>` : ''}
       ${checkItemsHtml(c)}
     </div>`;
 }

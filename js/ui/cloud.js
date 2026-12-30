@@ -10,21 +10,14 @@ import * as sync from '../cloud/sync.js';
 import { updateNow } from '../update.js';
 import { confirmOver, confirmTyped, withBusy } from '../ui.js';
 
-const STATUS_TEXT = {
-  local: '本機', 'signed-out': '未登入', expired: '需要重新連線', syncing: '同步中…',
-  synced: '已同步', pending: '待同步', error: '同步失敗', idle: '本機',
-};
-
-const SYNC_ICON = { synced: 'cloud-check', pending: 'cloud-up', syncing: 'cloud-sync' }; // the rest: cloud-off
-
 export function renderCloudStatus() {
   const st = sync.state;
   const pill = document.getElementById('sync-pill');
   if (pill) {
     pill.dataset.status = st.status;
     const n = st.status !== 'syncing' && st.status !== 'local' ? db.pendingCount() : 0;
-    const text = STATUS_TEXT[st.status] + (n ? ` · ${n}` : '');
-    document.getElementById('sync-icon').setAttribute('href', `#i-${SYNC_ICON[st.status] || 'cloud-off'}`);
+    const text = sync.statusText(st.status) + (n ? ` · ${n}` : '');
+    document.getElementById('sync-icon').setAttribute('href', `#i-${sync.statusIcon(st.status)}`);
     document.getElementById('sync-count').textContent = n || '';
     document.getElementById('sync-pill-text').textContent = text; // phones show only the icon and count
     pill.title = st.error ? `同步失敗：${st.error}` : text;
@@ -36,7 +29,7 @@ export function renderCloudStatus() {
   const configured = sync.auth.isConfigured();
   acct.textContent = !configured
     ? '這個網站還沒設定 Google 用戶端 ID（js/config.js），資料只存在這台裝置。'
-    : email ? `${email}（${STATUS_TEXT[st.status]}${st.lastSync ? `，上次同步 ${st.lastSync.toLocaleTimeString()}` : ''}）` +
+    : email ? `${email}（${sync.statusText(st.status)}${st.lastSync ? `，上次同步 ${st.lastSync.toLocaleTimeString()}` : ''}）` +
       (st.error ? `\n同步失敗：${st.error}` : '') // the pill's title has it too, but phones can't hover
     : '尚未登入';
   document.getElementById('cloud-signin-btn').hidden = !(configured && st.status !== 'synced' && st.status !== 'syncing');
@@ -139,18 +132,6 @@ export function refreshPage() {
 }
 // 同步拉到別台裝置的修改後重畫（js/cloud/sync.js，reze-helper 共用）
 sync.onRemoteChange(refreshPage);
-// 用另一個 Google 帳號登入、這台還有前一個帳號的資料：疊一個確認問（不會默默清掉，也不會傳進新帳號的表）
-sync.onAccountChange(({ from, to, pending }) => confirmOver({
-  title: `改用 ${to}？`,
-  body: `這台裝置上的資料是 ${from} 的。`,
-  items: [
-    `改用 ${to}：清掉這台的資料，改從 ${to} 的試算表抓（${from} 的試算表不受影響）`,
-    ...(pending ? [`注意：還有 ${pending} 筆修改沒上傳到 ${from} 的試算表，清掉就沒了（要保留請先取消，用 ${from} 登入同步，或到「設定」下載備份）`] : []),
-    '取消：不登入，這台的資料留著',
-  ],
-  confirm: `清掉資料，改用 ${to}`,
-  danger: true,
-}));
 
 /** What js/update.js asks the page: show the banner, save first. */
 export const updateUI = {

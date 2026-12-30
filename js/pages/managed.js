@@ -3,7 +3,7 @@
 import { onAction } from '../ui/actions.js';
 import { THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
 import { fillSegments, openForm, rememberSelect } from '../ui/controls.js';
-import { api, escapeAttr, escapeHtml, fact, fmt, fmtCur, fmtPL, fmtPct, fmtTWD, fmtUSD, fullDate, localDateStr, plSpan, recentDate, rowBtn, setStat, toast, todayStr } from '../ui/core.js';
+import { api, esc, fact, fmt, fmtCur, fmtPL, fmtPct, fmtTWD, fmtUSD, fullDate, localDateStr, plSpan, recentDate, rowBtn, setStat, toast, todayStr } from '../ui/core.js';
 import { fillForm } from '../ui/forms.js';
 import { deleteRecord } from '../ui/lists.js';
 import { holdingCells, refreshQuotes, stockHTML, symCode, txRowCells } from '../ui/stocks.js';
@@ -80,7 +80,7 @@ function renderManagedSummary() {
   setStat('mng-pl', gain(d.unrealized_pl_twd), plSpan(d.unrealized_pl_pct, fmtPct));
   setStat('mng-realized', gain(d.realized_pl_twd), d.sells ? `賣出 ${d.sells} 筆` : '還沒賣過');
   document.getElementById('mng-holdings').innerHTML = d.holdings.map(h => `
-    <tr data-symbol="${escapeAttr(h.symbol)}" tabindex="0" title="點一下記這檔的買賣">
+    <tr data-symbol="${esc(h.symbol)}" tabindex="0" title="點一下記這檔的買賣">
       <td class="c-sym"><strong>${stockHTML(h.symbol)}</strong></td>${holdingCells(h)}
     </tr>`).join('') || '<tr><td colspan="5" class="empty-state">沒有持股。按「記交易」記下買進的股票。</td></tr>';
   document.getElementById('mng-cash').innerHTML = fact('台幣', fmtTWD(d.account.cash_twd), '')
@@ -103,7 +103,7 @@ function renderManagedLists() {
       <td>${fullDate(m.date)}</td>
       <td>${m.type === 'deposit' ? '存入' : '提領'}</td>
       <td>${m.type === 'deposit' ? '+' : '−'}${fmtCur(m.amount, m.currency)}</td>
-      <td>${escapeHtml(m.note || '')}</td>
+      <td>${esc(m.note || '')}</td>
       <td>${rowBtn('delete', 'delete-managed-cash', { id: m.id })}</td>
     </tr>`);
   document.getElementById('mng-trades-count').textContent = trades.length ? `${trades.length} 筆` : '';
@@ -171,13 +171,13 @@ function renderManagedSnapshots() {
   document.getElementById('mng-snapshots-count').textContent = list.length;
   document.getElementById('mng-snapshots').innerHTML = list.map(s => `
     <tr>
-      <td>${fullDate(s.date)}${s.note ? ` <small class="text-muted">${escapeHtml(s.note)}</small>` : ''}</td>
+      <td>${fullDate(s.date)}${s.note ? ` <small class="text-muted">${esc(s.note)}</small>` : ''}</td>
       <td><strong>${fmtTWD(s.total_value_twd)}</strong></td>
       <td>${fmtTWD(s.stock_value_twd)}</td>
       <td>${fmtTWD(s.cash_twd)}</td>
       <td>${fmtUSD(s.cash_usd)}</td>
       <td>${plSpan(s.unrealized_pl_twd, fmtPL)}</td>
-      <td>${s.holdings.map(h => `${escapeHtml(symCode(h.symbol))} ${fmt(h.shares)} 股`).join('、')}</td>
+      <td>${s.holdings.map(h => `${esc(symCode(h.symbol))} ${fmt(h.shares)} 股`).join('、')}</td>
       <td>${rowBtn('delete', 'delete-managed-snapshot', { id: s.id })}</td>
     </tr>`).join('');
 }

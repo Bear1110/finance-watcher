@@ -1,7 +1,7 @@
 // 設定 › 其他資產：房子、車子這類自己填價值的資產（js/server/other_assets.js）。
 
 import { onAction } from '../ui/actions.js';
-import { api, escapeAttr, escapeHtml, fmtTWD, fullDate, rowBtn, toast } from '../ui/core.js';
+import { api, esc, fmtTWD, fullDate, rowBtn, toast } from '../ui/core.js';
 import { fillForm, saveSetting } from '../ui/forms.js';
 import { confirmOver, guardSubmit } from '../ui.js';
 
@@ -16,8 +16,8 @@ export async function loadOtherAssets() {
   document.getElementById('other-list').innerHTML = list.map(a => { const on = a.counted !== 0; return `
     <div class="settings-row">
       <label class="inline-check other-name">
-        <input type="checkbox" ${on ? 'checked' : ''} ${include ? '' : 'disabled'} data-change="other-counted" data-id="${a.id}" aria-label="${escapeAttr(a.name)} 計入淨資產">
-        <span class="check-text"><strong>${escapeHtml(a.name)}</strong><small>${on ? '' : '不計入淨資產 · '}更新於 ${a.updated ? fullDate(a.updated) : '--'}</small></span>
+        <input type="checkbox" ${on ? 'checked' : ''} ${include ? '' : 'disabled'} data-change="other-counted" data-id="${a.id}" aria-label="${esc(a.name)} 計入淨資產">
+        <span class="check-text"><strong>${esc(a.name)}</strong><small>${on ? '' : '不計入淨資產 · '}更新於 ${a.updated ? fullDate(a.updated) : '--'}</small></span>
       </label>
       <div class="other-actions">
         <span class="other-value${on && include ? '' : ' text-muted'}">${fmtTWD(a.value)}</span>

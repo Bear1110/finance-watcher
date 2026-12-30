@@ -15,10 +15,6 @@ export function onAction(map) {
   }
 }
 
-/** { id: 3, symbol: 'VOO' } → ' data-id="3" data-symbol="VOO"'（值已跳脫） */
-export const dataAttrs = (data = {}) => Object.entries(data)
-  .map(([k, v]) => ` data-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}="${String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"`).join('');
-
 const EVENTS = { click: 'action', change: 'change', input: 'input', submit: 'submit', paste: 'paste', keydown: 'keydown' };
 
 for (const [type, key] of Object.entries(EVENTS)) {

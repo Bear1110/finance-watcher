@@ -8,7 +8,7 @@ import { _perfData, getPerf, perfErrorText } from './performance.js';
 import { _snapshots, openSnapshotModal, renderSnapshotStrip, renderSnapshots } from './snapshots.js';
 import { onAction } from '../ui/actions.js';
 import { GROWTH_PARTS, THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
-import { api, changePct, escapeAttr, escapeHtml, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { api, changePct, esc, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
 import { CHECK_ICONS, _dashChecks, checkActionBtn, setDashChecks, checkItemsHtml, dataCheckWarnings, getDataCheck } from '../ui/datacheck.js';
 import { saveSetting } from '../ui/forms.js';
 
@@ -49,12 +49,12 @@ function dsTime(t) {
 
 /** One item: kind 'ok' | 'warn'; the icon says it too. */
 const dsItem = (kind, text, title = '', action = '') =>
-  `<span class="ds-item ds-${kind}"${title ? ` title="${escapeAttr(title)}"` : ''}><span class="ds-icon" aria-hidden="true">${CHECK_ICONS[kind]}</span>${text}${action}</span>`;
+  `<span class="ds-item ds-${kind}"${title ? ` title="${esc(title)}"` : ''}><span class="ds-icon" aria-hidden="true">${CHECK_ICONS[kind]}</span>${text}${action}</span>`;
 
 function renderDataStatus() {
   const ov = _overview;
   const top = document.getElementById('data-status');
-  const [text, title, label] = ov ? [`重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, '重試'] : [`讀取失敗：${escapeHtml(_dsLoadError)}`, '', '重新讀取'];
+  const [text, title, label] = ov ? [`重新讀取失敗，顯示的是 ${dsTime(ov.loadedAt)} 的資料`, _dsLoadError, '重試'] : [`讀取失敗：${esc(_dsLoadError)}`, '', '重新讀取'];
   const err = _dsLoadError ? dsItem('warn', text, title, ` <button type="button" class="ds-action" data-action="reload-dashboard">${label}</button>`) : '';
   if (top.innerHTML !== err) top.innerHTML = err;
   top.hidden = !err;
@@ -66,7 +66,7 @@ function renderDataStatus() {
     const updating = ov.quotes_saved && !_dsLoadError ? '，更新中…' : '';
     if (fresh.length) items.push(dsItem('ok', `報價 ${fresh.map(q => `${DS_MARKET[q.market]} ${dsTime(q.oldest)}`).join(' · ')}${updating}`,
       fresh.map(q => `${DS_MARKET[q.market]}：${q.held} 檔都有報價（${q.source}）`).join('\n')));
-    if (ov.missing_quotes?.length) items.push(dsItem('warn', escapeHtml(quoteWarningText(ov.missing_quotes)) + (fresh.length ? '' : updating), '持倉和淨資產的這部分是估計值'));
+    if (ov.missing_quotes?.length) items.push(dsItem('warn', esc(quoteWarningText(ov.missing_quotes)) + (fresh.length ? '' : updating), '持倉和淨資產的這部分是估計值'));
     if ((ov.quote_status || []).some(q => q.market === 'US') || ov.parts?.cash_usd > 0) {
       const { rate, updated_at: at, stale } = ov.fx;
       items.push(dsItem(stale ? 'warn' : 'ok', `匯率 ${fmtNum(rate, 2)}${at ? ` ${dsTime(at)}` : '（沒更新過）'}`,
@@ -146,7 +146,7 @@ function renderAlerts(alerts) {
   el.hidden = !alerts.length;
   const one = a => `<div class="dash-alert dash-alert-${a.level}">
       <span class="dash-alert-icon" aria-hidden="true">${CHECK_ICONS[a.level]}</span>
-      <span class="dash-alert-text">${a.symbol ? `${stockHTML(a.symbol)} ` : ''}${escapeHtml(a.text)}</span>
+      <span class="dash-alert-text">${a.symbol ? `${stockHTML(a.symbol)} ` : ''}${esc(a.text)}</span>
       ${checkActionBtn(a)}
       ${checkItemsHtml(a, true)}
     </div>`;
@@ -211,7 +211,7 @@ function renderHero(ov) {
   $('dash-net-worth').textContent = fmtTWD(ov.net_worth);
   const d = ov.day;
   const markets = d ? [ov.parts.tw > 0 && `台股 ${fmtPL(d.tw)}`, ov.parts.us > 0 && `美股 ${fmtPL(d.us)}`].filter(Boolean) : [];
-  const move = (label, value, tip) => `<div title="${escapeAttr(tip)}"><span>${label}</span><strong>${value}</strong></div>`;
+  const move = (label, value, tip) => `<div title="${esc(tip)}"><span>${label}</span><strong>${value}</strong></div>`;
   $('dash-moves').innerHTML = [
     d && move('今日', changeHtml(d.prev_value + d.pl, d.prev_value) || plSpan(d.pl, fmtPL),
       `股票最近一個交易日的漲跌，不含匯率${markets.length > 1 ? `：${markets.join('、')}` : ''}`),
@@ -285,7 +285,7 @@ function renderMonth(m, f) {
         <small>結餘 <span class="${plClass(net)}">${fmtPL(net)}</span>${m.saving_rate == null ? '' : ` · 儲蓄率 ${rateText(m.saving_rate)}`}</small></div>
     </div>
     ${m.top.length ? `<div class="month-top">${m.top.map(t => `<div class="month-cat">
-      <span class="cat-name">${escapeHtml(t.category)}</span>
+      <span class="cat-name">${esc(t.category)}</span>
       <span class="source-bar cat-track"><span style="width:${t.amount / max * 100}%"></span></span>
       <span class="cat-amt">${fmtTWD(t.amount)}</span></div>`).join('')}</div>` : ''}
     ${cashLine}`;
@@ -294,7 +294,7 @@ function renderMonth(m, f) {
 function renderGrowthYears(years) {
   // the colors, each explained on hover / tap
   document.getElementById('nw-legend').innerHTML = growthPartList().map(p =>
-    `<span class="legend-item" title="${escapeAttr(p.desc)}"><span class="legend-dot" style="background:${p.color || 'var(--up)'}"></span>${p.label} ⓘ</span>`).join('');
+    `<span class="legend-item" title="${esc(p.desc)}"><span class="legend-dot" style="background:${p.color || 'var(--up)'}"></span>${p.label} ⓘ</span>`).join('');
   document.getElementById('nw-years').innerHTML = years.length ? years.map(y => `<div class="nw-year">
       <div class="nw-year-head">
         <strong${y.partial ? ` title="從 ${y.from} 第一筆快照開始算"` : ''}>${y.year}${y.current ? '（至今）' : ''}${y.partial ? '*' : ''}</strong>
@@ -311,7 +311,7 @@ function renderRecentTx(txList) {
   document.getElementById('dash-tx').hidden = !txList.length;
   document.getElementById('dash-tx-body').innerHTML = txList.map(t => {
     const c = txCells(t);
-    return `<tr class="tx-row" data-symbol="${escapeAttr(t.symbol)}" tabindex="0" title="看這檔的細節">
+    return `<tr class="tx-row" data-symbol="${esc(t.symbol)}" tabindex="0" title="看這檔的細節">
       <td>${recentDate(t.date)}</td><td>${c.sym}</td><td>${c.qty}</td><td>${c.amount}</td><td>${c.pl}</td></tr>`;
   }).join('');
 }
@@ -414,7 +414,7 @@ async function renderDashPerf() {
   try {
     data = await getPerf();
   } catch (err) {
-    body.innerHTML = `<p class="form-hint">${escapeHtml(perfErrorText(err))}</p>`;
+    body.innerHTML = `<p class="form-hint">${esc(perfErrorText(err))}</p>`;
     return;
   }
   const periods = (data.periods || []).filter(p => ['YTD', '1Y', 'ALL'].includes(p.key) && p.markets.ALL?.twr != null);
@@ -422,7 +422,7 @@ async function renderDashPerf() {
   if (!periods.length) return;
   const bench = (data.benchmarks || [])[0];
   body.innerHTML = `<div class="table-wrap"><table class="scroll-grid num-table perf-mini">
-      <thead><tr><th></th><th>報酬率</th><th>賺賠</th>${bench ? `<th title="${escapeAttr(bench.label)}，同一段時間">${escapeHtml(symCode(bench.symbol))} ⓘ</th>` : ''}</tr></thead>
+      <thead><tr><th></th><th>報酬率</th><th>賺賠</th>${bench ? `<th title="${esc(bench.label)}，同一段時間">${esc(symCode(bench.symbol))} ⓘ</th>` : ''}</tr></thead>
       <tbody>${periods.map(p => {
     const r = p.markets.ALL;
     const annual = p.key === 'ALL' && r.annualized != null ? `<small>年化 ${fmtPct(r.annualized)}</small>` : '';

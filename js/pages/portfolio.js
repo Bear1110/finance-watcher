@@ -2,7 +2,7 @@
 
 import { onAction } from '../ui/actions.js';
 import { rememberSelect } from '../ui/controls.js';
-import { api, bigExpenseLabel, escapeHtml, fmtTWD, fmtWan, setStat } from '../ui/core.js';
+import { api, bigExpenseLabel, esc, fmtTWD, fmtWan, setStat } from '../ui/core.js';
 import { stockHTML, stockText, symCode, symLinkHTML } from '../ui/stocks.js';
 
 const CONCENTRATION = { warn: ['偏高', 'risk-warn'], danger: ['高度集中', 'risk-danger'] };
@@ -131,12 +131,12 @@ const levelTag = (level) => (CONCENTRATION[level] ? `<span class="pf-flag ${CONC
 
 function renderDistribution() {
   const mode = document.getElementById('dist-mode').value;
-  const view = _pfError ? { empty: `載入失敗：${escapeHtml(_pfError)}` }
+  const view = _pfError ? { empty: `載入失敗：${esc(_pfError)}` }
     : _pf === undefined ? { empty: '載入中...' }
     : !_pf ? { empty: '還沒有持股' } : mode === 'held' ? heldView() : companyView(mode === 'etf');
   document.getElementById('dist-hint').innerHTML = view.hint || '';
   document.getElementById('dist-legend').innerHTML = (view.legend || []).map(([color, label]) =>
-    `<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${escapeHtml(label)}</span>`).join('');
+    `<span class="legend-item"><span class="legend-dot" style="background:${color}"></span>${esc(label)}</span>`).join('');
   const rows = view.rows || [];
   // `last` rows (其他成分股) always show, under the named ones
   const named = rows.filter(r => !r.last);
@@ -172,7 +172,7 @@ function heldView() {
 function companyView(etfOnly) {
   if (!_lt) return { empty: '查 ETF 成分股中...' };
   const p = _lt;
-  const missing = p.unresolved.length ? `查不到 ${p.unresolved.map(s => escapeHtml(symCode(s))).join('、')} 的成分股，先當成一檔算。` : '';
+  const missing = p.unresolved.length ? `查不到 ${p.unresolved.map(s => esc(symCode(s))).join('、')} 的成分股，先當成一檔算。` : '';
   if (!p.etfs.length && etfOnly) return { empty: missing || '沒有持有 ETF' };
 
   // Source colors: direct, then each ETF in size order (cycling)
@@ -200,7 +200,7 @@ function companyRow(r, { value, weight, width, etfOnly, colors }) {
   // Held directly under another listing (TSM for 2330): name every listing held
   const heldElsewhere = r.held_as.some(s => s !== r.key);
   const srcText = (src) => (src === 'direct' ? `直接${heldElsewhere ? ` ${r.held_as.map(symCode).join('＋')}` : ''}` : symCode(src));
-  const name = r.lumped ? `<span class="pf-sym">${escapeHtml(r.name)}</span>`
+  const name = r.lumped ? `<span class="pf-sym">${esc(r.name)}</span>`
     : r.held_as.includes(r.key) ? `<span class="pf-sym">${symLinkHTML(r.key)}</span>`
       : `<span class="pf-sym">${stockHTML(r.key, r.name)}</span>`;
   return {
@@ -211,7 +211,7 @@ function companyRow(r, { value, weight, width, etfOnly, colors }) {
     parts: sources.map(([src, v]) => ({ share: v / value * 100, color: colors.get(src) })),
     // One source: its name is enough, the amount is the row's
     sub: `${fmtTWD(value)}${r.from_etf > 0 ? `：${sources.map(([src, v]) =>
-      `<span class="lt-src" style="--c:${colors.get(src)}">${escapeHtml(srcText(src))}${sources.length > 1 ? ` ${fmtTWD(v)}` : ''}</span>`).join(' ')}` : ''}`,
+      `<span class="lt-src" style="--c:${colors.get(src)}">${esc(srcText(src))}${sources.length > 1 ? ` ${fmtTWD(v)}` : ''}</span>`).join(' ')}` : ''}`,
   };
 }
 

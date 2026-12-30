@@ -3,7 +3,7 @@
 import { goToTab, routeName } from '../app.js';
 import { openSnapshotModal } from '../pages/snapshots.js';
 import { onAction } from './actions.js';
-import { api, escapeHtml } from './core.js';
+import { api, esc } from './core.js';
 
 /** /api/data-check (price history, Yahoo dividends: slow), shared until data changes (invalidateDataCheck). */
 let _dataCheckPromise = null;
@@ -20,7 +20,7 @@ export const dataCheckWarnings = (d) => (d.checks || []).filter(c => c.level ===
 export function checkItemsHtml(c, withDetail = false) {
   if (!c.items || !c.items.length) return '';
   return `<details class="check-items"><summary>看明細（${c.items.length}）</summary>
-    ${withDetail && c.detail ? `<p>${escapeHtml(c.detail)}</p>` : ''}<ul>${c.items.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></details>`;
+    ${withDetail && c.detail ? `<p>${esc(c.detail)}</p>` : ''}<ul>${c.items.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
 }
 
 /** Warning count next to the performance note, linking to the settings page */

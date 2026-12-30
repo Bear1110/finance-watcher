@@ -3,7 +3,7 @@
 import { _overview, changeHtml, loadDashboard } from './dashboard.js';
 import { onAction } from '../ui/actions.js';
 import { fillYearFilter, openForm } from '../ui/controls.js';
-import { api, escapeHtml, fmtNum, fmtTWD, fmtUSD, rowBtn, shortDate, toast, todayStr } from '../ui/core.js';
+import { api, esc, fmtNum, fmtTWD, fmtUSD, rowBtn, shortDate, toast, todayStr } from '../ui/core.js';
 import { fillForm } from '../ui/forms.js';
 import { deleteRecord } from '../ui/lists.js';
 import { closeDialog, guardSubmit } from '../ui.js';
@@ -27,7 +27,7 @@ function snapshotRowHtml(a, prev) {
         <div><dt>匯率</dt><dd>${fmtNum(a.usd_twd_rate, 2)}</dd></div>
         ${prev ? `<div><dt>較上一筆</dt><dd>${changeHtml(a.net_worth, prev.net_worth)}</dd></div>` : ''}
       </dl>
-      ${a.note ? `<p class="snap-note">${escapeHtml(a.note)}</p>` : ''}
+      ${a.note ? `<p class="snap-note">${esc(a.note)}</p>` : ''}
       <div class="snap-actions">
         ${rowBtn('edit', 'edit-snapshot', { id: a.id })}
         ${rowBtn('delete', 'delete-snapshot', { id: a.id })}

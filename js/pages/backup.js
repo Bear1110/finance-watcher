@@ -3,12 +3,12 @@
 import { onAction } from '../ui/actions.js';
 import { refreshPage } from '../ui/cloud.js';
 import { checkedValues } from '../ui/controls.js';
-import { api, escapeHtml, toast } from '../ui/core.js';
+import { api, esc, toast } from '../ui/core.js';
 import { confirmTyped, withBusy } from '../ui.js';
 
 
 const groupCheck = (g) =>
-  `<label class="llm-check"><input type="checkbox" value="${g.key}" checked> ${escapeHtml(g.label)}${g.count == null ? '' : `（${g.count} 筆）`}</label>`;
+  `<label class="llm-check"><input type="checkbox" value="${g.key}" checked> ${esc(g.label)}${g.count == null ? '' : `（${g.count} 筆）`}</label>`;
 
 export async function loadBackupGroups() {
   const box = document.getElementById('backup-groups');
@@ -46,15 +46,15 @@ async function onBackupFile(input) {
     try { data = JSON.parse(await file.text()); } catch (e) { throw new Error('不是本網站的備份檔'); }
     const { exported_at: at, groups } = await api('/api/backup/inspect', { method: 'POST', body: data });
     _backupFile = data;
-    box.innerHTML = `<p class="import-step">${escapeHtml(file.name)}</p>
-      <p class="form-hint">${at ? `${escapeHtml(new Date(at).toLocaleString())} 下載的備份。` : ''}勾選的類別會換成檔案裡的內容，沒勾的不受影響。</p>
+    box.innerHTML = `<p class="import-step">${esc(file.name)}</p>
+      <p class="form-hint">${at ? `${esc(new Date(at).toLocaleString())} 下載的備份。` : ''}勾選的類別會換成檔案裡的內容，沒勾的不受影響。</p>
       <div class="llm-checkboxes backup-groups" id="restore-groups">${groups.map(groupCheck).join('')}</div>
       <div class="settings-actions">
         <button type="button" class="btn btn-primary btn-sm" data-action="restore-backup">還原勾選的類別</button>
         <button type="button" class="btn btn-outline btn-sm" data-action="close-backup-preview">取消</button>
       </div>`;
   } catch (err) {
-    box.innerHTML = `<p class="import-error">${escapeHtml(err.message)}</p>`;
+    box.innerHTML = `<p class="import-error">${esc(err.message)}</p>`;
   }
 }
 
@@ -69,7 +69,7 @@ async function restoreBackup() {
   const names = [...document.querySelectorAll('#restore-groups input:checked')].map(cb => cb.parentElement.textContent.trim());
   confirmTyped({
     title: '還原備份',
-    body: `<ul class="plain-list"><li>目前的 <strong>${names.map(escapeHtml).join('、')}</strong> 會換成備份檔的內容</li><li>登入時也會同步到試算表，無法復原</li></ul>`,
+    body: `<ul class="plain-list"><li>目前的 <strong>${names.map(esc).join('、')}</strong> 會換成備份檔的內容</li><li>登入時也會同步到試算表，無法復原</li></ul>`,
     restore: '建議先下載一份目前的備份。',
     word: '還原',
     confirmLabel: '還原',

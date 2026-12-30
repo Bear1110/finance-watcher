@@ -1,7 +1,7 @@
 // 本站的畫面元件：年份按鈕、記住選項、打開寫在 index.html 的表單視窗。共用的（說明框、視窗、確認）在範本的 js/ui.js。
 
 import { onAction } from './actions.js';
-import { escapeAttr, escapeHtml } from './core.js';
+import { esc } from './core.js';
 import { refreshCalcInputs } from './forms.js';
 import { dismissModal, openDialog, segmentSelect } from '../ui.js';
 
@@ -18,7 +18,7 @@ export function fillYearFilter(sel, dates, allLabel = '全部') {
 /** Replaces a button group's options ([value, text, full name for the tooltip]) and picks `value`, or the first one. */
 export function fillSegments(sel, options, value) {
   sel.innerHTML = options.map(([v, text, full = text]) =>
-    `<option value="${escapeAttr(v)}"${full === text ? '' : ` data-short="${escapeAttr(text)}"`}>${escapeHtml(full)}</option>`).join('');
+    `<option value="${esc(v)}"${full === text ? '' : ` data-short="${esc(text)}"`}>${esc(full)}</option>`).join('');
   segmentSelect(sel);
   sel.value = options.some(([v]) => v === value) ? value : options[0]?.[0] ?? '';
 }

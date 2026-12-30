@@ -5,9 +5,9 @@ import { _expAll, initMonthSelector, initYearSelector, loadExpenses, setExpAll }
 import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, TAG_RE, noteTags } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
 import { openForm } from '../ui/controls.js';
-import { api, catDisplay, catEmoji, escapeAttr, escapeHtml, fmt, fmtTWD, localDateStr, shortDate, toast, svgIcon, todayStr } from '../ui/core.js';
+import { api, catDisplay, catEmoji, esc, fmt, fmtTWD, localDateStr, shortDate, toast, svgIcon, todayStr } from '../ui/core.js';
 import { calcValue, refreshCalcInputs } from '../ui/forms.js';
-import { closeDialog, guardSubmit } from '../ui.js';
+import { closeDialog, guardSubmit, toastUndo } from '../ui.js';
 
 /**
  * Categories the dialog offers for `type`: the presets plus every one used before, the most used
@@ -36,9 +36,9 @@ function renderCategoryChips(type, selected) {
   const choices = categoryChoices(type);
   if (selected && selected !== '__custom__' && !choices.includes(selected)) choices.push(selected); // editing a record of a hidden category
   const chip = (value, label) =>
-    `<button type="button" class="cat-chip" role="radio" data-cat="${escapeAttr(value)}" data-action="pick-category">${label}</button>`;
+    `<button type="button" class="cat-chip" role="radio" data-cat="${esc(value)}" data-action="pick-category">${label}</button>`;
   document.getElementById('expense-cat-chips').innerHTML =
-    choices.map(c => chip(c, escapeHtml(catDisplay(c)))).join('') + chip('__custom__', '＋ 自訂');
+    choices.map(c => chip(c, esc(catDisplay(c)))).join('') + chip('__custom__', '＋ 自訂');
   selectCategory(selected === undefined ? choices[0] : selected);
 }
 
@@ -223,7 +223,7 @@ async function renderUsualChips(editing) {
   box.hidden = !_usual.length || !!expField('id').value; // a record may have been opened meanwhile
   document.getElementById('expense-usual-chips').innerHTML = _usual.map((u, i) => {
     const amount = u.amount == null ? '' : ` <b>${u.currency === 'TWD' ? '' : `${u.currency} `}${fmt(u.amount, Number.isInteger(u.amount) ? 0 : 2)}</b>`;
-    return `<button type="button" class="cat-chip" data-action="pick-usual" data-i="${i}">${escapeHtml(u.note ? `${catEmoji(u.category)} ${u.note}` : catDisplay(u.category))}${amount}</button>`;
+    return `<button type="button" class="cat-chip" data-action="pick-usual" data-i="${i}">${esc(u.note ? `${catEmoji(u.category)} ${u.note}` : catDisplay(u.category))}${amount}</button>`;
   }).join('');
 }
 
@@ -325,8 +325,8 @@ function renderExpenseTagChips() {
   document.getElementById('expense-tag-hint').hidden = tags.length > 0;
   box.innerHTML = tags.map(t => {
     const on = inNote.some(x => sameTag(x, t));
-    const a = escapeAttr(t);
-    const chip = `<button type="button" class="cat-chip${on ? ' active' : ''}" aria-pressed="${on}" data-tag="${a}" data-action="toggle-expense-tag">${escapeHtml(t)}</button>`;
+    const a = esc(t);
+    const chip = `<button type="button" class="cat-chip${on ? ' active' : ''}" aria-pressed="${on}" data-tag="${a}" data-action="toggle-expense-tag">${esc(t)}</button>`;
     if (on) return chip; // in the note: tap the chip to take it out first
     return `<span class="tag-chip">${chip}<button type="button" class="tag-hide" data-tag="${a}" data-action="hide-expense-tag" aria-label="不再推薦 ${a}" title="不再推薦這個標籤">${svgIcon('x')}</button></span>`;
   }).join('');
@@ -432,10 +432,8 @@ async function deleteExpense(id) {
     const undo = e && (async () => {
       const { type, amount, currency, fx_rate, fx_pending, category, date, note } = e;
       await api('/api/expenses', { method: 'POST', body: JSON.stringify({ type, amount, currency, fx_rate, fx_pending, category, date, note }) });
-      toast('已復原', 'success');
-      loadExpenses();
     });
-    toast('紀錄已刪除', 'success', undo ? { action: { label: '復原', run: undo }, timeout: 6000 } : {});
+    toastUndo('紀錄已刪除', undo, { render: loadExpenses, done: true, type: 'success', timeout: undo ? 6000 : undefined });
     loadExpenses();
     return true;
   } catch (err) {

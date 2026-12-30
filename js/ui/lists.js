@@ -2,7 +2,7 @@
 
 import { dataEpoch } from '../db.js';
 import { api, toast } from './core.js';
-import { confirmOver } from '../ui.js';
+import { confirmOver, toastUndo } from '../ui.js';
 
 
 /** Deletes one record after asking (confirmOver: title, items = what happens), says so, then reload(). */
@@ -23,14 +23,9 @@ export async function deleteRecord(url, { title, items = [] }, reload, done = '�
  */
 export function undoToast(message, { path, rows, noun, reload }) {
   const epoch = dataEpoch();
-  toast(message, 'success', {
-    timeout: 15000,
-    action: {
-      label: '復原',
-      run: () => (dataEpoch() === epoch ? restoreDeleted(path, rows, noun, reload)
-        : toast('這台裝置的資料已經換過（登出或清除），不能復原', 'error')),
-    },
-  });
+  const undo = () => (dataEpoch() === epoch ? restoreDeleted(path, rows, noun, reload)
+    : toast('這台裝置的資料已經換過（登出或清除），不能復原', 'error'));
+  toastUndo(message, undo, { type: 'success', timeout: 15000 });
 }
 
 async function restoreDeleted(path, rows, noun, reload) {

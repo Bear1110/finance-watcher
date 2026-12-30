@@ -56,12 +56,14 @@ import { renderExpensePage } from './pages/expenses.js';
 import { openAIImport } from './pages/ai-import.js';
 import { openStockModal } from './pages/holdings.js';
 import { reloadApp } from './ui/cloud.js';
-import { closeDialog } from './ui.js';
+import { closeDialog, initDataToasts } from './ui.js';
 
 db.load();
 
 route('GET', '/api/version', () => ({ version: VERSION }));
 
+// 存不進瀏覽器（空間滿了）、同步時整理過試算表（缺 id、重複的列）的提示（js/ui.js，reze-helper 共用）
+initDataToasts({ db, sync });
 sync.onStatus(renderCloudStatus);
 sync.onStatus(updateAutoReconnect);
 db.onChange(() => { invalidatePerf(); invalidateDataCheck(); }); // trades, dividends, settings: derived data is stale

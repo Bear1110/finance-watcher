@@ -5,7 +5,7 @@ import { loadHoldings } from './holdings.js';
 import { loadTransactions } from './transactions.js';
 import { onAction } from '../ui/actions.js';
 import { fillYearFilter, openForm } from '../ui/controls.js';
-import { api, escapeAttr, escapeHtml, fmt, fmtCur, fmtNum, fmtTWD, mdText, plClass, plSpan, rowBtn, setStat, sharePct, toast, signedWan, todayStr } from '../ui/core.js';
+import { api, esc, fmt, fmtCur, fmtNum, fmtTWD, mdText, plClass, plSpan, rowBtn, setStat, sharePct, toast, signedWan, todayStr } from '../ui/core.js';
 import { fillForm } from '../ui/forms.js';
 import { deleteRecord } from '../ui/lists.js';
 import { isTW, stockHTML, stockText, symLinkHTML } from '../ui/stocks.js';
@@ -52,14 +52,14 @@ function yieldTag(ev, notes = []) {
     ...(ev.split ? ['之後有股票分割，配息和股價都已換算成分割後'] : []),
     ...notes,
   ].join('\n');
-  return `<span title="${escapeAttr(tip)}">每股 ${perShareText(ev.per_share)}・${fmtNum(ev.pct, 2)}% ⓘ</span>`;
+  return `<span title="${esc(tip)}">每股 ${perShareText(ev.per_share)}・${fmtNum(ev.pct, 2)}% ⓘ</span>`;
 }
 
 /** The yield line under a record's stock, or the way to fill in the ex-date it needs. */
 function recordYield(d) {
   const r = _divYields?.records[d.id];
   if (!r) return '';
-  if (!r.event && d.ex_date) return `<div><small class="text-muted" title="Yahoo 沒有 ${escapeAttr(d.ex_date)} 這次配息，那天之前也沒有這檔的持股紀錄，沒辦法換算每股。&#10;可以檢查除息日，或到「交易」看買入日期對不對。">算不出殖利率 ⓘ</small></div>`;
+  if (!r.event && d.ex_date) return `<div><small class="text-muted" title="Yahoo 沒有 ${esc(d.ex_date)} 這次配息，那天之前也沒有這檔的持股紀錄，沒辦法換算每股。&#10;可以檢查除息日，或到「交易」看買入日期對不對。">算不出殖利率 ⓘ</small></div>`;
   if (!r.event) return `<div><button type="button" class="inline-edit" data-action="edit-dividend" data-id="${d.id}">補除息日</button></div>`;
   const notes = [`除息日 ${r.event.ex_date}${d.ex_date ? '' : '（用入帳日對到的，不對可以按編輯改）'}`];
   if (r.own) notes.push('Yahoo 沒有這次配息，每股是用紀錄的稅前金額 ÷ 除息前的股數算的');
@@ -92,7 +92,7 @@ function changeLine(y, drivers) {
 function sourceColors(r, legend) {
   const color = (sym) => { const i = r.symbols.indexOf(sym); return i >= 0 ? `var(--lt-${i})` : 'var(--lt-5)'; };
   legend.innerHTML = [...r.symbols, ...(r.has_other ? ['其他'] : [])]
-    .map(s => `<span class="legend-item"><span class="legend-dot" style="background:${color(s)}"></span>${escapeHtml(s === '其他' ? s : stockText(s))}</span>`).join('');
+    .map(s => `<span class="legend-item"><span class="legend-dot" style="background:${color(s)}"></span>${esc(s === '其他' ? s : stockText(s))}</span>`).join('');
   return color;
 }
 
@@ -142,7 +142,7 @@ async function loadDividendForecast() {
     document.getElementById('div-fc-card').hidden = true;
     document.getElementById('div-todo').hidden = true;
     document.getElementById('div-todo-count').textContent = '';
-    document.getElementById('div-todo-hint').innerHTML = `${escapeHtml(err.status === 503 ? err.message : '暫時連不到 Yahoo，沒辦法比對。')}${retryDividends()}`;
+    document.getElementById('div-todo-hint').innerHTML = `${esc(err.status === 503 ? err.message : '暫時連不到 Yahoo，沒辦法比對。')}${retryDividends()}`;
     return;
   }
   _divForecast = r;
@@ -201,19 +201,19 @@ async function loadDividendSources() {
 
   const max = Math.max(...r.years.map(y => y.total));
   document.getElementById('div-sources-rows').innerHTML = r.years.map(y => {
-    const drivers = y.drivers.map(x => `${escapeHtml(stockText(x.symbol))} <span class="${plClass(x.delta)}">${signedWan(x.delta)}</span>`).join('、');
+    const drivers = y.drivers.map(x => `${esc(stockText(x.symbol))} <span class="${plClass(x.delta)}">${signedWan(x.delta)}</span>`).join('、');
     return `<div class="pf-row">
       <div class="pf-row-head"><strong>${y.year}</strong><span class="pf-weight">${fmtTWD(y.total)}</span></div>
       <div class="source-bar cat-track lt-stack" aria-hidden="true" style="width:${y.total / max * 100}%">${y.parts.map(p =>
-        `<span style="width:${p.amount / y.total * 100}%;background:${color(p.symbol)}" title="${escapeAttr(stockText(p.symbol))} ${fmtTWD(p.amount)}"></span>`).join('')}</div>
-      <div class="pf-row-sub">${y.parts.slice(0, 3).map(p => `${escapeHtml(stockText(p.symbol))} ${sharePct(p.amount / y.total * 100)}`).join(' · ')}${
+        `<span style="width:${p.amount / y.total * 100}%;background:${color(p.symbol)}" title="${esc(stockText(p.symbol))} ${fmtTWD(p.amount)}"></span>`).join('')}</div>
+      <div class="pf-row-sub">${y.parts.slice(0, 3).map(p => `${esc(stockText(p.symbol))} ${sharePct(p.amount / y.total * 100)}`).join(' · ')}${
         changeLine(y, drivers)}</div>
     </div>`;
   }).join('');
 
   const t = r.ttm;
   document.getElementById('div-sources-hint').innerHTML = t.total > 0
-    ? `近 12 個月 ${fmtTWD(t.total)}，${escapeHtml(stockText(t.parts[0].symbol))} 佔 ${sharePct(t.top_share)}` +
+    ? `近 12 個月 ${fmtTWD(t.total)}，${esc(stockText(t.parts[0].symbol))} 佔 ${sharePct(t.top_share)}` +
       (t.top_share >= 50 ? '：股利現金流大多靠這一檔，它的配息政策一改變，整體股利就會跟著變。' : '。')
     : '近 12 個月沒有股利。';
 }
@@ -238,7 +238,7 @@ function renderDividends() {
         <td>${d.market === 'TW' ? '台股' : '美股'}</td>
         <td class="positive">${fc(d.amount)}</td>
         <td>${d.withheld ? fc(d.withheld) : '--'}${d.unverified ? ' <button type="button" class="inline-edit" data-action="open-mix">⚠ 待核對</button>' : ''}${d.mix ? mixTag(d) : ''}</td>
-        <td>${escapeHtml(d.note || '')}</td>
+        <td>${esc(d.note || '')}</td>
         <td>
           ${rowBtn('edit', 'edit-dividend', { id: d.id })}
           ${rowBtn('delete', 'delete-dividend', { id: d.id })}
@@ -292,8 +292,8 @@ async function previewMix() {
     try { r = await api('/api/dividends/mix/parse', { method: 'POST', body: JSON.stringify({ text }) }); } catch (err) { error = err.message; }
     if (text !== document.getElementById('mix-text').value) return; // edited meanwhile: its own preview draws it
   }
-  const warn = (title, items) => (items.length ? `<div class="import-warning">⚠ ${title}<br>${items.map(escapeHtml).join('<br>')}</div>` : '');
-  if (error) out.innerHTML = `<p class="import-error">${escapeHtml(error)}</p>`;
+  const warn = (title, items) => (items.length ? `<div class="import-warning">⚠ ${title}<br>${items.map(esc).join('<br>')}</div>` : '');
+  if (error) out.innerHTML = `<p class="import-error">${esc(error)}</p>`;
   else out.innerHTML = r ? r.rows.map(mixRow).join('') + warn('AI 查不到，先維持原樣：', r.missing) + warn('這幾筆不能用：', r.errors) : '';
   markMixPicked();
 }
@@ -311,7 +311,7 @@ function mixTag({ mix, withheld, unverified }) {
     ...(withheld !== mix.premium && !unverified ? [`紀錄是 ${fmtTWD(withheld)}，以紀錄為準`] : []),
     mix.announced ? `公告日期 ${mix.announced}` : '沒有公告日期',
   ].join('\n');
-  return `<div><small class="text-muted" title="${escapeAttr(tip)}"${/^https?:/i.test(mix.source) ? ` data-tip-href="${escapeAttr(mix.source)}"` : ''}>股利所得 ${fmtNum(mix.dividend_pct, 2)}%${mix.interest_pct ? `、利息所得 ${fmtNum(mix.interest_pct, 2)}%` : ''} ⓘ</small></div>`;
+  return `<div><small class="text-muted" title="${esc(tip)}"${/^https?:/i.test(mix.source) ? ` data-tip-href="${esc(mix.source)}"` : ''}>股利所得 ${fmtNum(mix.dividend_pct, 2)}%${mix.interest_pct ? `、利息所得 ${fmtNum(mix.interest_pct, 2)}%` : ''} ⓘ</small></div>`;
 }
 
 function mixRow(row) {
@@ -321,9 +321,9 @@ function mixRow(row) {
     ...(doubt ? ['<span class="import-flag">⚠ 比例不到 1%，請點來源確認 AI 沒有把百分比寫成小數</span>'] : []),
     changed ? `<strong>已扣稅費 ${fmtTWD(before.withheld)} → ${fmtTWD(after.withheld)}，實收 ${fmtTWD(before.amount)} → ${fmtTWD(after.amount)}</strong>`
       : before.withheld === premium ? '金額不用改' : `你填的已扣稅費 ${fmtTWD(before.withheld)} 不會動`,
-    [mix.announced && `公告 ${mix.announced}`, mix.source ? `<a href="${escapeAttr(mix.source)}" target="_blank" rel="noopener noreferrer">看來源</a>` : '沒有附來源，請自己確認'].filter(Boolean).join(' · '),
+    [mix.announced && `公告 ${mix.announced}`, mix.source ? `<a href="${esc(mix.source)}" target="_blank" rel="noopener noreferrer">看來源</a>` : '沒有附來源，請自己確認'].filter(Boolean).join(' · '),
   ];
-  return `<div class="pf-row"><label class="inline-check"><input type="checkbox" class="mix-cb" value="${id}" checked data-change="mark-mix-picked"> <strong>${escapeHtml(stockText(mix.symbol))}（${mix.date}）</strong></label>
+  return `<div class="pf-row"><label class="inline-check"><input type="checkbox" class="mix-cb" value="${id}" checked data-change="mark-mix-picked"> <strong>${esc(stockText(mix.symbol))}（${mix.date}）</strong></label>
     <div class="pf-row-sub">${lines.join('<br>')}</div></div>`;
 }
 
@@ -360,7 +360,7 @@ function renderDividendSuggestions() {
   document.getElementById('div-todo-hint').innerHTML = [
     due ? 'Yahoo 有、你還沒記的股利。對照券商的入帳金額，勾選後一次記下。' : errors.length ? '' : '✓ 已經入帳的都記好了。',
     ...(waiting ? [`另外 ${waiting} 筆已除息、等入帳。${link(_divWaiting ? '收起' : '已經收到了？', 'toggle-dividend-waiting')}`] : []),
-    ...(errors.length ? [`<span title="${escapeAttr(errors.join('\n'))}">⚠ ${errors.length} 檔查不到除息資料 ⓘ</span>${retryDividends()}`] : []),
+    ...(errors.length ? [`<span title="${esc(errors.join('\n'))}">⚠ ${errors.length} 檔查不到除息資料 ⓘ</span>${retryDividends()}`] : []),
     ...(skipped ? [`略過了 ${skipped} 筆。${link('放回來', 'restore-skipped-dividends')}`] : []),
   ].filter(Boolean).join(' ');
   // data-idx stays the index into the full list so the picked rows are the right ones
@@ -371,7 +371,7 @@ function renderDividendSuggestions() {
     const stock = s.kind === 'stock';
     return `
       <tr>
-        <td><input type="checkbox" class="div-suggest-cb" data-idx="${i}" aria-label="選取 ${escapeAttr(stockText(s.symbol))} ${s.ex_date}"${_divTicks.get(s.key) ?? s.due ? ' checked' : ''}></td>
+        <td><input type="checkbox" class="div-suggest-cb" data-idx="${i}" aria-label="選取 ${esc(stockText(s.symbol))} ${s.ex_date}"${_divTicks.get(s.key) ?? s.due ? ' checked' : ''}></td>
         <td>${s.ex_date}</td>
         <td><strong>${stockHTML(s.symbol)}</strong>${s.due ? '' : `<div><small class="text-muted">約 ${mdText(s.pay_date)} 入帳</small></div>`}</td>
         <td>${stock ? `配股：每千股 ${fmtNum(s.per_thousand, 2)} 股` : `${s.currency === 'TWD' ? 'NT$' : '$'}${perShareText(s.per_share)}`}</td>

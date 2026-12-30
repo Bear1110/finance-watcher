@@ -3,7 +3,7 @@
 import { openStockModal } from './holdings.js';
 import { onAction } from '../ui/actions.js';
 import { fillYearFilter } from '../ui/controls.js';
-import { api, escapeAttr, escapeHtml, fact, fmt, fmtCur, fmtPL, fmtPLCur, fmtPct, fmtWan, plSpan, recentDate, setStat, toast, signedWan } from '../ui/core.js';
+import { api, esc, fact, fmt, fmtCur, fmtPL, fmtPLCur, fmtPct, fmtWan, plSpan, recentDate, setStat, toast, signedWan } from '../ui/core.js';
 
 import { stockText, symLinkHTML } from '../ui/stocks.js';
 import { onRowOpen } from '../ui.js';
@@ -75,7 +75,7 @@ function renderTradeQuality(m) {
   document.getElementById('rpl-quality-hint').textContent = m.trades < 10
     ? `只有 ${m.trades} 筆賣出，一筆大的就會改變這些數字，先當參考。` : '賺的時候賺多少、賠的時候賠多少，比勝率更重要。';
   const side = (what, n, avg) => (n ? `平均${what} ${fmtWan(avg)}` : `沒有${what}的`);
-  const which = (t) => `${escapeHtml(stockText(t.symbol))}・${recentDate(t.date)}`;
+  const which = (t) => `${esc(stockText(t.symbol))}・${recentDate(t.date)}`;
   document.getElementById('rpl-quality').innerHTML = [
     fact('賺賠比', m.payoff == null ? '--' : `${m.payoff.toFixed(2)} 倍`, `${side('賺', m.wins, m.avg_win)} / ${side('賠', m.losses, m.avg_loss)}`,
       '平均賺一筆的金額 ÷ 平均賠一筆的金額。&#10;小於 1 就是「賺小賠大」，勝率要很高才不會賠錢。'),
@@ -106,7 +106,7 @@ function renderRealizedStocks() {
   document.getElementById('rpl-stock-body').innerHTML = stocks.length ? stocks.map(s => {
     const cur = s.currency;
     return `
-      <tr data-symbol="${escapeAttr(s.symbol)}">
+      <tr data-symbol="${esc(s.symbol)}">
         <td>${symLinkHTML(s.symbol, true)}</td>
         <td><strong>${plSpan(s.total_realized_pl, v => fmtPLCur(v, cur))}</strong>${cur === 'USD' ? `<span class="cell-sub">約台幣 ${signedWan(s.realized_pl_twd)}</span>` : ''}</td>
         <td>${s.avg_return_pct == null ? '--' : plSpan(s.avg_return_pct, fmtPct)}</td>

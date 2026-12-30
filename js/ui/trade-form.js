@@ -3,7 +3,7 @@
 import { tradeAmount } from '../server/stocks.js';
 import { onAction } from './actions.js';
 import { openForm } from './controls.js';
-import { api, escapeAttr, escapeHtml, fmt, fmtCur, fmtPLCur, toast, todayStr } from './core.js';
+import { api, esc, fmt, fmtCur, fmtPLCur, toast, todayStr } from './core.js';
 import { calcValue, fillForm } from './forms.js';
 import { stockName, stockText, typedMarket } from './stocks.js';
 import { closeDialog, confirmOver, guardSubmit } from '../ui.js';
@@ -23,7 +23,7 @@ export function openTradeForm(book, id, symbol = '') {
   const t = _txEditing = id != null ? book.list().find(x => x.id === id) : null;
   form.reset();
   document.getElementById('tx-symbols').innerHTML = [...new Set(book.list().map(x => x.symbol))]
-    .map(sym => `<option value="${escapeAttr(sym)}">${escapeHtml(stockName(sym))}</option>`).join('');
+    .map(sym => `<option value="${esc(sym)}">${esc(stockName(sym))}</option>`).join('');
   // Editing keeps the stored fee/tax (auto_fee off)
   fillForm(form, t ? { ...t, fee: t.fee || 0, tax: t.tax || 0, auto_fee: false } : { action: 'BUY', symbol, date: todayStr() });
   document.getElementById('tx-modal-title').textContent = t ? `編輯交易 · ${stockText(t.symbol)}` : book.title;
