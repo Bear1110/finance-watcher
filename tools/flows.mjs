@@ -1072,6 +1072,11 @@ await flow('收支：常用項目、每日收支月曆', async (page) => {
   await page.locator('#expense-form .form-actions [type=submit]').first().tap();
   await page.waitForFunction(() => document.querySelectorAll('#exp-cal-detail .exp-row').length >= 3);
   const after = await count(page, '/api/expenses');
+  const oneLine = await page.evaluate(() => {
+    const top = (r, s) => r.querySelector(s).getBoundingClientRect().top;
+    return [...document.querySelectorAll('#exp-cal-detail .exp-row, #exp-recent-detail .exp-row')]
+      .every((r) => !r.querySelector('.sel-box') && Math.abs(top(r, '.e-cat') - top(r, '.e-amt')) < 20);
+  });
   await page.locator('#exp-cal-detail .exp-row').first().tap();
   const editing = await page.locator('#expense-usual').isHidden();
   await page.evaluate(() => { fw.closeModal('modal-expense'); document.getElementById('exp-month-filter').value = '0'; fw.renderExpensePage(); });
@@ -1080,6 +1085,7 @@ await flow('收支：常用項目、每日收支月曆', async (page) => {
     [lunch === ',午餐,expense-amount', '金額不固定的：填好備註，游標停在金額'],
     [breakfast === '60,早餐,飲食,true', '固定的：整筆填好，日期不變'],
     [after === before + 1, '存一筆，月曆跟著更新'],
+    [oneLine, '月曆、最近 7 天：沒有勾選框，分類跟金額同一行'],
     [editing, '編輯舊紀錄時不顯示常用'],
     [await page.locator('#exp-cal-card').isHidden(), '看全年時沒有月曆'],
   ];
