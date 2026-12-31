@@ -8,7 +8,7 @@
 畫面程式都是 ES module，不經過全域變數。`index.html` 只載入 `js/boot.js`（一般 script，見下）和入口模組 `js/main.js`，其他檔都由它（直接或間接）import。
 按鈕、輸入框在 HTML 標 `data-action`（輸入框 `data-change`／`data-input`、表單 `data-submit`），參數放 `data-*`，函式用 `js/ui/actions.js` 的 `onAction` 登記在同一個檔的最後。存檔、刪除之後一律 `reloadPage()`（`js/ui/nav.js`）重畫眼前這頁，其他頁換過去時會自己載入（設定、年度總覽這種一頁好幾塊互不相干的，可以只重畫自己那塊）。
 
-能檢查的規則都寫在 `test/`（誰可以 import 誰在 `test/imports.test.mjs`、畫面在 `test/ui.test.mjs`、`test/site-ui.test.mjs`、兩邊要對得上的東西在 `test/site-links.test.mjs`），錯誤訊息會說該怎麼改。這份文件只寫檢查不了的；想到新規則時先看能不能寫成測試。
+能檢查的規則都寫在 `test/`（誰可以 import 誰在 `test/site-imports.test.mjs`、畫面在 `test/ui.test.mjs`、`test/site-ui.test.mjs`、兩邊要對得上的東西在 `test/site-links.test.mjs`），錯誤訊息會說該怎麼改。這份文件只寫檢查不了的；想到新規則時先看能不能寫成測試。
 
 | 檔案 | 負責 |
 | --- | --- |

@@ -1,4 +1,5 @@
-// 程式之間誰可以 import 誰（js/ 底下所有檔案的 import）。
+// js/ 的檔案互相 import 不能繞圈：A → B → A 時，先跑到的那個檔拿到的常數可能還沒初始化，
+// 改一下 import 順序網站就開不起來，而且每個檔單獨看都沒錯。
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -6,28 +7,11 @@ import { posix } from 'node:path';
 
 const root = new URL('../', import.meta.url);
 const files = readdirSync(new URL('js/', root), { recursive: true }).map((f) => `js/${f.replaceAll('\\', '/')}`).filter((f) => f.endsWith('.js'));
-const importsBy = (re) => new Map(files.map((f) => [f,
-  [...readFileSync(new URL(f, root), 'utf8').matchAll(re)].map((m) => posix.join(posix.dirname(f), m[1]))]));
-const imports = importsBy(/^(?:import|export)\b[^'";]*?['"](\.[^'"]+)['"]/gm);
-const lazyImports = importsBy(/\bimport\(\s*['"](\.[^'"]+)['"]/g); // 用到才載入：分層照樣要守，但不會有繞圈的問題
+// 只看檔案最上面的 import；用到才載入的 import() 那時大家都初始化好了，不算
+const imports = new Map(files.map((f) => [f, [...readFileSync(new URL(f, root), 'utf8').matchAll(/^(?:import|export)\b[^'";]*?['"](\.[^'"]+)['"]/gm)]
+  .map((m) => posix.join(posix.dirname(f), m[1]))]));
 
-/** [誰, 不能 import 什麼, 該怎麼做] */
-const LAYERS = [
-  [/^js\/server\//, /^js\/(ui|pages)\/|^js\/(ui|app)\.js$/, 'js/server 只算數字，不碰畫面'],
-  [/^js\/ui\//, /^js\/pages\/|^js\/app\.js$/, '共用檔不認得各頁：要用的東西搬到 js/ui，要重畫用 js/ui/nav.js 的 reloadPage，要叫某頁做事用它的 data-action 或 document 事件'],
-  [/^js\/pages\//, /^js\/app\.js$/, '換頁、重畫用 js/ui/nav.js（go、goToTab、reloadPage）'],
-];
-
-test('import 只往下層：頁面 → 共用畫面 → 計算', () => {
-  for (const [file, deps] of imports) {
-    for (const [from, to, how] of LAYERS) {
-      const bad = from.test(file) && [...deps, ...lazyImports.get(file)].find((d) => to.test(d));
-      assert.ok(!bad, `${file} import 了 ${bad}：${how}`);
-    }
-  }
-});
-
-test('import 不繞圈（繞圈時最上層的常數可能還沒初始化）', () => {
+test('import 不繞圈', () => {
   const done = new Set();
   const visit = (file, path) => {
     const at = path.indexOf(file);
