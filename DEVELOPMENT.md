@@ -6,7 +6,7 @@
 `api()` 不走網路，而是交給 `js/server/router.js`，由瀏覽器裡的 handler 回應：
 
 畫面程式都是 ES module，不經過全域變數。`index.html` 只載入 `js/boot.js`（一般 script，見下）和入口模組 `js/main.js`，其他檔都由它（直接或間接）import。
-按鈕、輸入框在 HTML 標 `data-action`（輸入框 `data-change`／`data-input`、表單 `data-submit`），參數放 `data-*`，函式用 `js/ui/actions.js` 的 `onAction` 登記在同一個檔的最後。存檔、刪除之後一律 `reloadPage()`（`js/ui/nav.js`）重畫眼前這頁，其他頁換過去時會自己載入。
+按鈕、輸入框在 HTML 標 `data-action`（輸入框 `data-change`／`data-input`、表單 `data-submit`），參數放 `data-*`，函式用 `js/ui/actions.js` 的 `onAction` 登記在同一個檔的最後。存檔、刪除之後一律 `reloadPage()`（`js/ui/nav.js`）重畫眼前這頁，其他頁換過去時會自己載入（設定、年度總覽這種一頁好幾塊互不相干的，可以只重畫自己那塊）。
 
 能檢查的規則都寫在 `test/`（誰可以 import 誰在 `test/imports.test.mjs`、畫面在 `test/ui.test.mjs`、`test/site-ui.test.mjs`、兩邊要對得上的東西在 `test/site-links.test.mjs`），錯誤訊息會說該怎麼改。這份文件只寫檢查不了的；想到新規則時先看能不能寫成測試。
 
@@ -32,7 +32,7 @@ CSS 寫進 `css/site.css`，不要再開小檔（打開速度見 reze-helper 的
 | `sheet_quotes.js` | 沒有代理時，試算表 `quotes` 分頁（sheetId 99）的 `GOOGLEFINANCE` 報價 |
 | `router.js` + 各模組的 `route()` | `/api` 路由 |
 | `util.js` / `dates.js` | 共用的請求解析、回應、數字格式；日期與月份的計算（不 import 別的檔，誰都能用） |
-| `amount.js` | 讀使用者打或貼上的金額：去掉幣別符號、全形轉半形、算式（`120000+35000`，金額欄位的 `data-calc`，存檔時用 `amountField` 讀）；收支幣別清單 `EXPENSE_CURRENCIES` 也在這裡（`expenses.js` 轉出）；畫面即時結果、存檔和 AI 匯入共用 |
+| `amount.js` | 讀使用者打或貼上的金額：去掉幣別符號、全形轉半形、算式（`120000+35000`，金額欄位的 `data-calc`，存檔時用 `amountField` 讀）；收支幣別清單 `EXPENSE_CURRENCIES` 也在這裡；畫面即時結果、存檔和 AI 匯入共用 |
 | `ledger.js` / `lots.js` | 自有帳戶交易的 FIFO 重播（持倉、已實現損益）；`lots.js` 是批次規則，績效的逐日持有成本也用它 |
 | `stocks.js` | 持倉、交易、已實現損益；個股視窗（點持倉、總覽近期交易、已實現損益、股利紀錄、持股分布的股票名稱）的最近交易、上次買賣（`/api/stocks/{symbol}/activity`）；它的走勢圖（收盤價、買賣點、均價）在 `twr.js` 的 `/api/stocks/{symbol}/history` |
 | `networth.js` | 淨資產：唯一的公式、快照清單、快照之後推算的現金、每天的淨資產（存快照在 `assets.js`） |
@@ -57,7 +57,7 @@ CSS 寫進 `css/site.css`，不要再開小檔（打開速度見 reze-helper 的
 - 列的身分：多數表用 `id`，`stock_holdings` 用 `symbol`，`settings` 用 `key`
 - 分頁用固定 sheetId 辨識，使用者改分頁名稱不會壞；欄位依標題名稱對應
 - 寫入分頁時一次寫完，多出來的尾巴在同一次寫入裡清成空白，寫到一半失敗也不會留下空分頁；使用者自己加的欄位照原樣留著
-- 收支可以記外幣（`expenses.js` 的 `EXPENSE_CURRENCIES`）：每筆存當天的市場匯率 `fx_rate`（`{幣別}TWD=X` 當日或前一個交易日收盤，可手動改），統計一律換算台幣；沒有 `fx_rate` 的舊美金紀錄用設定的 USD/TWD 匯率。離線時查不到匯率就先用同幣別最近一筆的匯率估算（`fx_pending=1`），之後有網路時 `/api/expenses/refresh-fx`（收支頁載入、恢復連線時）換成市場匯率；從沒記過的幣別離線時要手動填匯率。新增時預設上次用的幣別（本機 localStorage `expenseCurrency`）
+- 收支可以記外幣（`amount.js` 的 `EXPENSE_CURRENCIES`）：每筆存當天的市場匯率 `fx_rate`（`{幣別}TWD=X` 當日或前一個交易日收盤，可手動改），統計一律換算台幣；沒有 `fx_rate` 的舊美金紀錄用設定的 USD/TWD 匯率。離線時查不到匯率就先用同幣別最近一筆的匯率估算（`fx_pending=1`），之後有網路時 `/api/expenses/refresh-fx`（收支頁載入、恢復連線時）換成市場匯率；從沒記過的幣別離線時要手動填匯率。新增時預設上次用的幣別（本機 localStorage `expenseCurrency`）
 - 收支的 #標籤（一趟旅行、一個專案）就寫在備註裡（`#日本2026`，手機的全形 `＃` 也算，存原文），不另開欄位：記帳視窗列出最近用過的標籤一鍵加上（每顆有 ✕ 可以不再推薦，存在同步的設定 `hidden_tags`；新增紀錄（含 AI 匯入）又用到就自動恢復，改舊紀錄不算）。什麼算標籤（`TAG_RE` / `noteTags`）和隱藏規則都在 `expenses.js`，半形 `#` 直接接在文字後面不算（信用卡帳單的店名），接在另一個標籤後面、或全形 `＃` 照算；明細點標籤＝搜尋該標籤（不分月份），搜尋結果顯示日期範圍與前三大支出分類
 - 收支分類可以在「設定 › 收支分類」合併（`/api/expenses/merge-category`，舊紀錄一起改）或隱藏（同步的設定 `hidden_categories`，`"type:名稱"`）；隱藏的分類不出現在記帳視窗，新增紀錄（含 AI 匯入）又用到就自動恢復
 

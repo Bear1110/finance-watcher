@@ -1,5 +1,6 @@
 // 圖表共用：顏色、座標軸。
 
+import { weekday } from '../server/dates.js';
 import { MASK, esc, fmtNum, fmtPct, fullDate, painted, privacyOn } from './core.js';
 
 /** A color token from css/site.css :root (charts can't use var()): one place to change the theme. */
@@ -21,7 +22,7 @@ export const GROWTH_PARTS = [
 export function weekdayIndexes(dates, b) {
   const idx = [];
   for (let i = b; i < dates.length; i++) {
-    const dow = new Date(dates[i] + 'T00:00:00').getDay();
+    const dow = weekday(dates[i]);
     if (i === b || i === dates.length - 1 || (dow !== 0 && dow !== 6)) idx.push(i);
   }
   return idx;

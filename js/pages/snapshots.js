@@ -166,7 +166,7 @@ async function submitSnapshot(e) {
   }
 }
 
-const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, { title: '刪除這筆快照？' }, reloadPage, '快照已刪除');
+const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, { title: '刪除這筆快照？' }, '快照已刪除');
 
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({

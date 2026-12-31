@@ -3,7 +3,7 @@
 // 每一步可指定要切到哪個分頁（tab / subtab）與要框住的元素（target = index.html 裡的 data-tour 值）；
 // 找不到元素或元素沒顯示時，說明卡改放畫面中央。
 
-import { goToTab } from './ui/nav.js';
+import { currentTab, goToTab } from './ui/nav.js';
 import { onAction } from './ui/actions.js';
 import { placeNear } from './ui.js';
 
@@ -124,7 +124,7 @@ function showTourStep(i) {
   if (i < 0) return;
   tour.i = i;
   const step = TOUR_STEPS[i];
-  if (step.tab && step.tab !== (document.body.dataset.tab || 'dashboard')) goToTab(step.tab, step.subtab);
+  if (step.tab && step.tab !== currentTab()) goToTab(step.tab, step.subtab);
   else if (step.subtab) document.querySelector(`.sub-tab-btn[data-subtab="${step.subtab}"]:not(.active)`)?.click();
 
   const { els } = tour;

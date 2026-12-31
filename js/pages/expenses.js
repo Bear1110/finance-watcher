@@ -15,9 +15,8 @@ import { currentTab, reloadPage } from '../ui/nav.js';
 import { ListSelect, confirmOver, onRowOpen } from '../ui.js';
 
 /** Years from next year back to `startYear` (a rebuild keeps the current choice). */
-function initYearSelector(id, startYear = 2020) {
-  const select = document.getElementById(id);
-  if (!select) return;
+function initYearSelector(startYear = 2020) {
+  const select = document.getElementById('exp-year-filter');
   const currentYear = new Date().getFullYear();
   const chosen = Number(select.value) || currentYear;
   select.innerHTML = '';
@@ -36,7 +35,7 @@ function setExpenseStartYear(firstYear) {
   const start = Math.min(2020, firstYear || 2020);
   if (start === _expStartYear) return;
   _expStartYear = start;
-  initYearSelector('exp-year-filter', start);
+  initYearSelector(start);
 }
 
 /** Tapping a tag: the whole trip, so a category picked in the ranking is cleared too. */
@@ -92,7 +91,7 @@ let _expInsights = null;       // /api/expenses/insights of the selected period 
 
 /** The period pickers, before the first load. */
 export function initExpenses() {
-  initYearSelector('exp-year-filter');
+  initYearSelector();
   const select = document.getElementById('exp-month-filter');
   select.innerHTML = '<option value="0">全年</option>' +
     Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}月</option>`).join('');
@@ -423,7 +422,7 @@ const expSelect = new ListSelect('exp-card', {
     const totals = expTotals(expenseListSummary(picked));
     if (!(await confirmOver({ title: `刪除這 ${picked.length} 筆收支？`, items: totals ? [totals] : [], confirm: '刪除', danger: true }))) return false;
     const result = await api('/api/expenses/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(e => e.id) }) });
-    undoToast(`已刪除 ${result.deleted} 筆紀錄`, { path: '/api/expenses/restore', rows: result.rows, noun: '紀錄', reload: reloadPage });
+    undoToast(`已刪除 ${result.deleted} 筆紀錄`, { path: '/api/expenses/restore', rows: result.rows, noun: '紀錄' });
     reloadPage();
   },
 });

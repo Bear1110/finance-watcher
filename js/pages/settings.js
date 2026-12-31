@@ -9,6 +9,7 @@ import { openForm, rememberSelect } from '../ui/controls.js';
 import { api, debounce, esc, fold, fullDate, toast, svgIcon } from '../ui/core.js';
 import { CHECK_ICONS, checkActionBtn, checkItemsHtml, getDataCheck, invalidateDataCheck } from '../ui/datacheck.js';
 import { saveSetting } from '../ui/forms.js';
+import { currentTab, goToTab } from '../ui/nav.js';
 import { confirmTyped, withBusy } from '../ui.js';
 
 // 加到主畫面：Chrome / Edge / Android 會先發出 beforeinstallprompt，留著等使用者按按鈕再跳安裝；
@@ -150,6 +151,12 @@ async function clearStockData() {
   }
 }
 
+/** 「設定起算日」 of a data check, from any page. */
+async function editPerfStart() {
+  if (currentTab() !== 'settings') await goToTab('settings');
+  document.getElementById('perf-start-date').focus();
+}
+
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({
   'install-app': () => installApp(),
@@ -157,6 +164,7 @@ onAction({
   'run-data-check': (el) => withBusy(el, loadDataCheck),
   'save-perf-start': (el) => withBusy(el, () => savePerfStartDate(el.dataset.date)),
   'clear-perf-start': (el) => withBusy(el, () => savePerfStartDate('')),
+  'edit-perf-start': () => editPerfStart(),
   'perf-start-input': (el) => onPerfStartInput(el),
   'set-up-down': (el) => setUpDown(el.value),
 });

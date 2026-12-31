@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { growthBetween, yearlyGrowth, monthSummary, avgMonthlyExpense, spendingStats, buildAlerts, snapshotMonths, snapshotStreak } from '../js/server/overview.js';
+import * as db from '../js/db.js';
+import { allRecords } from '../js/server/spending.js';
 import { expenseJSON } from '../js/server/expenses.js';
 
 const snap = (date, stock, total, created_at = `${date} 12:00:00`) => ({ date, created_at, stock_value_twd: stock, total });
@@ -73,13 +75,15 @@ test('monthSummary: whole month incl. planned entries; pace vs the same days las
   assert.equal(monthSummary([ex('2026-03-20', 10)], '2026-03-05').in_use, true); // planned later this month
 });
 
-test('a type typed into the sheet by hand (支出) is spending in every number, not only in some of them', () => {
-  const rows = [ex('2026-02-05', 300, '飲食', '支出'), ex('2026-03-05', 500, '飲食', '支出')];
+test('a type typed into the sheet by hand (支出) is spending in every number and on the page', () => {
+  db._reset({ expenses: [{ id: 1, date: '2026-02-05', amount: 300, category: '飲食', type: '支出' }, { id: 2, date: '2026-03-05', amount: 500, category: '飲食', type: '支出' }] });
+  const rows = allRecords();
+  assert.deepEqual(rows.map((e) => e.type), ['expense', 'expense']); // so the pages' numbers can compare it as is
   const m = monthSummary(rows, '2026-03-20');
   assert.equal(m.expense, 500);
   assert.deepEqual(m.top, [{ category: '飲食', amount: 500 }]);
   assert.equal(avgMonthlyExpense(rows, '2026-03-20', 12), 300);
-  assert.equal(expenseJSON(rows[0]).type, 'expense'); // and on the page: its color, the edit window, saving it again
+  assert.equal(expenseJSON(db.all('expenses')[0]).type, 'expense');
 });
 
 test('avgMonthlyExpense: full months only, since records began', () => {

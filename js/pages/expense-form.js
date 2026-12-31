@@ -2,10 +2,11 @@
 
 import { _expAll, setExpAll } from './expense-records.js';
 import { EXPENSE_CURRENCIES } from '../server/amount.js';
+import { addDays } from '../server/dates.js';
 import { EXPENSE_CATEGORIES, TAG_RE, noteTags } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
 import { openForm } from '../ui/controls.js';
-import { api, catDisplay, catEmoji, esc, fmt, fmtTWD, localDateStr, shortDate, toast, svgIcon, todayStr } from '../ui/core.js';
+import { api, catDisplay, catEmoji, esc, fmt, fmtTWD, shortDate, toast, svgIcon, todayStr } from '../ui/core.js';
 import { calcValue, refreshCalcInputs } from '../ui/forms.js';
 import { reloadPage } from '../ui/nav.js';
 import { closeDialog, guardSubmit, toastUndo } from '../ui.js';
@@ -15,11 +16,11 @@ import { closeDialog, guardSubmit, toastUndo } from '../ui.js';
  * in the last 90 days first (ties: preset order, then custom ones by name).
  */
 function categoryChoices(type) {
-  const since = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
+  const since = addDays(todayStr(), -90);
   const used = new Set();
   const recent = new Map();
   for (const e of _expAll) {
-    if ((e.type || 'expense') !== type || !e.category) continue;
+    if (e.type !== type || !e.category) continue;
     used.add(e.category);
     if (e.date >= since) recent.set(e.category, (recent.get(e.category) || 0) + 1);
   }
@@ -65,13 +66,9 @@ export function chosenCategory() {
   return cat === '__custom__' ? document.getElementById('custom-category-input').value.trim() : cat;
 }
 
-function buildCurrencyOptions() {
+export function buildCurrencyOptions() {
   document.getElementById('expense-currency').innerHTML =
     EXPENSE_CURRENCIES.map(c => `<option value="${c.code}">${c.flag} ${c.name}</option>`).join('');
-}
-
-export function initExpenseDefaults() {
-  buildCurrencyOptions();
 }
 
 /** `category`: the one to select (editing); default the type's most used. */
@@ -140,11 +137,7 @@ function onExpenseDateChange() {
 }
 
 /** The date N days before today (local), like todayStr. */
-export function daysAgoStr(n) {
-  const d = new Date();
-  d.setDate(d.getDate() - n);
-  return localDateStr(d);
-}
+export const daysAgoStr = (n) => addDays(todayStr(), -n);
 
 function setExpenseDaysAgo(n) {
   expField('date').value = daysAgoStr(n);
@@ -408,7 +401,7 @@ export function editExpense(id) {
   form.querySelector('[name="amount"]').value = e.amount;
   form.querySelector('[name="date"]').value = e.date;
   form.querySelector('[name="note"]').value = e.note || '';
-  setExpenseType(e.type || 'expense', e.category);
+  setExpenseType(e.type, e.category);
   // Keep the record's own rate (old USD rows have none: empty = looked up when saving)
   form.querySelector('[name="fx_rate"]').value = e.fx_rate > 0 && e.currency !== 'TWD' ? e.fx_rate : '';
   setExpenseCurrency(e.currency || 'TWD', true);

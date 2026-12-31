@@ -4,7 +4,7 @@
 
 import { toTWD } from './util.js';
 import { catName } from './spending.js';
-import { TAG_RE, typeOf } from './expenses.js';
+import { TAG_RE } from './expenses.js';
 import { addDays, weekday } from './dates.js';
 
 const NOTE_MIN = 3; // a note seen fewer times isn't a habit
@@ -39,7 +39,7 @@ export function yearRecap({ records, trades: allTrades, dividends: allDivs, year
   const firstEver = records.length ? records.reduce((min, r) => (r.date < min ? r.date : min), records[0].date) : '';
   const start = firstEver > `${year}-01-01` ? firstEver : `${year}-01-01`;
   const mine = records.filter((r) => r.date >= start && r.date <= end);
-  const spent = mine.filter((r) => typeOf(r) === 'expense');
+  const spent = mine.filter((r) => r.type !== 'income');
   const dates = [...new Set(mine.map((r) => r.date))].sort();
   const upToEnd = (r) => r.date <= end; // not trades or payouts dated after today
   const trades = allTrades.filter(upToEnd);
@@ -52,7 +52,7 @@ export function yearRecap({ records, trades: allTrades, dividends: allDivs, year
   const perDay = (weekend) => (days[weekend] ? (spentOn.get(weekend) || 0) / days[weekend] : null);
 
   // Every month with a record, spending or not (a month of only income spent 0)
-  const byMonth = tally(mine, (r) => r.date.slice(0, 7), (r) => (typeOf(r) === 'income' ? 0 : r.amount_twd));
+  const byMonth = tally(mine, (r) => r.date.slice(0, 7), (r) => (r.type === 'income' ? 0 : r.amount_twd));
   // The month going on isn't over: it doesn't count as the thriftiest
   const fullMonths = new Map([...byMonth].filter(([m]) => m < end.slice(0, 7) || end.endsWith('-12-31')));
   const notes = tally(spent.filter((r) => r.note), (r) => r.note.replace(TAG_RE, '').trim());

@@ -5,7 +5,7 @@ import { buildAnalysisPrompt, initAnalysis } from './pages/ai.js';
 import { _annualFacts, drawAnnual, loadAnnual } from './pages/annual.js';
 import { _overview, initDashboard, loadDashboard, redrawDashboard } from './pages/dashboard.js';
 import { loadDividends } from './pages/dividends.js';
-import { initExpenseDefaults } from './pages/expense-form.js';
+import { buildCurrencyOptions } from './pages/expense-form.js';
 import { initExpenses, loadExpenses } from './pages/expenses.js';
 import { _stocks, drawHoldings, initHoldings, loadHoldings } from './pages/holdings.js';
 import { _mngData, drawManaged, initManaged, loadManagedAccounts } from './pages/managed.js';
@@ -24,13 +24,9 @@ import { initListTables, initSegmented, initTapTips } from './ui.js';
 import { currentTab, initNav, navigate, reloadPage } from './ui/nav.js';
 import { loadStockNames } from './ui/stocks.js';
 
-/** Set once the page has started loading its data (before that there is nothing to redraw). */
-let appStarted = false;
-
 /** The eye was pressed (js/boot.js): redraw so every formatted number picks up the mode. */
 document.addEventListener('privacychange', () => onPrivacyChange());
 function onPrivacyChange() {
-  if (!appStarted) return;
   const tab = currentTab();
   // From what is already loaded: working it out again takes a while, and would drop what is half typed
   if (tab === 'annual' && _annualFacts) drawAnnual();
@@ -74,7 +70,6 @@ function loadPageData(tab) {
 // ============================================================
 
 document.addEventListener('DOMContentLoaded', () => {
-  appStarted = true;
   initDisplay();
   applyIcons();
   initTapTips();
@@ -82,7 +77,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initNav(loadPageData);
   initPerf();
   initSegmented();
-  initExpenseDefaults();
+  buildCurrencyOptions();
   initExpenses();
   renderAISites();
   initAnalysis();
@@ -101,6 +96,6 @@ document.addEventListener('DOMContentLoaded', () => {
   // dashboard only when the rate moved enough to show (≥ 0.1%), not on every start.
   refreshUSDTWDRate().then(r => {
     const moved = r && r.previous > 0 && Math.abs(r.usd_twd_rate / r.previous - 1) >= 0.001;
-    if (moved && document.querySelector('#tab-dashboard.active')) loadDashboard();
+    if (moved && currentTab() === 'dashboard') reloadPage();
   });
 });

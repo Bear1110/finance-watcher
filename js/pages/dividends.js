@@ -478,7 +478,7 @@ function openDividendModal(id) {
   openForm('modal-dividend');
 }
 
-const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, { title: '刪除這筆股利？' }, reloadPage, '股利已刪除');
+const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, { title: '刪除這筆股利？' }, '股利已刪除');
 
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({

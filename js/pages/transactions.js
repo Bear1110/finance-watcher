@@ -104,7 +104,7 @@ const txSelect = new ListSelect('tx-card', {
     if (!ok) return false;
     const result = await api('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(t => t.id) }) });
     undoToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`,
-      { path: '/api/transactions/restore', rows: result.rows, noun: '交易', reload: reloadPage });
+      { path: '/api/transactions/restore', rows: result.rows, noun: '交易' });
     showLedgerWarnings(result);
     reloadPage();
   },

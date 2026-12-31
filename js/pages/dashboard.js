@@ -5,12 +5,13 @@ import { openExpenseModal } from './expense-form.js';
 import { openHoldingModal, openStockModal } from './holdings.js';
 import { _perfData, getPerf, perfErrorText } from './performance.js';
 import { _snapshots, openSnapshotModal, renderSnapshotStrip, renderSnapshots } from './snapshots.js';
+import { monthBack } from '../server/dates.js';
 import { onAction } from '../ui/actions.js';
 import { GROWTH_PARTS, THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
 import { api, changeHtml, changePlainText, changePct, esc, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
 import { CHECK_ICONS, _dashChecks, checkActionBtn, setDashChecks, checkItemsHtml, dataCheckWarnings, getDataCheck } from '../ui/datacheck.js';
 import { saveSetting } from '../ui/forms.js';
-import { goToTab } from '../ui/nav.js';
+import { goToTab, reloadPage } from '../ui/nav.js';
 
 import { refreshQuotes, stockHTML, stockText, symCode, txCells } from '../ui/stocks.js';
 import { onRowOpen } from '../ui.js';
@@ -256,7 +257,7 @@ export function editLivingCost() {
 async function saveLivingCost() {
   if (!await saveSetting('monthly_expense', document.getElementById('dash-living').value.trim())) return; // said why; what was typed stays
   document.getElementById('dash-living')?.remove();
-  loadDashboard();
+  reloadPage();
 }
 
 /** This month (whole month, planned entries included): spending, income, top categories, cash runway. Hidden when 收支 isn't in use. */
@@ -338,9 +339,8 @@ function setNetWorthPeriod(years) {
  */
 function monthChangeText(points, i) {
   const [date, value] = points[i];
-  const [y, m] = date.split('-').map(Number);
   // Same day last month, as text ("2026-02-31" still sorts right after the 28th)
-  const target = `${m > 1 ? y : y - 1}-${String(m > 1 ? m - 1 : 12).padStart(2, '0')}${date.slice(7)}`;
+  const target = `${monthBack(date, 1)[2]}${date.slice(7)}`;
   let j = i - 1;
   while (j >= 0 && points[j][0] > target) j--;
   const text = j >= 0 ? changePlainText(value, points[j][1]) : '';
@@ -348,7 +348,7 @@ function monthChangeText(points, i) {
 }
 
 /**
- * Net worth line: per weekday from the performance series (assets.js netWorthSeries), else per
+ * Net worth line: per weekday from the performance series (networth.js netWorthSeries), else per
  * snapshot. The last point is today's net worth from the hero.
  */
 function renderNetWorthChart() {

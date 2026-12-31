@@ -1,8 +1,6 @@
 // 資料檢查：總覽、績效、設定共用。
 
-import { onAction } from './actions.js';
 import { api, esc } from './core.js';
-import { goToTab, routeName } from './nav.js';
 
 /** /api/data-check (price history, Yahoo dividends: slow), shared until data changes (invalidateDataCheck). */
 let _dataCheckPromise = null;
@@ -35,28 +33,19 @@ export async function loadDataCheckBadge() {
 }
 
 export const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
-/** [button text, what it does]: a function, or the name of a page's own data-action. */
+/** [button text, the data-action it runs]: a page's own action, or the page to go to. */
 const CHECK_ACTIONS = {
-  assets: ['新增快照', 'new-snapshot'],
-  start_date: ['設定起算日', async () => {
-    if (routeName() !== 'settings') await goToTab('settings');
-    document.getElementById('perf-start-date').focus();
-  }],
-  transactions: ['到交易', () => goToTab('stocks', 'transactions')],
-  dividends: ['到股利', () => goToTab('stocks', 'dividends')],
-  portfolio: ['看分析', () => goToTab('stocks', 'portfolio')],
-  expenses: ['去記帳', () => goToTab('expenses')],
-  recurring: ['去記', async () => {
-    await goToTab('expenses');
-    document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start', behavior: 'instant' });
-  }],
-  settings: ['去設定', () => goToTab('settings')],
+  assets: ['新增快照', 'data-action="new-snapshot"'],
+  start_date: ['設定起算日', 'data-action="edit-perf-start"'],
+  transactions: ['到交易', 'data-action="go-tab" data-go="stocks" data-sub="transactions"'],
+  dividends: ['到股利', 'data-action="go-tab" data-go="stocks" data-sub="dividends"'],
+  portfolio: ['看分析', 'data-action="go-tab" data-go="stocks" data-sub="portfolio"'],
+  expenses: ['去記帳', 'data-action="go-tab" data-go="expenses"'],
+  recurring: ['去記', 'data-action="show-recurring"'],
+  settings: ['去設定', 'data-action="go-tab" data-go="settings"'],
 };
 /** The button of a check or reminder ({ action }) that has somewhere to go. */
-export const checkActionBtn = ({ action: key }) => (CHECK_ACTIONS[key]
-  ? `<button type="button" class="btn btn-outline btn-sm" data-action="${typeof CHECK_ACTIONS[key][1] === 'string' ? CHECK_ACTIONS[key][1] : 'data-check-go'}" data-key="${key}">${CHECK_ACTIONS[key][0]}</button>` : '');
-
-// 這個檔的 data-action 等（js/ui/actions.js）
-onAction({
-  'data-check-go': (el) => CHECK_ACTIONS[el.dataset.key][1](),
-});
+export function checkActionBtn({ action }) {
+  const [label, attrs] = CHECK_ACTIONS[action] || [];
+  return label ? `<button type="button" class="btn btn-outline btn-sm" ${attrs}>${label}</button>` : '';
+}

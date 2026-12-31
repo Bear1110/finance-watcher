@@ -93,9 +93,7 @@ async function submitTransaction(e) {
       showLedgerWarnings(result);
     } else {
       const result = await api(_txBook.addUrl, { method: 'POST', body: JSON.stringify(data) });
-      const pl = data.action === 'SELL' && result && result.realized_pl != null
-        ? `，已實現損益 ${fmtPLCur(result.realized_pl, result.currency)}` : '';
-      toast(`已記錄 ${stockText(result.symbol)} ${data.action === 'BUY' ? '買入' : '賣出'} ${fmt(data.shares)} 股${pl}`, 'success');
+      toast(tradeSavedText(data, result), 'success');
     }
     onTxSaved();
     if (!old && e.submitter?.dataset.continue) {
@@ -122,6 +120,12 @@ async function deleteTransaction() {
   } catch (err) {
     toast('刪除失敗: ' + err.message, 'error');
   }
+}
+
+/** 已記錄 台積電 賣出 100 股，已實現損益 +NT$ 1,200. result: what saving the new trade returned. */
+export function tradeSavedText({ action, shares }, result) {
+  const pl = action === 'SELL' && result.realized_pl != null ? `，已實現損益 ${fmtPLCur(result.realized_pl, result.currency)}` : '';
+  return `已記錄 ${stockText(result.symbol)} ${action === 'BUY' ? '買入' : '賣出'} ${fmt(shares)} 股${pl}`;
 }
 
 // Server reports SELLs that lost their BUY records after an edit/delete

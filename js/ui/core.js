@@ -1,6 +1,7 @@
 // 本站的基本工具：數字與日期格式、文字跳脫、api()；訊息、圖示從範本的 js/ui.js 轉出去。最先載入，其他檔都會用到。
 
 import { EXPENSE_CURRENCIES } from '../server/amount.js';
+import { weekday } from '../server/dates.js';
 import { handle } from '../server/router.js';
 import { downloadFile, esc } from '../ui.js';
 // 共用的小工具（範本的 js/ui.js）：這裡轉出去，畫面程式照舊從 core.js 拿
@@ -134,10 +135,7 @@ export function dayLabel(d) {
   return d ? `${shortDate(d)}（${weekdayChar(d)}）` : '';
 }
 /** YYYY-MM-DD → 三 (local calendar weekday) */
-export function weekdayChar(d) {
-  const [y, m, day] = d.split('-').map(Number);
-  return '日一二三四五六'[new Date(y, m - 1, day).getDay()];
-}
+export const weekdayChar = (d) => '日一二三四五六'[weekday(d)];
 
 /** Format a per-share price in native currency (always 2 decimals, TW prices can be fractional) */
 export function fmtPrice(n, currency) {
@@ -196,7 +194,6 @@ export function agoText(days) {
   return `${fmtNum(days / 365, 1).replace(/\.0$/, '')} 年前`;
 }
 
-// EXPENSE_CATEGORIES (the dialog's presets) comes from js/server/expenses.js via main.js.
 /** An emoji per category, so lists read at a glance; categories added later get the tag. */
 const CATEGORY_EMOJI = {
   飲食: '🍜', 飲料: '🧋', 交通: '🚗', 住房: '🏠', 娛樂: '🎮', 醫療: '💊', 日用品: '🧻', 購物: '🛍️', 送禮: '🎁',

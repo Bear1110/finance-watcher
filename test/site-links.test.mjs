@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEFAULT_YAHOO_PROXY } from '../js/config.js';
+import '../js/server/aiimport.js'; // registers /api/ai-import/kinds
+import { handle } from '../js/server/router.js';
 import { PAGE_SCRIPTS } from './sources.mjs';
 
 const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
@@ -40,9 +42,9 @@ test('用 TradingView 的圖表就要在「設定 › 關於」標示出處（�
   assert.match(html, /href="https:\/\/www\.tradingview\.com\/"/);
 });
 
-test('AI 匯入的每一種都有預覽欄位、匯入後看哪一頁（js/pages/ai-import.js 的 IMPORT_COLUMNS、IMPORT_PAGES）', () => {
+test('AI 匯入的每一種都有預覽欄位、匯入後看哪一頁（js/pages/ai-import.js 的 IMPORT_COLUMNS、IMPORT_PAGES）', async () => {
   const page = read('js/pages/ai-import.js');
-  const kinds = [...read('js/server/aiimport.js').match(/^const KINDS = \{(.*)\};/m)[1].matchAll(/(\w+)(?::\s*\w+)?(?:,|\s*$)/g)].map((m) => m[1]).sort();
+  const kinds = (await handle('/api/ai-import/kinds')).map((k) => k.id).sort();
   assert.ok(kinds.length > 1);
   assert.deepEqual([...page.match(/^const IMPORT_PAGES = \{(.*)\};/m)[1].matchAll(/(\w+):/g)].map((m) => m[1]).sort(), kinds);
   assert.deepEqual([...page.match(/^const IMPORT_COLUMNS = \{([\s\S]*?)^\};/m)[1].matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]).sort(), kinds);

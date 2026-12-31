@@ -12,15 +12,13 @@ import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, saveSettingSet, settingSet } from './util.js';
 import { noteTags, typeOf } from './expenses.js';
-import { daysInMonth, monthIndex, monthOf } from './dates.js';
+import { daysInMonth, monthBack, monthIndex } from './dates.js';
 
 const LOOKBACK = 4;
 const MIN_MONTHS = 3;
 const MAX_PER_MONTH = 2;
 const DAY_SPREAD = 5;
 const DISMISSED = 'recurring_dismissed'; // synced setting: JSON list of "key@YYYY-MM" (skipped for that month only)
-
-const daysIn = (i) => daysInMonth(Math.floor(i / 12), (i % 12) + 1);
 
 export const itemKey = (e) => [typeOf(e), e.category || '', e.currency || 'TWD', Math.round(e.amount * 100) / 100].join('|');
 
@@ -44,7 +42,7 @@ export function missingRecurring(records, today, dismissed = new Set()) {
     it.days.push(Number(e.date.slice(8, 10)));
     if (!it.latest || e.date > it.latest.date) it.latest = e;
   }
-  const month = monthOf(cur);
+  const [year, mon, month] = monthBack(today, 0);
   const todayDay = Number(today.slice(8, 10));
   const out = [];
   for (const [key, it] of items) {
@@ -55,7 +53,7 @@ export function missingRecurring(records, today, dismissed = new Set()) {
     const usual = days[Math.floor(days.length / 2)];
     if (days.some((d) => Math.min(Math.abs(d - usual), 31 - Math.abs(d - usual)) > DAY_SPREAD)) continue;
     const e = it.latest;
-    const day = Math.min(usual, daysIn(cur));
+    const day = Math.min(usual, daysInMonth(year, mon));
     out.push({
       key, type: typeOf(e), category: e.category || '', currency: e.currency || 'TWD',
       amount: e.amount, note: e.note || '', day, months: it.perMonth.size, overdue: day < todayDay, due_today: day === todayDay,

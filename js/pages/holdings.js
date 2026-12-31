@@ -8,6 +8,7 @@ import { agoText, api, debounce, esc, fact, fmt, fmtCur, fmtNum, fmtPLCur, fmtPc
 import { goToTab, reloadPage } from '../ui/nav.js';
 
 import { MARKET_LABEL, cellSub, dayChangeHTML, fmtYield, holdingCells, refreshQuotes, stockHTML, stockName, stockText, symCode, symLinkHTML, txTagHTML } from '../ui/stocks.js';
+import { tradeSavedText } from '../ui/trade-form.js';
 import { closeDialog, guardSubmit, onRowOpen } from '../ui.js';
 
 /**
@@ -40,11 +41,18 @@ function renderHoldingRow(s) {
 export let _stocks = { holdings: [], markets: [] }; // last /api/stocks
 let _stocksAsked = 0;
 
-/** Holdings at live prices, kept in _stocks (a slower, older answer never replaces a newer one). */
-async function fetchStocks() {
+/**
+ * Loads the holdings into _stocks and draws them twice: at the last prices seen (at once, today's shares), then at live ones.
+ * A slower, older answer never replaces a newer one.
+ */
+async function loadStocks(draw) {
   const asked = ++_stocksAsked;
+  const keep = (data) => { if (asked === _stocksAsked) _stocks = data; };
+  const saved = await api('/api/stocks?quotes=saved').catch(() => null); // null: the live ones are as quick
+  if (saved) { keep(saved); draw(true); }
   const data = await api('/api/stocks');
-  if (asked === _stocksAsked) _stocks = data;
+  keep(data);
+  draw();
   return data;
 }
 
@@ -54,8 +62,7 @@ const heldStock = (symbol) => _stocks.holdings.find(h => h.symbol === symbol);
 let _stockModalSym = '';
 
 /** 個股's position (numbers of the holding), buy/sell buttons and quote link, from _stocks. */
-function fillStockModalPosition(symbol) {
-  const h = heldStock(symbol);
+function fillStockModalPosition(symbol, h = heldStock(symbol)) {
   const cur = h?.currency;
   document.getElementById('stock-modal-pos').innerHTML = h
     ? `持有 ${fmt(h.shares)} 股 · 均價 ${fmtPrice(h.avg_cost, cur)}${h.current_price ? ` · 現價 ${fmtPrice(h.current_price, cur)}` : ''}`
@@ -73,9 +80,8 @@ function fillStockModalPosition(symbol) {
 export async function openStockModal(symbol) {
   _stockModalSym = symbol;
   document.getElementById('stock-modal-title').innerHTML = stockHTML(symbol);
-  fillStockModalPosition(symbol);
-  // The last numbers first, then fresh ones: a dividend may have been recorded since
-  fetchStocks().then(() => { if (_stockModalSym === symbol) fillStockModalPosition(symbol); })
+  fillStockModalPosition(symbol, null); // not the stock opened before
+  loadStocks(() => { if (_stockModalSym === symbol) fillStockModalPosition(symbol); })
     .catch(() => {}); // the trades below still show without the position
   document.getElementById('stock-modal-facts').innerHTML = '';
   document.getElementById('stock-modal-count').textContent = '';
@@ -175,15 +181,7 @@ export function drawHoldings(updating = false) {
 
 export async function loadHoldings() {
   try {
-    if (!_stocksAsked) { // just opened: the last prices seen, while the new ones are on their way
-      const saved = await api('/api/stocks?quotes=saved').catch(() => null);
-      if (saved && !_stocksAsked) {
-        _stocks = saved;
-        drawHoldings(true);
-      }
-    }
-    const data = await fetchStocks();
-    drawHoldings();
+    const data = await loadStocks(drawHoldings);
     return data; // refreshQuotes says what it found
   } catch (err) {
     if (_stocks.quotes_saved) drawHoldings(); // nothing is updating any more
@@ -363,10 +361,8 @@ async function submitTrade(e) {
 
   try {
     const result = await api('/api/transactions', { method: 'POST', body: JSON.stringify(data) });
-    const pl = data.action === 'SELL' && result?.realized_pl != null ? `，已實現損益 ${fmtPLCur(result.realized_pl, result.currency)}` : '';
-    toast(`${stockText(data.symbol)} ${data.action === 'BUY' ? '買入' : '賣出'} ${data.shares} 股完成${pl}`, 'success');
+    toast(tradeSavedText(data, result), 'success');
     closeDialog('modal-trade');
-    fetchStocks().catch(() => {}); // the page on screen may not be 持倉: 個股 and the next trade need the new share count
     reloadPage();
   } catch (err) {
     toast('交易失敗: ' + err.message, 'error');

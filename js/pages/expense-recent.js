@@ -5,6 +5,7 @@ import { _expAll, countTotals, expRowHTML, noteHTML } from './expense-records.js
 import { recentDays } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
 import { api, applyIcons, catDisplay, dayLabel, esc, fmtNum, fmtTWD, plClass, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';
+import { goToTab } from '../ui/nav.js';
 import { onRowOpen } from '../ui.js';
 
 
@@ -100,10 +101,17 @@ async function dismissRecurring(i) {
   }
 }
 
+/** 「去記」 of the reminder on 總覽. */
+async function showRecurring() {
+  await goToTab('expenses');
+  document.getElementById('exp-recurring-card').scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({
   'pick-recent-day': (el) => pickRecentDay(el.dataset.date),
   'new-expense-recent-day': () => openExpenseModal(_expRecentDay),
+  'show-recurring': () => showRecurring(),
   'dismiss-recurring': (el) => dismissRecurring(Number(el.dataset.i)),
   'record-recurring': (el) => recordRecurring(Number(el.dataset.i)),
 });

@@ -125,7 +125,7 @@ function totalsOf(sums) {
 }
 
 const inRange = (records, from, to) => records.filter((e) => e.date >= from && e.date <= to);
-const isExpense = (e) => typeOf(e) === 'expense';
+const isExpense = (e) => e.type !== 'income';
 const earliest = (records) => records.reduce((mn, e) => (e.date < mn ? e.date : mn), '9999');
 
 /**
@@ -355,7 +355,7 @@ export function spendingForPrompt(records, today) {
 }
 
 /** Every record with its TWD value and #標籤 (parsed once), for spendingInsights and 總覽. */
-export const allRecords = () => db.all('expenses').map((e) => ({ ...e, amount_twd: expenseTWD(e), tags: noteTags(e.note) }));
+export const allRecords = () => db.all('expenses').map((e) => ({ ...e, type: typeOf(e), amount_twd: expenseTWD(e), tags: noteTags(e.note) }));
 
 route('GET', '/api/expenses/insights', (req) => {
   const today = db.today();

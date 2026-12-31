@@ -1,10 +1,12 @@
 // 代管帳戶：幫別人管的錢。估值和走勢都由交易、現金紀錄算出來（js/server/managed.js、managed_history.js）。
 
+import { addDate } from '../server/dates.js';
 import { onAction } from '../ui/actions.js';
 import { THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
 import { fillSegments, openForm, rememberSelect } from '../ui/controls.js';
-import { api, esc, fact, fmt, fmtCur, fmtPL, fmtPct, fmtTWD, fmtUSD, fullDate, localDateStr, plSpan, recentDate, rowBtn, setStat, toast, todayStr } from '../ui/core.js';
+import { api, esc, fact, fmt, fmtCur, fmtPL, fmtPct, fmtTWD, fmtUSD, fullDate, plSpan, recentDate, rowBtn, setStat, toast, todayStr } from '../ui/core.js';
 import { fillForm } from '../ui/forms.js';
+import { reloadPage } from '../ui/nav.js';
 import { deleteRecord } from '../ui/lists.js';
 import { holdingCells, refreshQuotes, stockHTML, symCode, txRowCells } from '../ui/stocks.js';
 import { openTradeForm } from '../ui/trade-form.js';
@@ -143,9 +145,7 @@ function renderManagedChart() {
   }
   note.textContent = `每天自動算，不用另外記錄。${missing.length ? `${missing.map(symCode).join('、')} 查不到歷史股價，用成交價估算。` : ''}`;
   const months = Number(document.getElementById('mng-period').value);
-  const since = new Date();
-  since.setMonth(since.getMonth() - months);
-  const from = months ? localDateStr(since) : '';
+  const from = months ? addDate(todayStr(), 0, -months, 0) : '';
   const idx = weekdayIndexes(dates, Math.max(dates.findIndex(d => d >= from), 0));
   const at = vals => idx.map(i => vals[i]);
   drawLines('chart-mng', {
@@ -182,8 +182,8 @@ function renderManagedSnapshots() {
     </tr>`).join('');
 }
 
-const deleteManagedSnapshot = (id) => deleteRecord(`/api/managed/snapshots/${id}`, { title: '刪除這筆快照？', items: ['刪掉就沒有了'] }, loadManagedSnapshots);
-const deleteManagedCashMovement = (id) => deleteRecord(`/api/managed/cash/${id}`, { title: '刪除這筆現金紀錄？', items: ['餘額會跟著調回來'] }, loadManagedAccounts);
+const deleteManagedSnapshot = (id) => deleteRecord(`/api/managed/snapshots/${id}`, { title: '刪除這筆快照？', items: ['刪掉就沒有了'] });
+const deleteManagedCashMovement = (id) => deleteRecord(`/api/managed/cash/${id}`, { title: '刪除這筆現金紀錄？', items: ['餘額會跟著調回來'] });
 
 // ---------- 交易：跟「股票 › 交易」同一個視窗 ----------
 
@@ -231,7 +231,7 @@ async function submitManagedCash(e) {
     await api(`/api/managed/accounts/${_mngData.account.id}/cash`, { method: 'POST', body: JSON.stringify(data) });
     toast(data.type === 'deposit' ? '已存入' : '已提領', 'success');
     closeDialog('modal-managed-cash');
-    await loadManagedAccounts();
+    await reloadPage();
   } catch (err) {
     toast('儲存失敗: ' + err.message, 'error');
   }
@@ -258,7 +258,7 @@ async function submitManagedAccount(e) {
     const saved = await api(`/api/managed/accounts${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(data) });
     toast(id ? '帳戶已更新' : '帳戶已新增', 'success');
     closeDialog('modal-managed-account');
-    await (id ? loadManagedAccounts() : selectManagedAccount(saved.id));
+    await (id ? reloadPage() : selectManagedAccount(saved.id));
   } catch (err) {
     toast('儲存失敗: ' + err.message, 'error');
   }

@@ -226,7 +226,7 @@ async function refreshPendingRates() {
 // full-width ＃; both count. A tag ends at a space or punctuation ("（#日本2026）" is #日本2026). A
 // half-width # right after a letter isn't one ("咖啡店#信義店" pasted from a card statement), unless that is
 // another tag ("#日本#出差"); the full-width ＃ is only typed on purpose, so it always counts ("拉麵＃日本").
-// Shared with the page (main.js puts these on window): the list, search and the dialog's chips.
+// Shared with the page: the list, search and the dialog's chips.
 
 const TAG_CHAR = String.raw`[^\s#＃,，、。.;；:：!！?？()（）[\]【】「」『』《》<>"'“”]`;
 export const TAG_RE = new RegExp(String.raw`(?:(?<![\p{L}\p{N}])[#＃]|(?<=[#＃]${TAG_CHAR}+)[#＃]|＃)(${TAG_CHAR}+)`, 'gu');
@@ -262,7 +262,7 @@ function hideTag(req) {
 // hidden_tags: a JSON list of "type:name". Recording with one again (a new record, an AI import)
 // brings it back.
 const HIDDEN_CATEGORIES = 'hidden_categories';
-const catKey = (type, name) => `${type === 'income' ? 'income' : 'expense'}:${name}`;
+const catKey = (type, name) => `${typeOf({ type })}:${name}`;
 
 export const hiddenCategories = () => settingSet(HIDDEN_CATEGORIES);
 
@@ -293,7 +293,7 @@ export function categoryList() {
 /** Move every record of one category to another (the merged-away chip is hidden). { moved }. */
 function mergeCategory(req) {
   const { type, from, to } = body(req) || {};
-  const t = type === 'income' ? 'income' : 'expense';
+  const t = typeOf({ type });
   const src = String(from || '').trim();
   const dst = String(to || '').trim();
   if (!src || !dst) throw badRequest('請選擇要合併的分類');

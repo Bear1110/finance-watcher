@@ -3,7 +3,7 @@
 import * as db from '../db.js';
 import { route } from './router.js';
 import { storedUSDTWDRate, toTWD, tradeCash } from './util.js';
-import { expenseListSummary, monthToDate, typeOf } from './expenses.js';
+import { expenseListSummary, monthToDate } from './expenses.js';
 import { listHoldings, wantsSaved } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
 import { portfolioStats } from './portfolio.js';
@@ -66,7 +66,7 @@ export function monthSummary(expenses, today) {
   const month = expenses.filter((e) => e.date >= from && e.date <= to);
   const byCat = new Map();
   for (const e of month) {
-    if (typeOf(e) === 'expense') byCat.set(e.category, (byCat.get(e.category) || 0) + e.amount_twd);
+    if (e.type !== 'income') byCat.set(e.category, (byCat.get(e.category) || 0) + e.amount_twd);
   }
   // the latest one up to today: a planned record dated next year doesn't mean 收支 is still kept
   const lastRecord = expenses.reduce((mx, e) => (e.date <= today && e.date > mx ? e.date : mx), '');
@@ -98,7 +98,7 @@ export function avgMonthlyExpense(expenses, today, months) {
   const start = Math.max(cur - months, first);
   if (!(start < cur)) return null;
   const total = expenses
-    .filter((e) => typeOf(e) === 'expense' && monthIndex(e.date) >= start && monthIndex(e.date) < cur)
+    .filter((e) => e.type !== 'income' && monthIndex(e.date) >= start && monthIndex(e.date) < cur)
     .reduce((s, e) => s + e.amount_twd, 0);
   return total > 0 ? total / (cur - start) : null;
 }

@@ -3,7 +3,7 @@
 import { onAction } from './actions.js';
 
 import { toast } from './core.js';
-import { reloadPage } from './nav.js';
+import { go, reloadPage } from './nav.js';
 
 import * as db from '../db.js';
 import * as sync from '../cloud/sync.js';
@@ -83,7 +83,7 @@ export function updateAutoReconnect() {
 function onSyncPillClick() {
   const st = sync.state.status;
   if ((st === 'expired' || st === 'signed-out') && sync.auth.isAuthReady()) return cloudSignIn();
-  document.querySelector('.tab-btn[data-tab="settings"]')?.click();
+  go('settings');
 }
 
 async function cloudSyncNow() {
