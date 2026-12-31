@@ -1,7 +1,7 @@
 // 收支頁最上面，跟選的月份無關：最近 7 天、每月固定還沒記的。
 
 import { editExpense, fillExpenseForm, openExpenseModal, resetExpenseForm, showExpenseModal } from './expense-form.js';
-import { _expAll, countTotals, expRowHTML, noteHTML } from './expenses.js';
+import { _expAll, countTotals, expRowHTML, noteHTML } from './expense-records.js';
 import { recentDays } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
 import { api, applyIcons, catDisplay, dayLabel, esc, fmtNum, fmtTWD, plClass, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';

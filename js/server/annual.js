@@ -7,6 +7,7 @@
 import * as db from '../db.js';
 import { route } from './router.js';
 import { badRequest, body, storedUSDTWDRate, round2, inYear, isBonusShares, sum } from './util.js';
+import { typeOf } from './expenses.js';
 import { USDTWD_SYMBOL } from './market.js';
 import { queryDividends, isUnverified, payoutMixes } from './dividends.js';
 import { buildOverview } from './overview.js';
@@ -36,16 +37,16 @@ export function yearCashflow(records, year, today) {
   const cur = records.filter(span(year));
   const prev = records.filter(span(year - 1));
   const totals = (rows) => {
-    const income = sum(rows.filter((e) => e.type === 'income'), (e) => e.amount_twd);
-    const work = sum(rows.filter((e) => e.type === 'income' && WORK_INCOME.has(e.category)), (e) => e.amount_twd);
-    const expense = sum(rows.filter((e) => e.type !== 'income'), (e) => e.amount_twd);
-    const tagged = sum(rows.filter((e) => e.type !== 'income' && e.tags.length), (e) => e.amount_twd);
+    const income = sum(rows.filter((e) => typeOf(e) === 'income'), (e) => e.amount_twd);
+    const work = sum(rows.filter((e) => typeOf(e) === 'income' && WORK_INCOME.has(e.category)), (e) => e.amount_twd);
+    const expense = sum(rows.filter((e) => typeOf(e) === 'expense'), (e) => e.amount_twd);
+    const tagged = sum(rows.filter((e) => typeOf(e) === 'expense' && e.tags.length), (e) => e.amount_twd);
     return { income, work_income: work, expense, net: income - expense, tagged, saving_rate: savingRate(income, expense), months: new Set(rows.map((e) => e.date.slice(0, 7))).size };
   };
   // Fixed costs: the same expense (type, category, currency, amount) in FIXED_MONTHS months or more of the year
   const items = new Map();
   for (const e of cur) {
-    if (e.type === 'income' || e.tags.length) continue;
+    if (typeOf(e) === 'income' || e.tags.length) continue;
     const k = itemKey(e);
     if (!items.has(k)) items.set(k, { months: new Set(), total: 0, latest: e });
     const it = items.get(k);
@@ -68,7 +69,7 @@ export function yearCashflow(records, year, today) {
     // the 收支 page's own comparison: `prev` and `change` leave out #標籤 records on both sides (`plain`)
     categories: spendingInsights(records, { year, today, history: false }).categories.filter((c) => c.type === 'expense' && c.amount > 0)
       .map(({ category, amount, plain, prev, change }) => ({ category: catName(category), amount, plain, prev, change })),
-    largest: cur.filter((e) => e.type !== 'income' && !fixedKeys.has(itemKey(e))).sort((a, b) => b.amount_twd - a.amount_twd).slice(0, LARGEST)
+    largest: cur.filter((e) => typeOf(e) === 'expense' && !fixedKeys.has(itemKey(e))).sort((a, b) => b.amount_twd - a.amount_twd).slice(0, LARGEST)
       .map((e) => ({ date: e.date, category: catName(e.category), note: e.note || '', amount: e.amount_twd })),
     fixed,
     fixed_months: FIXED_MONTHS,

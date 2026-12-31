@@ -4,11 +4,12 @@
 import * as db from '../db.js';
 import { route } from './router.js';
 import { USDTWD_SYMBOL } from './market.js';
-import { cmp, goRound, isDate, storedUSDTWDRate, tradeCash, twFeeDiscount } from './util.js';
-import { netWorthOf } from './assets.js';
+import { cmp, goRound, storedUSDTWDRate, tradeCash, twFeeDiscount } from './util.js';
 import { accountMoves, accountTrades, cashColumn, computeHoldings, getAccount, moveCash, parseID } from './managed.js';
 import { perfTxn, syncPriceHistory } from './twr.js';
-import { addDays, computePerformance, rateOn } from './twr_calc.js';
+import { computePerformance, rateOn } from './twr_calc.js';
+import { addDays, isDate } from './dates.js';
+import { netWorthOf } from './networth.js';
 
 /**
  * The cash held at the end of each day, from today's balance back: a day's trades and movements are

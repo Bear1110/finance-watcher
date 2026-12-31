@@ -6,8 +6,8 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { daysBetween, daysInMonth, ymd } from './util.js';
-import { expenseTWD, noteTags } from './expenses.js';
+import { daysBetween, daysInMonth, monthIndex, monthOf, ymd } from './dates.js';
+import { expenseTWD, noteTags, typeOf } from './expenses.js';
 
 /** Income that pays for daily life (股利、其他收入 aren't counted on to come back every year). */
 export const WORK_INCOME = new Set(['薪資', '獎金']);
@@ -31,9 +31,6 @@ export const RULES = {
   move_pct: MOVE_PCT, move_min: MOVE_MIN, yearly_pct: YEARLY_SHARE * 100,
 };
 
-const pad = (n) => String(n).padStart(2, '0');
-const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
-const monthOf = (i) => `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
 export const pctChange = (cur, prev) => (prev > 0 ? ((cur - prev) / prev) * 100 : null);
 /** 儲蓄率 %: what is left of the income (null without income). */
 export const savingRate = (income, expense) => (income > 0 ? ((income - expense) / income) * 100 : null);
@@ -105,7 +102,7 @@ export const isHigh = (v, b) => !!b && b.kind === 'regular' && aboveUsual(v, b) 
 function sumByCategory(records) {
   const out = new Map();
   for (const e of records) {
-    const k = `${e.type === 'income' ? 'income' : 'expense'}\t${e.category || ''}`;
+    const k = `${typeOf(e)}\t${e.category || ''}`;
     const s = out.get(k) || { amount: 0, count: 0, plain: 0, plain_count: 0 };
     s.amount += e.amount_twd;
     s.count++;
@@ -128,7 +125,7 @@ function totalsOf(sums) {
 }
 
 const inRange = (records, from, to) => records.filter((e) => e.date >= from && e.date <= to);
-const isExpense = (e) => e.type !== 'income';
+const isExpense = (e) => typeOf(e) === 'expense';
 const earliest = (records) => records.reduce((mn, e) => (e.date < mn ? e.date : mn), '9999');
 
 /**
@@ -311,7 +308,7 @@ export function yearHistory(records, year, today, first = earliest(records)) {
   for (const e of records) {
     const i = Number(e.date.slice(0, 4)) - years[0].year;
     if (!(i >= 0 && i < years.length)) continue;
-    if (e.type === 'income') { years[i].income += e.amount_twd; continue; }
+    if (!isExpense(e)) { years[i].income += e.amount_twd; continue; }
     years[i].expense += e.amount_twd;
     const c = e.category || '';
     if (!rows.has(c)) rows.set(c, years.map(() => 0));

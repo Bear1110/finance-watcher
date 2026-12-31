@@ -2,6 +2,7 @@
 
 import { getSetting, setSetting, today } from '../db.js';
 import { fetchUSDTWDRate } from './market.js';
+import { isDate } from './dates.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -67,14 +68,6 @@ export const marketForSymbol = (symbol) => (symbol.endsWith('.TW') || symbol.end
 
 export const currencyForMarket = (market) => (market === 'TW' ? 'TWD' : 'USD');
 
-const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-/** A real day from 1970 on: a year being typed (0202-…) isn't one. */
-export const isDate = (s) => {
-  if (typeof s !== 'string' || !DATE_RE.test(s) || s < '1970') return false;
-  const [y, m, d] = s.split('-').map(Number); // no Date round trip: 績效 checks thousands of dates
-  return m >= 1 && m <= 12 && d >= 1 && d <= daysInMonth(y, m);
-};
-
 /**
  * Upper-cases the symbol, defaults market from the symbol and currency from the
  * market, and checks the date (empty = today). Mutates obj; throws 400.
@@ -102,16 +95,6 @@ export const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
 
 /** A filter: rows dated in one year. */
 export const inYear = (year) => (r) => typeof r.date === 'string' && r.date.startsWith(`${year}-`);
-
-export const ymd = (y, m, d) => `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`; // m is 1-based
-export const daysInMonth = (y, m) => new Date(y, m, 0).getDate(); // m is 1-based
-/** The month i months before today's: [y, m (1-based), 'YYYY-MM']. */
-export function monthBack(today, i) {
-  const [y, m] = today.split('-').map(Number);
-  const d = new Date(y, m - 1 - i, 1);
-  const [my, mm] = [d.getFullYear(), d.getMonth() + 1];
-  return [my, mm, ymd(my, mm, 1).slice(0, 7)];
-}
 
 /** 'YYYY-MM-DD HH:MM:SS' in local time. */
 export function fmtLocal(d) {
@@ -146,9 +129,6 @@ export async function refreshAndPersistRate() {
 export const goRound = (v) => (v < 0 ? -Math.round(-v) : Math.round(v));
 export const round4 = (v) => goRound(v * 1e4) / 1e4;
 export const round2 = (v) => goRound(v * 100) / 100;
-
-/** Whole days between two YYYY-MM-DD dates. */
-export const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
 /** Bonus shares from a stock dividend (配股): a BUY at price 0 — no money in, not a market price. */
 export const isBonusShares = (t) => t.action === 'BUY' && t.price === 0 && !(t.transfer || t.is_transfer);

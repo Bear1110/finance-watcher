@@ -5,7 +5,7 @@ import { route } from './router.js';
 import { storedUSDTWDRate, toTWD } from './util.js';
 import { isTwEtf } from './lots.js';
 import { listHoldings } from './stocks.js';
-import { carriedCash, netWorthOf } from './assets.js';
+import { carriedCash, netWorthOf } from './networth.js';
 import { countedOtherAssets } from './other_assets.js';
 
 /** Concentration by market-value weight (%): '' | 'warn' (≥ 25) | 'danger' (≥ 40). */

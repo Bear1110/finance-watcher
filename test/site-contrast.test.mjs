@@ -24,7 +24,6 @@ const lum = (hex) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
-const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ');
 
 test('文字顏色在頁面、卡片、輸入框三層底色上都過 4.5:1', () => {
   for (const bg of ['bg-primary', 'bg-card', 'bg-input']) {

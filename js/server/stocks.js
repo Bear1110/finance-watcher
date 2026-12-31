@@ -8,12 +8,12 @@ import { fetchQuotes, invalidateCache, lastFetchTime, lastQuotes } from './marke
 import { savedQuotes } from './device.js';
 import { dividendsBySymbol } from './dividends.js';
 import {
-  HttpError, badRequest, body, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD, fmtLocal, round2, cmp, sellCostBasis, sellReturnPct, isBonusShares,
-  daysBetween, tradeCash, pctOf,
+  HttpError, badRequest, body, storedUSDTWDRate, twFeeDiscount, toTWD, realizedTWD, fmtLocal, round2, cmp, sellCostBasis, sellReturnPct, isBonusShares, tradeCash, pctOf,
 } from './util.js';
 import { fullSymbol, replaySymbol, normalizeTxn, applyAutoFee, uncoveredWarnings, fmtShares } from './ledger.js';
 import { estSellCost } from './lots.js';
 import { amountField } from './amount.js';
+import { daysBetween } from './dates.js';
 
 const activeHoldings = () => db.where('stock_holdings', (h) => h.shares > 0);
 

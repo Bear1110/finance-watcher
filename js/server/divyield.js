@@ -8,8 +8,8 @@ import {
   bonusFactor, DEFAULT_PAY_LAG, historyStart, isStockDividend, nearExDate, pool, queryDividends, sameExDate, sharesBefore,
 } from './dividends.js';
 import { syncPriceHistory } from './twr.js';
-import { addDays } from './twr_calc.js';
-import { isDate, cmp, daysBetween, isCounted, marketForSymbol } from './util.js';
+import { addDays, daysBetween, isDate } from './dates.js';
+import { cmp, isCounted, marketForSymbol } from './util.js';
 
 /** How far before a record's date its form offers Yahoo's ex-dates. */
 const NEAR_DAYS = 120;

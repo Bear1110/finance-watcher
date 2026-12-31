@@ -1,10 +1,10 @@
 // AI 分析 › 關於你：只有使用者知道的事（欄位、選項、缺哪些都由 js/server/profile.js 給），改完就存。
 
-import { goToTab } from '../app.js';
 import { buildAnalysisPrompt } from './ai.js';
 import { _overview } from './dashboard.js';
 import { onAction } from '../ui/actions.js';
 import { api, bigExpenseLabel, esc, fact, fmtTWD, fmtWan, toast } from '../ui/core.js';
+import { goToTab } from '../ui/nav.js';
 import { refreshCalcInputs, setupCalcInputs } from '../ui/forms.js';
 
 export let _profile = null; // { profile, missing, field_count, choices }

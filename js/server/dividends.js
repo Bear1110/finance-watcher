@@ -6,10 +6,9 @@ import { fetchDividendHistory, MarketUnavailableError } from './market.js';
 import { normalizeTxn, replaySymbol } from './ledger.js';
 import { isTwEtf } from './lots.js';
 import { amountField } from './amount.js';
-import { addDate, addDays } from './twr_calc.js';
+import { addDate, addDays, daysBetween, isDate } from './dates.js';
 import {
-  isDate, HttpError, badRequest, body, cmp, daysBetween, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet,
-  storedUSDTWDRate, toTWD,
+  HttpError, badRequest, body, cmp, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet, storedUSDTWDRate, toTWD,
 } from './util.js';
 
 function normalizeDividend(d) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { netWorthOf, netWorthSeries } from '../js/server/assets.js';
+import { netWorthOf, netWorthSeries } from '../js/server/networth.js';
 import { annualizePct } from '../js/server/twr_calc.js';
 
 test('netWorthOf: cash + USD cash at the rate + stocks + counted 其他資產', () => {

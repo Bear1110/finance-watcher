@@ -1,6 +1,5 @@
 // 總覽（每月快照在 snapshots.js）。
 
-import { goToTab } from '../app.js';
 import { auth } from '../cloud/sync.js';
 import { openExpenseModal } from './expense-form.js';
 import { openHoldingModal, openStockModal } from './holdings.js';
@@ -8,9 +7,10 @@ import { _perfData, getPerf, perfErrorText } from './performance.js';
 import { _snapshots, openSnapshotModal, renderSnapshotStrip, renderSnapshots } from './snapshots.js';
 import { onAction } from '../ui/actions.js';
 import { GROWTH_PARTS, THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
-import { api, changePct, esc, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { api, changeHtml, changePlainText, changePct, esc, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
 import { CHECK_ICONS, _dashChecks, checkActionBtn, setDashChecks, checkItemsHtml, dataCheckWarnings, getDataCheck } from '../ui/datacheck.js';
 import { saveSetting } from '../ui/forms.js';
+import { goToTab } from '../ui/nav.js';
 
 import { refreshQuotes, stockHTML, stockText, symCode, txCells } from '../ui/stocks.js';
 import { onRowOpen } from '../ui.js';
@@ -19,7 +19,7 @@ import { onRowOpen } from '../ui.js';
 // Dashboard
 // ============================================================
 
-export let _overview = null; // /api/overview; its carried-forward cash also prefills a new snapshot
+export let _overview = null; // /api/overview
 let _nwYears = 3; // net worth chart window, 0 = all
 
 /** Net worth parts in the hero's bar */
@@ -108,7 +108,7 @@ async function showDashboard(ov) {
     renderHero(ov);
     if (!document.getElementById('dash-living')) renderMonth(ov.month, ov.spending); // new quotes or rate arrived: what is being typed stays
     renderGrowthYears(ov.years);
-    renderSnapshots(assets);
+    renderSnapshots(assets, ov.cash);
     renderSnapshotStrip(ov.snapshot_months, ov.snapshot_streak);
     renderRecentTx(transactions);
     renderAlerts([...ov.alerts, ..._dashChecks]);
@@ -395,17 +395,6 @@ function segmentsHtml(parts) {
 
 /** Each part's share of the year's movement. */
 const growthBarHtml = (g) => `<div class="source-bar" aria-hidden="true">${segmentsHtml(growthParts(g))}</div>`;
-
-/** Colored change from base to cur: "+12,345 (+1.23%)", or just the percent when compact. '' without a base. */
-export function changeHtml(cur, base, compact = false) {
-  if (!(base > 0)) return '';
-  return `<span class="${plClass(cur - base)}">${compact ? fmtPct((cur - base) / base * 100) : changePlainText(cur, base)}</span>`;
-}
-
-/** changeHtml as plain text ("+12,345 (+1.23%)"), for the net worth chart; '' without a base. */
-function changePlainText(cur, base) {
-  return base > 0 ? `${fmtPL(cur - base)} (${fmtPct((cur - base) / base * 100)})` : '';
-}
 
 /** 總覽: 今年／1 年／全部 for all markets, each against the first benchmark (0050) over the same days. */
 async function renderDashPerf() {

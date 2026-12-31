@@ -174,7 +174,6 @@ function renderPerfChart() {
   const start = mode === 'twr' ? p.markets[seg].from : p.start;
   const idx = weekdayIndexes(s.dates, Math.max(s.dates.findIndex(d => d >= start), 0));
   const at = vals => idx.map(i => vals[i]);
-  const now = vals => vals.at(-1);
   // Growth rebased to 0% at the first day shown; a line that starts later, at its own first point
   const rebased = vals => {
     const base = at(vals).find(v => v != null);

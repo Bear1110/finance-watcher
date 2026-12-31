@@ -21,14 +21,14 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { badRequest, body, isCounted, isDate, round4 } from './util.js';
-import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, expenseTWD, normalizeExpense, unhideCategory, unhideNoteTags, withFxRate } from './expenses.js';
+import { badRequest, body, isCounted, round4 } from './util.js';
+import { EXPENSE_CATEGORIES, expenseTWD, normalizeExpense, typeOf, unhideCategory, unhideNoteTags, withFxRate } from './expenses.js';
 import { fullSymbol, normalizeTxn, applyAutoFee, replaySymbol, ledgerOrder, fmtShares } from './ledger.js';
 import { hasProxy } from './market.js';
 import { syncPriceHistory, performance } from './twr.js';
 import { autoFill, insertSnapshot } from './assets.js';
-import { addDays } from './twr_calc.js';
-import { stripCurrency } from './amount.js';
+import { addDays, isDate } from './dates.js';
+import { EXPENSE_CURRENCIES, stripCurrency } from './amount.js';
 
 const IMPORT_FORMAT = 'finance-watcher-import';
 const IMPORT_VERSION = 1;
@@ -66,7 +66,7 @@ const EXPENSE_CURRENCY_WORDS = {
 /** Preset categories plus every category already used, per type. */
 function expenseCategories() {
   const out = { expense: new Set(EXPENSE_CATEGORIES.expense), income: new Set(EXPENSE_CATEGORIES.income) };
-  for (const e of db.all('expenses')) if (e.category) out[e.type === 'income' ? 'income' : 'expense'].add(e.category);
+  for (const e of db.all('expenses')) if (e.category) out[typeOf(e)].add(e.category);
   return { expense: [...out.expense], income: [...out.income] };
 }
 

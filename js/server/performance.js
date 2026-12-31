@@ -3,10 +3,11 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { isDate, storedUSDTWDRate, toTWD, goRound } from './util.js';
+import { storedUSDTWDRate, toTWD, goRound } from './util.js';
 import { portfolioValues } from './stocks.js';
 import { queryDividends } from './dividends.js';
 import { loadPerfTxns } from './twr.js';
+import { isDate } from './dates.js';
 
 const DAY_MS = 86400000;
 const utcMs = (s) => Date.parse(s + 'T00:00:00Z');

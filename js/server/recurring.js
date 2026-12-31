@@ -10,8 +10,9 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { badRequest, body, daysInMonth, saveSettingSet, settingSet } from './util.js';
-import { noteTags } from './expenses.js';
+import { badRequest, body, saveSettingSet, settingSet } from './util.js';
+import { noteTags, typeOf } from './expenses.js';
+import { daysInMonth, monthIndex, monthOf } from './dates.js';
 
 const LOOKBACK = 4;
 const MIN_MONTHS = 3;
@@ -19,12 +20,9 @@ const MAX_PER_MONTH = 2;
 const DAY_SPREAD = 5;
 const DISMISSED = 'recurring_dismissed'; // synced setting: JSON list of "key@YYYY-MM" (skipped for that month only)
 
-const pad = (n) => String(n).padStart(2, '0');
-const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
-const monthKey = (i) => `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`;
 const daysIn = (i) => daysInMonth(Math.floor(i / 12), (i % 12) + 1);
 
-export const itemKey = (e) => [e.type === 'income' ? 'income' : 'expense', e.category || '', e.currency || 'TWD', Math.round(e.amount * 100) / 100].join('|');
+export const itemKey = (e) => [typeOf(e), e.category || '', e.currency || 'TWD', Math.round(e.amount * 100) / 100].join('|');
 
 /**
  * Monthly items missing from today's month, by usual day: [{ key, type, category, currency, amount,
@@ -46,7 +44,7 @@ export function missingRecurring(records, today, dismissed = new Set()) {
     it.days.push(Number(e.date.slice(8, 10)));
     if (!it.latest || e.date > it.latest.date) it.latest = e;
   }
-  const month = monthKey(cur);
+  const month = monthOf(cur);
   const todayDay = Number(today.slice(8, 10));
   const out = [];
   for (const [key, it] of items) {
@@ -59,7 +57,7 @@ export function missingRecurring(records, today, dismissed = new Set()) {
     const e = it.latest;
     const day = Math.min(usual, daysIn(cur));
     out.push({
-      key, type: e.type === 'income' ? 'income' : 'expense', category: e.category || '', currency: e.currency || 'TWD',
+      key, type: typeOf(e), category: e.category || '', currency: e.currency || 'TWD',
       amount: e.amount, note: e.note || '', day, months: it.perMonth.size, overdue: day < todayDay, due_today: day === todayDay,
     });
   }

@@ -72,6 +72,14 @@ test('monthSummary: whole month incl. planned entries; pace vs the same days las
   assert.equal(monthSummary([ex('2026-03-20', 10)], '2026-03-05').in_use, true); // planned later this month
 });
 
+test('a type typed into the sheet by hand (支出) is spending in every number, not only in some of them', () => {
+  const rows = [ex('2026-02-05', 300, '飲食', '支出'), ex('2026-03-05', 500, '飲食', '支出')];
+  const m = monthSummary(rows, '2026-03-20');
+  assert.equal(m.expense, 500);
+  assert.deepEqual(m.top, [{ category: '飲食', amount: 500 }]);
+  assert.equal(avgMonthlyExpense(rows, '2026-03-20', 12), 300);
+});
+
 test('avgMonthlyExpense: full months only, since records began', () => {
   const rows = [ex('2026-08-15', 3000), ex('2026-09-01', 6000), ex('2026-10-31', 3000), ex('2026-11-02', 99999), ex('2026-10-01', 500, '薪資', 'income')];
   assert.equal(avgMonthlyExpense(rows, '2026-11-06', 12), 4000); // Aug–Oct

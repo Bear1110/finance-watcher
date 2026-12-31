@@ -4,11 +4,12 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { isDate, isSelfHistorySell, cmp, daysBetween } from './util.js';
+import { isSelfHistorySell, cmp } from './util.js';
 import { hasProxy } from './market.js';
 import { loadPerfTxns, perfOrigin, loadPriceHistory } from './twr.js';
 import { fmtNum } from './twr_calc.js';
 import { dividendSuggestions } from './dividends.js';
+import { daysBetween, isDate } from './dates.js';
 
 // checkResult: { level: warn|info|ok, title, detail?, items?, action? }.
 // action names the UI jump the page offers (start_date, transactions, dividends, assets).

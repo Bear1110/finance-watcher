@@ -1,6 +1,6 @@
 // 本站的基本工具：數字與日期格式、文字跳脫、api()；訊息、圖示從範本的 js/ui.js 轉出去。最先載入，其他檔都會用到。
 
-import { EXPENSE_CURRENCIES } from '../server/expenses.js';
+import { EXPENSE_CURRENCIES } from '../server/amount.js';
 import { handle } from '../server/router.js';
 import { downloadFile, esc } from '../ui.js';
 // 共用的小工具（範本的 js/ui.js）：這裡轉出去，畫面程式照舊從 core.js 拿
@@ -113,7 +113,7 @@ export function fmtCur(n, currency) {
   return (isUSD ? '$' : 'NT$') + fmt(n, isUSD ? 2 : 0);
 }
 
-/** 收支 currencies by code (EXPENSE_CURRENCIES comes from js/server/expenses.js via main.js). */
+/** 收支 currencies by code. */
 export const expCurrency = (code) => EXPENSE_CURRENCIES.find(c => c.code === (code || 'TWD')) || EXPENSE_CURRENCIES[0];
 
 /** An amount in a 收支 currency: 🇯🇵 ¥1,200 */
@@ -235,4 +235,15 @@ export async function refreshUSDTWDRate() {
   } catch (err) {
     return null;
   }
+}
+
+/** Colored change from base to cur: "+12,345 (+1.23%)", or just the percent when compact. '' without a base. */
+export function changeHtml(cur, base, compact = false) {
+  if (!(base > 0)) return '';
+  return `<span class="${plClass(cur - base)}">${compact ? fmtPct((cur - base) / base * 100) : changePlainText(cur, base)}</span>`;
+}
+
+/** changeHtml as plain text ("+12,345 (+1.23%)"), for the net worth chart; '' without a base. */
+export function changePlainText(cur, base) {
+  return base > 0 ? `${fmtPL(cur - base)} (${fmtPct((cur - base) / base * 100)})` : '';
 }

@@ -1,11 +1,9 @@
 // 股票 › 股利。
 
-import { onTabActivated } from '../app.js';
-import { loadHoldings } from './holdings.js';
-import { loadTransactions } from './transactions.js';
 import { onAction } from '../ui/actions.js';
 import { fillYearFilter, openForm } from '../ui/controls.js';
 import { api, esc, fmt, fmtCur, fmtNum, fmtTWD, mdText, plClass, plSpan, rowBtn, setStat, sharePct, toast, signedWan, todayStr } from '../ui/core.js';
+import { reloadPage } from '../ui/nav.js';
 import { fillForm } from '../ui/forms.js';
 import { deleteRecord } from '../ui/lists.js';
 import { isTW, stockHTML, stockText, symLinkHTML } from '../ui/stocks.js';
@@ -341,7 +339,7 @@ async function applyMix() {
     const { saved, changed } = await api('/api/dividends/mix/commit', { method: 'POST', body: JSON.stringify({ text: document.getElementById('mix-text').value, ids: mixPicked() }) });
     closeDialog('modal-mix');
     toast(`已存 ${saved} 筆配息組成${changed ? `，更正 ${changed} 筆股利的金額` : '，股利金額不用改'}`, 'success');
-    onTabActivated(document.body.dataset.tab); // opened from 股利 or 年度總覽
+    reloadPage(); // opened from 股利 or 年度總覽
   } catch (err) {
     toast('套用失敗: ' + err.message, 'error');
   }
@@ -430,11 +428,10 @@ async function importDividendSuggestions() {
     document.getElementById('div-todo').hidden = true; // until compared again: a second press would record them twice
     const nStock = picked.filter(s => s.kind === 'stock').length;
     toast(`已記下 ${picked.length - nStock} 筆股利${nStock ? `、${nStock} 筆配股（記在交易紀錄）` : ''}`, 'success');
-    if (nStock) { loadHoldings(); loadTransactions(); }
-    loadDividends();
+    reloadPage();
   } catch (err) {
     toast('記錄失敗: ' + err.message, 'error');
-    loadDividends();
+    reloadPage();
   }
 }
 
@@ -460,7 +457,7 @@ async function submitDividend(e) {
       toast('股利已記錄', 'success');
     }
     closeDialog('modal-dividend');
-    loadDividends();
+    reloadPage();
   } catch (err) {
     toast('儲存股利失敗: ' + err.message, 'error');
   }
@@ -481,7 +478,7 @@ function openDividendModal(id) {
   openForm('modal-dividend');
 }
 
-const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, { title: '刪除這筆股利？' }, loadDividends, '股利已刪除');
+const deleteDividend = (id) => deleteRecord(`/api/dividends/${id}`, { title: '刪除這筆股利？' }, reloadPage, '股利已刪除');
 
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({

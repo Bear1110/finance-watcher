@@ -3,17 +3,19 @@
 import { editExpense, openExpenseModal } from './expense-form.js';
 import { renderInsights, usualRange } from './expense-insights.js';
 import { renderRecentDays, renderRecurring } from './expense-recent.js';
-import { TAG_RE, expenseListSummary, monthDays, noteTags } from '../server/expenses.js';
+import { _expAll, countTotals, expRowHTML, expTotals, noteHTML, setExpAll } from './expense-records.js';
+import { expenseListSummary, monthDays, noteTags } from '../server/expenses.js';
 import { expensePeriod } from '../server/spending.js';
 import { onAction } from '../ui/actions.js';
 import { axisSteps, seriesColor, wanTick } from '../ui/charts.js';
 import { searchWords } from '../ui/controls.js';
-import { MASK, api, catDisplay, catLabel, changePct, dayLabel, debounce, esc, expAmountCell, expCurrency, fmtNum, fmtPL, fmtTWD, fullDate, plSpan, privacyOn, rateText, setStat, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { MASK, api, catDisplay, catLabel, changePct, dayLabel, debounce, esc, expCurrency, fmtNum, fmtPL, fmtTWD, fullDate, plSpan, privacyOn, rateText, setStat, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
 import { undoToast } from '../ui/lists.js';
+import { currentTab, reloadPage } from '../ui/nav.js';
 import { ListSelect, confirmOver, onRowOpen } from '../ui.js';
 
 /** Years from next year back to `startYear` (a rebuild keeps the current choice). */
-export function initYearSelector(id, startYear = 2020) {
+function initYearSelector(id, startYear = 2020) {
   const select = document.getElementById(id);
   if (!select) return;
   const currentYear = new Date().getFullYear();
@@ -35,18 +37,6 @@ function setExpenseStartYear(firstYear) {
   if (start === _expStartYear) return;
   _expStartYear = start;
   initYearSelector('exp-year-filter', start);
-}
-
-/** Note text with its #tags as tappable chips (inside the row button: the tap searches instead of editing). */
-export function noteHTML(note) {
-  note = String(note || '');
-  let html = '', last = 0;
-  for (const m of note.matchAll(TAG_RE)) {
-    html += esc(note.slice(last, m.index)) +
-      `<span class="e-tag" data-tag="#${esc(m[1])}" data-action="search-tag" title="看這個標籤的所有紀錄">${esc(m[0])}</span>`;
-    last = m.index + m[0].length;
-  }
-  return html + esc(note.slice(last));
 }
 
 /** Tapping a tag: the whole trip, so a category picked in the ranking is cleared too. */
@@ -99,10 +89,10 @@ let _expCatFilter = null;      // raw category clicked in the ranking ('' = 未�
 let _expStats = null;          // /api/expenses/stats of the selected year
 let _expPeriod = null;         // expensePeriod(): the selected month (or year) of it
 let _expInsights = null;       // /api/expenses/insights of the selected period (spending.js)
-export let _expAll = [];              // /api/expenses
-export const setExpAll = (list) => { _expAll = list; }; // the 記帳 window loaded them itself (expense-form.js)
 
-export function initMonthSelector() {
+/** The period pickers, before the first load. */
+export function initExpenses() {
+  initYearSelector('exp-year-filter');
   const select = document.getElementById('exp-month-filter');
   select.innerHTML = '<option value="0">全年</option>' +
     Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}月</option>`).join('');
@@ -118,7 +108,7 @@ export async function loadExpenses() {
     // Offline estimates → market rates when there's a connection (a no-op otherwise)
     if (_expAll.some(e => e.fx_pending) || !_expAll.length) await api('/api/expenses/refresh-fx', { method: 'POST' }).catch(() => {});
     const expenses = await api('/api/expenses');
-    _expAll = Array.isArray(expenses) ? expenses : [];
+    setExpAll(Array.isArray(expenses) ? expenses : []);
     renderRecentDays();
   } catch (err) {
     toast('載入收支資料失敗: ' + err.message, 'error');
@@ -129,7 +119,7 @@ export async function loadExpenses() {
 
 // Back online with offline-estimated rates on screen: fetch the market rates
 window.addEventListener('online', () => {
-  if (document.body.dataset.tab === 'expenses' && _expAll.some(e => e.fx_pending)) loadExpenses();
+  if (currentTab() === 'expenses' && _expAll.some(e => e.fx_pending)) loadExpenses();
 });
 
 // Swipe left / right on the 收支 page = next / previous month (same as › ‹). Ignored when the swipe
@@ -391,24 +381,6 @@ function searchSummaryHTML(records) {
   return `<div>${[`找到 ${countTotals(sum)}`, range].join(' · ')}</div>${top ? `<div>${top}</div>` : ''}`;
 }
 
-/** Income / expense totals in TWD: "收入 +NT$ 1,500 · 支出 NT$ 1,283" (parts with nothing are left out). sum: expenseListSummary. */
-function expTotals({ income, expense }) {
-  return [income ? `收入 +${fmtTWD(income)}` : '', expense ? `支出 ${fmtTWD(expense)}` : ''].filter(Boolean).join(' · ');
-}
-
-/** "4 筆 · 支出 NT$ 530" ('' for none). sum: expenseListSummary. */
-export const countTotals = (sum) => sum.count ? [`${sum.count} 筆`, expTotals(sum)].filter(Boolean).join(' · ') : '';
-
-/** One 收支 row (category, note / meta, amount); tap = edit, or pick while `select` (a ListSelect) is on.; no check box without one. */
-export function expRowHTML(e, meta, select = null) {
-  return `
-      <button type="button" class="exp-row exp-${e.type || 'expense'}${select ? select.rowClass(e.id) : ''}" data-sel="${e.id}" aria-label="${select?.on ? '勾選' : '編輯'} ${esc(catLabel(e.category))}">
-        ${select ? '<span class="sel-box"></span>' : ''}
-        <span class="e-cat">${esc(catDisplay(e.category))}${meta ? `<span class="e-meta">${meta}</span>` : ''}</span>
-        <span class="e-amt">${expAmountCell(e)}</span>
-      </button>`;
-}
-
 /**
  * The 收支明細 list: the selected month / year, or every record matching the search box. By date:
  * grouped by day (header: date, weekday, the day's totals); by amount: one list, largest first, the
@@ -451,8 +423,8 @@ const expSelect = new ListSelect('exp-card', {
     const totals = expTotals(expenseListSummary(picked));
     if (!(await confirmOver({ title: `刪除這 ${picked.length} 筆收支？`, items: totals ? [totals] : [], confirm: '刪除', danger: true }))) return false;
     const result = await api('/api/expenses/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(e => e.id) }) });
-    undoToast(`已刪除 ${result.deleted} 筆紀錄`, { path: '/api/expenses/restore', rows: result.rows, noun: '紀錄', reload: loadExpenses });
-    loadExpenses();
+    undoToast(`已刪除 ${result.deleted} 筆紀錄`, { path: '/api/expenses/restore', rows: result.rows, noun: '紀錄', reload: reloadPage });
+    reloadPage();
   },
 });
 

@@ -2,14 +2,15 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { storedUSDTWDRate, toTWD, daysBetween, daysInMonth, monthBack, tradeCash, ymd } from './util.js';
-import { expenseListSummary, monthToDate } from './expenses.js';
-import { listSnapshots, afterSnapshot, carriedCash, netWorthOf } from './assets.js';
+import { storedUSDTWDRate, toTWD, tradeCash } from './util.js';
+import { expenseListSummary, monthToDate, typeOf } from './expenses.js';
 import { listHoldings, wantsSaved } from './stocks.js';
 import { countedOtherAssets, countedRows, includeOtherAssets } from './other_assets.js';
 import { portfolioStats } from './portfolio.js';
 import { spendingInsights, allRecords, catName, pctChange, savingRate } from './spending.js';
 import { recurringToRecord } from './recurring.js';
+import { daysBetween, daysInMonth, monthBack, monthIndex, ymd } from './dates.js';
+import { afterSnapshot, carriedCash, listSnapshots, netWorthOf } from './networth.js';
 
 /**
  * Net worth change from base to end, split into 股價 (stock value change − net buys: cash turned
@@ -65,7 +66,7 @@ export function monthSummary(expenses, today) {
   const month = expenses.filter((e) => e.date >= from && e.date <= to);
   const byCat = new Map();
   for (const e of month) {
-    if (e.type === 'expense') byCat.set(e.category, (byCat.get(e.category) || 0) + e.amount_twd);
+    if (typeOf(e) === 'expense') byCat.set(e.category, (byCat.get(e.category) || 0) + e.amount_twd);
   }
   // the latest one up to today: a planned record dated next year doesn't mean 收支 is still kept
   const lastRecord = expenses.reduce((mx, e) => (e.date <= today && e.date > mx ? e.date : mx), '');
@@ -92,14 +93,12 @@ export function monthSummary(expenses, today) {
  * records began (someone who started last month isn't averaged over a year). null without records.
  */
 export function avgMonthlyExpense(expenses, today, months) {
-  const [y, m] = today.split('-').map(Number);
-  const monthIndex = (date) => Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1;
-  const cur = y * 12 + m - 1;
+  const cur = monthIndex(today);
   const first = expenses.reduce((mn, e) => Math.min(mn, monthIndex(e.date)), Infinity);
   const start = Math.max(cur - months, first);
   if (!(start < cur)) return null;
   const total = expenses
-    .filter((e) => e.type === 'expense' && monthIndex(e.date) >= start && monthIndex(e.date) < cur)
+    .filter((e) => typeOf(e) === 'expense' && monthIndex(e.date) >= start && monthIndex(e.date) < cur)
     .reduce((s, e) => s + e.amount_twd, 0);
   return total > 0 ? total / (cur - start) : null;
 }

@@ -1,9 +1,9 @@
 // 帳號與同步的畫面：右上角的同步狀態、設定頁的「帳號與同步」、登入登出、清除這台裝置的資料、新版提醒條。
 
-import { onTabActivated } from '../app.js';
 import { onAction } from './actions.js';
 
 import { toast } from './core.js';
+import { reloadPage } from './nav.js';
 
 import * as db from '../db.js';
 import * as sync from '../cloud/sync.js';
@@ -126,8 +126,7 @@ async function clearLocalData() {
 
 /** Re-render the active tab after data changed underneath it. */
 export function refreshPage() {
-  // body[data-tab] is the page on screen (some pages, e.g. 代管帳戶, have no nav button of their own)
-  onTabActivated(document.body.dataset.tab || 'dashboard');
+  reloadPage();
   renderCloudStatus();
 }
 // 同步拉到別台裝置的修改後重畫（js/cloud/sync.js，reze-helper 共用）

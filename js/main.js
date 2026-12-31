@@ -40,7 +40,8 @@ import './server/names.js';
 import { renderCloudStatus, updateAutoReconnect, updateUI } from './ui/cloud.js';
 import { invalidatePerf } from './pages/performance.js';
 import { invalidateDataCheck } from './ui/datacheck.js';
-import { goToTab } from './app.js';
+import { goToTab } from './ui/nav.js';
+import './app.js';
 import './tour.js';
 import { api, apiBackend, todayStr } from './ui/core.js';
 

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as db from '../js/db.js';
-import { carriedCash } from '../js/server/assets.js';
+import '../js/server/assets.js'; // registers /api/assets
+import { carriedCash } from '../js/server/networth.js';
 
 const snap = (o) => ({ cash_twd: 0, cash_usd: 0, total_asset: 0, note: '', ...o });
 const tx = (o) => ({ market: 'TW', currency: 'TWD', fee: 0, tax: 0, is_transfer: 0, account_id: null, created_at: '', ...o });

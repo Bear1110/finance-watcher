@@ -10,7 +10,7 @@ import { closeDialog, confirmOver, guardSubmit } from '../ui.js';
 
 /**
  * Whose trades the window writes, given by the page that opens it: { title, list(): the trades, addUrl, itemUrl(id),
- * saved(): after each save, closed(): once, when the window closes after a save (the slower parts) }.
+ * saved(): after each save, closed(): optional, once, when the window closes after a save (the slower parts) }.
  */
 let _txBook = null;
 let _txEditing = null; // the record open in the modal, null when adding
@@ -63,7 +63,7 @@ function onTxSaved() {
 document.getElementById('modal-tx')?.addEventListener('close', () => {
   if (!_txSaved) return;
   _txSaved = false;
-  _txBook.closed();
+  _txBook.closed?.();
 });
 
 async function submitTransaction(e) {

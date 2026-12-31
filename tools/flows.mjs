@@ -116,6 +116,21 @@ await flow('全新使用者', async (page) => {
   ];
 }, { data: {} });
 
+await flow('總覽：從近期交易賣出，數字跟著變', async (page) => {
+  const newest = page.locator('#dash-tx-body tr').first();
+  const before = await newest.innerText();
+  await page.locator('#dash-tx-body tr', { hasText: '2330' }).first().click();
+  await page.locator('#modal-stock .btn-sell').click();
+  await page.fill('#trade-form [name=shares]', '1');
+  await page.fill('#trade-form [name=price]', '123');
+  await page.click('#trade-submit-btn');
+  const changed = await until(page, () => document.querySelector('#dash-tx-body tr').innerText.includes('123'));
+  return [
+    [changed && await newest.innerText() !== before, '賣完還在總覽，近期交易已經有這一筆'],
+    [await page.evaluate(() => document.body.dataset.tab) === 'dashboard', '沒有跳到別頁'],
+  ];
+}, { width: 1440, height: 900, touch: false });
+
 await flow('總覽：今日和今年、近期交易、快照', async (page) => {
   const moves = await page.locator('#dash-moves').innerText();
   const order = await page.evaluate(() => document.querySelector('.hero-card').compareDocumentPosition(document.getElementById('dash-alerts')) & Node.DOCUMENT_POSITION_FOLLOWING);

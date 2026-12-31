@@ -1,11 +1,10 @@
 // 股票 › 交易。
 
-import { loadHoldings } from './holdings.js';
-import { loadRealized } from './realized.js';
 import { txnListSummary, txnYears } from '../server/stocks.js';
 import { onAction } from '../ui/actions.js';
 import { fillYearFilter, searchWords } from '../ui/controls.js';
 import { api, debounce, fmt, fmtWan, toast } from '../ui/core.js';
+import { reloadPage } from '../ui/nav.js';
 import { undoToast } from '../ui/lists.js';
 import { stockName, stockText, txRowCells } from '../ui/stocks.js';
 import { openTradeForm, showLedgerWarnings } from '../ui/trade-form.js';
@@ -19,17 +18,10 @@ const OWN_BOOK = {
   list: () => _txAll,
   addUrl: '/api/transactions',
   itemUrl: (id) => `/api/transactions/${id}`,
-  saved: loadTransactions, // after each save: the list right away
-  closed: reloadLedgerViews, // when the window closes after a save: holdings and realized P&L, once
+  saved: reloadPage,
 };
 export function openTxModal(id) {
   openTradeForm(OWN_BOOK, id);
-}
-
-/** Pages built from the trades (besides the list itself) after trades were saved or deleted. */
-function reloadLedgerViews() {
-  loadHoldings();
-  loadRealized();
 }
 
 export async function loadTransactions() {
@@ -112,10 +104,9 @@ const txSelect = new ListSelect('tx-card', {
     if (!ok) return false;
     const result = await api('/api/transactions/delete', { method: 'POST', body: JSON.stringify({ ids: picked.map(t => t.id) }) });
     undoToast(`已刪除 ${result.deleted} 筆交易，持倉與已實現損益已重新計算`,
-      { path: '/api/transactions/restore', rows: result.rows, noun: '交易', reload: () => { loadTransactions(); reloadLedgerViews(); } });
+      { path: '/api/transactions/restore', rows: result.rows, noun: '交易', reload: reloadPage });
     showLedgerWarnings(result);
-    loadTransactions();
-    reloadLedgerViews();
+    reloadPage();
   },
 });
 

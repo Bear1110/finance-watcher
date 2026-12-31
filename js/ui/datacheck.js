@@ -1,9 +1,8 @@
 // 資料檢查：總覽、績效、設定共用。
 
-import { goToTab, routeName } from '../app.js';
-import { openSnapshotModal } from '../pages/snapshots.js';
 import { onAction } from './actions.js';
 import { api, esc } from './core.js';
+import { goToTab, routeName } from './nav.js';
 
 /** /api/data-check (price history, Yahoo dividends: slow), shared until data changes (invalidateDataCheck). */
 let _dataCheckPromise = null;
@@ -36,14 +35,15 @@ export async function loadDataCheckBadge() {
 }
 
 export const CHECK_ICONS = { warn: '⚠', info: 'ℹ', ok: '✓' };
+/** [button text, what it does]: a function, or the name of a page's own data-action. */
 const CHECK_ACTIONS = {
+  assets: ['新增快照', 'new-snapshot'],
   start_date: ['設定起算日', async () => {
     if (routeName() !== 'settings') await goToTab('settings');
     document.getElementById('perf-start-date').focus();
   }],
   transactions: ['到交易', () => goToTab('stocks', 'transactions')],
   dividends: ['到股利', () => goToTab('stocks', 'dividends')],
-  assets: ['新增快照', () => openSnapshotModal()],
   portfolio: ['看分析', () => goToTab('stocks', 'portfolio')],
   expenses: ['去記帳', () => goToTab('expenses')],
   recurring: ['去記', async () => {
@@ -54,7 +54,7 @@ const CHECK_ACTIONS = {
 };
 /** The button of a check or reminder ({ action }) that has somewhere to go. */
 export const checkActionBtn = ({ action: key }) => (CHECK_ACTIONS[key]
-  ? `<button type="button" class="btn btn-outline btn-sm" data-action="data-check-go" data-key="${key}">${CHECK_ACTIONS[key][0]}</button>` : '');
+  ? `<button type="button" class="btn btn-outline btn-sm" data-action="${typeof CHECK_ACTIONS[key][1] === 'string' ? CHECK_ACTIONS[key][1] : 'data-check-go'}" data-key="${key}">${CHECK_ACTIONS[key][0]}</button>` : '');
 
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({

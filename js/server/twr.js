@@ -4,15 +4,16 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { isDate, isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, round4, goRound } from './util.js';
+import { isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, round4, goRound } from './util.js';
 import { fetchDailyCloses, fetchQuotes, hasProxy, MarketUnavailableError, USDTWD_SYMBOL } from './market.js';
 import { queryDividends } from './dividends.js';
 import {
-  computePerformance, perfSegments, benchValues, benchReturn, entryIndex, versusBench, addDays, addDate, rollingYear, rollingSummary, yearlyCosts,
+  computePerformance, perfSegments, benchValues, benchReturn, entryIndex, versusBench, rollingYear, rollingSummary, yearlyCosts,
 } from './twr_calc.js';
-import { listSnapshots, netWorthSeries } from './assets.js';
 import { ownTrades, txnJSON } from './stocks.js';
 import { includeOtherAssets } from './other_assets.js';
+import { addDate, addDays, isDate } from './dates.js';
+import { listSnapshots, netWorthSeries } from './networth.js';
 
 // How long cached daily closes are trusted before the last week is refetched
 // (the latest bar may have been an intraday price).
@@ -31,7 +32,6 @@ export const perfBenchmarks = [
 ];
 
 const utcDate = (s) => new Date(s + 'T00:00:00Z');
-const dateOnly = (d) => d.toISOString().slice(0, 10);
 
 // Concurrent syncs (e.g. two dashboard loads at startup) run one after another,
 // so the second reads the first one's cache instead of refetching everything.

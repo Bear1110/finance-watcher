@@ -6,9 +6,9 @@
 // not shift with the browser's timezone.
 
 import { USDTWD_SYMBOL } from './market.js';
-import { cmp, goRound, isBonusShares, isDate, round2, round4, toTWD } from './util.js';
+import { cmp, goRound, isBonusShares, round2, round4, toTWD } from './util.js';
 import { lotFromBuy, takeLots, lotsTotal, estSellCost } from './lots.js';
-
+import { addDays, isDate, weekday } from './dates.js';
 
 // perfTxn: { symbol, market, action, currency, date, shares, price, fee, tax, transfer, realized_pl? }
 // transfer: a 匯入持倉 BUY whose price is the average cost and whose date may be
@@ -21,18 +21,6 @@ import { lotFromBuy, takeLots, lotsTotal, estSellCost } from './lots.js';
 //              (plus USDTWD_SYMBOL), live: {symbol: price}, liveRate, today }
 
 export const perfSegments = ['ALL', 'TW', 'US'];
-
-/** Add n days to a 'YYYY-MM-DD' date (UTC arithmetic). */
-export const addDays = (date, n) => addDate(date, 0, 0, n);
-
-/** Add years/months/days to a date string; overflow normalizes like Date (UTC). */
-export function addDate(date, years, months, days) {
-  const [y, m, d] = date.split('-').map(Number);
-  return new Date(Date.UTC(y + years, m - 1 + months, d + days)).toISOString().slice(0, 10);
-}
-
-
-export const weekday = (date) => new Date(date + 'T00:00:00Z').getUTCDay();
 
 // priceCursor forward-fills a close series as days advance.
 class PriceCursor {

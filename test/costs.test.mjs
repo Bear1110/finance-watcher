@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { yearlyCosts, addDays } from '../js/server/twr_calc.js';
+import { yearlyCosts } from '../js/server/twr_calc.js';
+import { addDays } from '../js/server/dates.js';
 
 const t = (date, action, shares, price, fee, tax, extra = {}) => ({ date, action, shares, price, fee, tax, currency: 'TWD', ...extra });
 const days = (start, n) => Array.from({ length: n }, (_, i) => addDays(start, i));

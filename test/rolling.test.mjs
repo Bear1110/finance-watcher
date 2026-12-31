@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rollingYear, rollingSummary, sortino, dailyReturns, addDays } from '../js/server/twr_calc.js';
+import { rollingYear, rollingSummary, sortino, dailyReturns } from '../js/server/twr_calc.js';
+import { addDays } from '../js/server/dates.js';
 
 const daysFrom = (start, n) => Array.from({ length: n }, (_, i) => addDays(start, i));
 

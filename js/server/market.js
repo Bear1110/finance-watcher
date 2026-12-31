@@ -15,7 +15,7 @@
 import { DEFAULT_YAHOO_PROXY } from '../config.js';
 import { dataEpoch, today } from '../db.js';
 import { saveQuotes, savedQuotes } from './device.js';
-import { addDays } from './twr_calc.js';
+import { addDays } from './dates.js';
 
 const QUOTE_TTL_MS = 5 * 60 * 1000;
 const FOREX_TTL_MS = 30 * 60 * 1000;

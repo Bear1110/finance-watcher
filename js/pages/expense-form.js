@@ -1,12 +1,13 @@
 // 收支的記帳視窗：分類、標籤、外幣換算、儲存。
 
-import { onTabActivated } from '../app.js';
-import { _expAll, initMonthSelector, initYearSelector, loadExpenses, setExpAll } from './expenses.js';
-import { EXPENSE_CATEGORIES, EXPENSE_CURRENCIES, TAG_RE, noteTags } from '../server/expenses.js';
+import { _expAll, setExpAll } from './expense-records.js';
+import { EXPENSE_CURRENCIES } from '../server/amount.js';
+import { EXPENSE_CATEGORIES, TAG_RE, noteTags } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
 import { openForm } from '../ui/controls.js';
 import { api, catDisplay, catEmoji, esc, fmt, fmtTWD, localDateStr, shortDate, toast, svgIcon, todayStr } from '../ui/core.js';
 import { calcValue, refreshCalcInputs } from '../ui/forms.js';
+import { reloadPage } from '../ui/nav.js';
 import { closeDialog, guardSubmit, toastUndo } from '../ui.js';
 
 /**
@@ -71,8 +72,6 @@ function buildCurrencyOptions() {
 
 export function initExpenseDefaults() {
   buildCurrencyOptions();
-  initYearSelector('exp-year-filter');
-  initMonthSelector();
 }
 
 /** `category`: the one to select (editing); default the type's most used. */
@@ -395,7 +394,7 @@ async function submitExpense(e) {
     } else {
       closeDialog('modal-expense');
     }
-    onTabActivated(document.body.dataset.tab || 'expenses'); // also opened from the dashboard
+    reloadPage(); // also opened from the dashboard
   } catch (err) {
     toast('儲存失敗: ' + err.message, 'error');
   }
@@ -433,8 +432,8 @@ async function deleteExpense(id) {
       const { type, amount, currency, fx_rate, fx_pending, category, date, note } = e;
       await api('/api/expenses', { method: 'POST', body: JSON.stringify({ type, amount, currency, fx_rate, fx_pending, category, date, note }) });
     });
-    toastUndo('紀錄已刪除', undo, { render: loadExpenses, done: true, type: 'success', timeout: undo ? 6000 : undefined });
-    loadExpenses();
+    toastUndo('紀錄已刪除', undo, { render: reloadPage, done: true, type: 'success', timeout: undo ? 6000 : undefined });
+    reloadPage();
     return true;
   } catch (err) {
     toast('刪除失敗: ' + err.message, 'error');

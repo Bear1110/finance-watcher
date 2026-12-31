@@ -2,12 +2,11 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { badRequest, body, cmp, daysInMonth, isDate, monthBack, saveSettingSet, settingSet, storedUSDTWDRate, toTWD, ymd } from './util.js';
+import { badRequest, body, cmp, saveSettingSet, settingSet, storedUSDTWDRate, toTWD } from './util.js';
 import { fetchFxRate } from './market.js';
 import { amountField, EXPENSE_CURRENCIES } from './amount.js';
 
-export { EXPENSE_CURRENCIES }; // 收支 currencies live in amount.js (its currency symbols), shared from here as before
-import { addDays } from './twr_calc.js';
+import { addDays, daysInMonth, isDate, monthBack, ymd } from './dates.js';
 
 /** Preset categories (add/edit dialog and AI import prompt); the first of each list is that type's default. */
 export const EXPENSE_CATEGORIES = {
@@ -16,6 +15,9 @@ export const EXPENSE_CATEGORIES = {
 };
 
 const CURRENCY_CODES = new Set(EXPENSE_CURRENCIES.map((c) => c.code));
+
+/** 'income' or 'expense': anything that isn't income (a type typed into the sheet by hand) is spending. */
+export const typeOf = (e) => (e.type === 'income' ? 'income' : 'expense');
 
 /**
  * A record in TWD: amount × the rate saved with it (1 for TWD). Records from before fx_rate
@@ -35,7 +37,7 @@ export function expenseListSummary(records) {
   let income = 0, expense = 0, first = '', last = '';
   const byCat = new Map();
   for (const e of records) {
-    if (e.type === 'income') income += e.amount_twd;
+    if (typeOf(e) === 'income') income += e.amount_twd;
     else {
       expense += e.amount_twd;
       byCat.set(e.category || '', (byCat.get(e.category || '') || 0) + e.amount_twd);
@@ -84,15 +86,14 @@ export function usualItems(records, today, hidden = new Set()) {
     }
     return [...out.values()].filter((g) => g.length >= USUAL_TIMES);
   };
-  const type = (e) => (e.type === 'income' ? 'income' : 'expense');
-  const what = (e) => [type(e), e.category, e.currency || 'TWD', String(e.note || '').trim().toLowerCase()].join('|');
+  const what = (e) => [typeOf(e), e.category, e.currency || 'TWD', String(e.note || '').trim().toLowerCase()].join('|');
   const recent = records.filter((e) => e.date > since && e.date <= today && e.category && e.amount > 0
-    && !hidden.has(catKey(type(e), e.category)) && !noteTags(e.note).length);
+    && !hidden.has(catKey(typeOf(e), e.category)) && !noteTags(e.note).length);
   const same = groups(recent, (e) => `${what(e)}|${e.amount}`);
   const taken = new Set(same.flat());
   const vary = groups(recent.filter((e) => !taken.has(e) && String(e.note || '').trim()), what);
   const item = (g, amount) => ({
-    type: type(g[0]), category: g[0].category, currency: g[0].currency || 'TWD', note: String(g[0].note || '').trim(), amount, count: g.length,
+    type: typeOf(g[0]), category: g[0].category, currency: g[0].currency || 'TWD', note: String(g[0].note || '').trim(), amount, count: g.length,
   });
   return [...same.map((g) => item(g, g[0].amount)), ...vary.map((g) => item(g, null))]
     .sort((a, b) => b.count - a.count).slice(0, USUAL_MAX);
@@ -279,7 +280,7 @@ export function categoryList() {
   for (const type of ['expense', 'income']) {
     const counts = new Map(EXPENSE_CATEGORIES[type].map((c) => [c, 0]));
     for (const e of db.all('expenses')) {
-      if ((e.type === 'income' ? 'income' : 'expense') !== type || !e.category) continue;
+      if (typeOf(e) !== type || !e.category) continue;
       counts.set(e.category, (counts.get(e.category) || 0) + 1);
     }
     out[type] = [...counts].map(([name, count]) => ({
@@ -297,7 +298,7 @@ function mergeCategory(req) {
   const dst = String(to || '').trim();
   if (!src || !dst) throw badRequest('請選擇要合併的分類');
   if (src === dst) throw badRequest('不能合併到同一個分類');
-  const moved = db.updateWhere('expenses', (e) => (e.type === 'income' ? 'income' : 'expense') === t && e.category === src, { category: dst });
+  const moved = db.updateWhere('expenses', (e) => typeOf(e) === t && e.category === src, { category: dst });
   const hidden = hiddenCategories();
   hidden.add(catKey(t, src));
   hidden.delete(catKey(t, dst));
@@ -357,14 +358,14 @@ function yearParam(req) {
 /**
  * Actual totals of one year in TWD (expenseTWD), index 0 = January:
  * { income, expense, byCategory: { income: {cat: amt}, expense: {cat: amt} } }.
- * Anything not 'income' counts as expense; an empty category stays '' (the UI labels it).
+ * An empty category stays '' (the UI labels it).
  */
 function monthlyActuals(year) {
   const months = Array.from({ length: 12 }, () => ({ income: 0, expense: 0, count: 0, byCategory: { income: {}, expense: {} } }));
   for (const e of db.where('expenses', (e) => e.date.startsWith(`${year}-`))) {
     const m = Number(e.date.slice(5, 7));
     if (!(m >= 1 && m <= 12)) continue;
-    const type = e.type === 'income' ? 'income' : 'expense';
+    const type = typeOf(e);
     const v = expenseTWD(e);
     const slot = months[m - 1];
     const cat = e.category;

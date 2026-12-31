@@ -1,9 +1,9 @@
 // AI 匯入：選要匯入什麼、把提示詞和資料交給 AI、貼回它的回覆，預覽後寫入（js/server/aiimport.js）。
 
-import { go } from '../app.js';
 import { onAction } from '../ui/actions.js';
 import { checkedValues } from '../ui/controls.js';
 import { api, catDisplay, esc, expAmountCell, fmt, fmtCur, fmtNum, fmtPLCur, fmtPrice, fmtTWD, fmtUSD, plClass, toast } from '../ui/core.js';
+import { go } from '../ui/nav.js';
 
 import { stockHTML, stockText } from '../ui/stocks.js';
 import { withBusy } from '../ui.js';

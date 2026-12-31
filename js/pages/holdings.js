@@ -1,12 +1,11 @@
 // 股票 › 持倉，加上個股視窗和買賣視窗。
 
-import { goToTab } from '../app.js';
-import { loadRealized } from './realized.js';
-import { loadTransactions, setTxSymbol } from './transactions.js';
+import { setTxSymbol } from './transactions.js';
 import { onAction } from '../ui/actions.js';
 import { THEME, chartLine, cssVar, drawLines } from '../ui/charts.js';
 import { openForm, rememberSelect, searchWords } from '../ui/controls.js';
 import { agoText, api, debounce, esc, fact, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, setStat, toast, todayStr } from '../ui/core.js';
+import { goToTab, reloadPage } from '../ui/nav.js';
 
 import { MARKET_LABEL, cellSub, dayChangeHTML, fmtYield, holdingCells, refreshQuotes, stockHTML, stockName, stockText, symCode, symLinkHTML, txTagHTML } from '../ui/stocks.js';
 import { closeDialog, guardSubmit, onRowOpen } from '../ui.js';
@@ -299,8 +298,7 @@ async function submitHolding(e) {
     await api('/api/stocks', { method: 'POST', body: JSON.stringify(data) });
     toast('持倉已匯入（含買入交易紀錄）', 'success');
     closeDialog('modal-holding');
-    loadHoldings();
-    loadTransactions();
+    reloadPage();
   } catch (err) {
     toast('新增失敗: ' + err.message, 'error');
   }
@@ -378,9 +376,7 @@ async function submitTrade(e) {
       closeDialog('modal-trade');
     }
 
-    loadHoldings();
-    loadTransactions();
-    loadRealized();
+    reloadPage();
   } catch (err) {
     toast('交易失敗: ' + err.message, 'error');
   }

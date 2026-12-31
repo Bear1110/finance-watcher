@@ -3,71 +3,50 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PAGE_SCRIPTS, STYLES } from './sources.mjs';
 
-// DEVELOPMENT.md › UI 準則, checked over index.html and the HTML that the page scripts build.
+// This site's own UI rules, over index.html and the HTML that the page scripts build (the ones every site shares: ui.test.mjs).
 const root = new URL('../', import.meta.url);
 const sources = [['index.html', readFileSync(new URL('index.html', root), 'utf8')], ...PAGE_SCRIPTS];
 const lineOf = (src, i) => src.slice(0, i).split('\n').length;
 
-test('UI: a card header holds the title (with meta) and controls, no loose text', () => {
+test('UI: header buttons go secondary → primary, one primary per card at most, on the right', () => {
   for (const [file, src] of sources) {
-    for (const m of src.matchAll(/class="card-header">([\s\S]*?)<\/div>\s*\n/g)) {
-      // Everything after the title: only controls (header-actions, toggles, buttons, legends)
-      const rest = m[1].replace(/<h3[\s\S]*?<\/h3>/, '');
-      // Text inside buttons, toggles, legends and filters is fine: check only the header's own children
-      const own = rest.replace(/<(button|select|label|a)\b[\s\S]*?<\/\1>/g, '')
-        .replace(/<span class="legend-item">[\s\S]*?<\/span>[^<]*<\/span>/g, ''); // legend: dot + label
-      const text = own.match(/<small\b|<p\b/) || own.replace(/<[^>]+>/g, '').replace(/\$\{[^}]*\}/g, '').trim();
-      assert.ok(!text, `${file}:${lineOf(src, m.index)} card header has text outside the title: ${String(text).slice(0, 40)}`);
+    for (const m of src.matchAll(/^( *)<div class="header-actions[^>]*>\n([\s\S]*?)^\1<\/div>/gm)) {
+      const at = [...m[2].matchAll(/<button\b[^>]*class="btn ([^"]*)"/g)].map((b) => b[1].includes('btn-primary'));
+      assert.ok(!at.slice(0, -1).includes(true), `${file}:${lineOf(src, m.index)} .btn-primary must be the last button of .header-actions, and the only one`);
     }
   }
 });
 
-test('UI: a select with a few fixed options is shown as buttons (data-segmented)', () => {
-  for (const [file, src] of sources) {
-    for (const m of src.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
-      const options = (m[2].match(/<option\b/g) || []).length;
-      if (!options || options > 5 || /data-(segmented|keep-select)\b/.test(m[1])) continue;
-      assert.fail(`${file}:${lineOf(src, m.index)} <select> with ${options} options: add data-segmented (or data-keep-select)`);
+test('UI: dialogs written in index.html open with openForm (js/ui/controls.js: clears last time\'s typed-sum results first)', () => {
+  for (const [file, src] of PAGE_SCRIPTS) {
+    if (file === 'js/ui/controls.js') continue;
+    const m = src.match(/\bopenDialog\(|\.showModal\(/);
+    assert.ok(!m, `${file}:${m && lineOf(src, m.index)} ${m?.[0]}: use openForm(id) from js/ui/controls.js`);
+  }
+});
+
+test('UI: numbers are written with fmtTWD / fmtPL / fmtPct / fmtNum (js/ui/core.js: they hide amounts in privacy mode)', () => {
+  for (const [file, src] of PAGE_SCRIPTS) {
+    for (const m of src.matchAll(/(new Date\([^)]*\))?\.toLocaleString\(/g)) {
+      assert.ok(m[1] || file === 'js/ui/core.js', `${file}:${lineOf(src, m.index)} toLocaleString: use a fmt… function from js/ui/core.js`);
     }
   }
 });
 
-test('UI: modals are native <dialog>s (Esc, focus kept inside, page behind inert)', () => {
-  for (const [file, src] of sources) {
-    for (const m of src.matchAll(/<(\w+)\b[^>]*class="[^"]*\bmodal-overlay\b/g)) {
-      assert.equal(m[1], 'dialog', `${file}:${lineOf(src, m.index)} modal-overlay on a <${m[1]}>: use <dialog class="modal-overlay"> with openModal/closeModal`);
+test('UI: the focus ring stays (only fields, which have a border and glow of their own, go without)', () => {
+  for (const [file, css] of STYLES) {
+    if (file === 'css/style.css') continue; // the template's
+    for (const m of css.matchAll(/([^{}]*)\{[^{}]*\boutline:\s*(?:none|0)\b/g)) {
+      assert.equal(m[1].trim().split('\n').at(-1), ':is(input, select, textarea):focus-visible', `${file}:${lineOf(css, m.index)} outline: none: use var(--focus-outline), with a negative outline-offset inside a box that clips`);
     }
   }
 });
 
-test('UI: hints use form-hint with card-hint / chart-note, no inline margins or one-off *-hint classes', () => {
-  for (const [file, src] of sources) {
-    for (const m of src.matchAll(/class="([^"]*\bform-hint\b[^"]*)"\s+style=/g)) {
-      assert.fail(`${file}:${lineOf(src, m.index)} form-hint with an inline style: use card-hint or chart-note`);
-    }
-    for (const m of src.matchAll(/class="[^"]*\b([\w-]+-hint)\b/g)) {
-      assert.ok(['form-hint', 'card-hint'].includes(m[1]), `${file}:${lineOf(src, m.index)} one-off hint class ${m[1]}`);
-    }
-  }
-});
-
-test('UI: bright blue only for small things; big blue areas use the calm blue (--accent-fill / --accent-tint)', () => {
-  for (const [file, css] of STYLES.map(([f, c]) => [f, c.replace(/\/\*[\s\S]*?\*\//g, (x) => x.replace(/[^\n]/g, ''))])) for (const m of css.matchAll(/(background(?:-color)?|accent-color)\s*:\s*var\(--accent(?:-hover)?\)/g)) {
-    assert.fail(`${file}:${lineOf(css, m.index)} ${m[0]}: use var(--accent-fill) (solid, white text) or var(--accent-tint) (primary button)`);
-  }
-  for (const [file, src] of sources) {
-    const m = src.match(/background(?:-color)?\s*:\s*var\(--accent(?:-hover)?\)/);
-    assert.ok(!m, `${file}:${m && lineOf(src, m.index)} ${m?.[0]}: use var(--accent-fill)`);
-  }
-});
-
-test('UI: tables are phone lists (.m-list) or grids that scroll sideways on purpose (.scroll-grid)', () => {
-  for (const [file, src] of sources) {
-    for (const m of src.matchAll(/<table\b([^>]*)>/g)) {
-      if (/\b(m-list|scroll-grid)\b/.test(m[1])) continue;
-      assert.fail(`${file}:${lineOf(src, m.index)} <table> without class="m-list" (data-m on the headers) or "scroll-grid" (a matrix)`);
-    }
-  }
+test('every tour step points at something on the page (data-tour in index.html)', () => {
+  const html = sources[0][1];
+  const targets = [...PAGE_SCRIPTS.find(([f]) => f === 'js/tour.js')[1].matchAll(/^ {4}target: '([\w-]+)'/gm)].map((m) => m[1]);
+  assert.ok(targets.length);
+  for (const t of targets) assert.ok(html.includes(`data-tour="${t}"`), `js/tour.js: nothing in index.html has data-tour="${t}"`);
 });
 
 test('UI: money fields take typed sums (data-calc); shares, prices, rates and % stay plain numbers', () => {

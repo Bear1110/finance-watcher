@@ -1,14 +1,15 @@
 // 總覽的「每月快照」：一個月一格的章、所有快照、新增／編輯視窗。
 
-import { _overview, changeHtml, loadDashboard } from './dashboard.js';
 import { onAction } from '../ui/actions.js';
 import { fillYearFilter, openForm } from '../ui/controls.js';
-import { api, esc, fmtNum, fmtTWD, fmtUSD, rowBtn, shortDate, toast, todayStr } from '../ui/core.js';
+import { api, changeHtml, esc, fmtNum, fmtTWD, fmtUSD, rowBtn, shortDate, toast, todayStr } from '../ui/core.js';
 import { fillForm } from '../ui/forms.js';
 import { deleteRecord } from '../ui/lists.js';
+import { reloadPage } from '../ui/nav.js';
 import { closeDialog, guardSubmit } from '../ui.js';
 
 export let _snapshots = []; // newest first (/api/assets)
+let _carriedCash = null; // /api/overview's cash carried forward to today: prefills a new snapshot
 
 /** One history row: date, total and change in the summary; tap for the rest. */
 function snapshotRowHtml(a, prev) {
@@ -63,8 +64,9 @@ export function renderSnapshotStrip(months, streak) {
 }
 
 /** 所有快照 (folded): one year at a time (year buttons), newest first; rows expand. */
-export function renderSnapshots(assets) {
+export function renderSnapshots(assets, cash) {
   _snapshots = assets;
+  _carriedCash = cash;
   document.getElementById('snap-history').hidden = !assets.length;
   if (!assets.length) return;
   document.getElementById('snap-history-title').textContent = `所有快照（${assets.length} 筆）`;
@@ -98,7 +100,7 @@ export function openSnapshotModal(date = todayStr()) {
   form.reset();
   form.querySelector('[name="id"]').value = '';
   form.querySelector('[name="date"]').value = date;
-  const carried = date === todayStr() && _overview?.cash; // today's cash estimate; a past month starts empty
+  const carried = date === todayStr() && _carriedCash; // today's cash estimate; a past month starts empty
   if (carried) { // the user corrects it to the real balance
     form.querySelector('[name="cash_twd"]').value = Math.max(0, Math.round(carried.twd));
     form.querySelector('[name="cash_usd"]').value = Math.max(0, Math.round(carried.usd * 100) / 100);
@@ -159,13 +161,13 @@ async function submitSnapshot(e) {
       toast(msg, 'success');
     }
     closeDialog('modal-snapshot');
-    loadDashboard();
+    reloadPage();
   } catch (err) {
     toast('儲存失敗: ' + err.message, 'error');
   }
 }
 
-const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, { title: '刪除這筆快照？' }, loadDashboard, '快照已刪除');
+const deleteSnapshot = (id) => deleteRecord(`/api/assets/${id}`, { title: '刪除這筆快照？' }, reloadPage, '快照已刪除');
 
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({

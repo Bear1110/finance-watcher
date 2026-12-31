@@ -3,7 +3,7 @@
 // 每一步可指定要切到哪個分頁（tab / subtab）與要框住的元素（target = index.html 裡的 data-tour 值）；
 // 找不到元素或元素沒顯示時，說明卡改放畫面中央。
 
-import { goToTab } from './app.js';
+import { goToTab } from './ui/nav.js';
 import { onAction } from './ui/actions.js';
 import { placeNear } from './ui.js';
 
