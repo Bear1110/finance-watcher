@@ -132,7 +132,7 @@ export function monthToDate(records, today) {
 }
 
 export const expenseJSON = (e) => ({
-  id: e.id, type: e.type, amount: e.amount, currency: e.currency, fx_rate: e.fx_rate, fx_pending: e.fx_pending,
+  id: e.id, type: typeOf(e), amount: e.amount, currency: e.currency, fx_rate: e.fx_rate, fx_pending: e.fx_pending,
   amount_twd: expenseTWD(e), category: e.category, note: e.note, date: e.date, created_at: e.created_at,
 });
 

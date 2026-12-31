@@ -257,7 +257,7 @@ export function showExpenseModal(editing) {
 
 // --- 收支 #tags: "#日本2026" in the note groups records (a trip, a project). Tapping a tag in the list
 // searches for it, which ignores the month, so a trip from 11/27 to 12/10 is one list with its totals.
-// What counts as a tag (TAG_RE, noteTags) is in js/server/expenses.js; main.js puts it on window.
+// What counts as a tag (TAG_RE, noteTags) is in js/server/expenses.js.
 
 const sameTag = (a, b) => a.toLowerCase() === b.toLowerCase();
 const MAX_TAG_CHIPS = 8;

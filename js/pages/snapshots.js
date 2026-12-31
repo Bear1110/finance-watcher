@@ -9,7 +9,6 @@ import { reloadPage } from '../ui/nav.js';
 import { closeDialog, guardSubmit } from '../ui.js';
 
 export let _snapshots = []; // newest first (/api/assets)
-let _carriedCash = null; // /api/overview's cash carried forward to today: prefills a new snapshot
 
 /** One history row: date, total and change in the summary; tap for the rest. */
 function snapshotRowHtml(a, prev) {
@@ -64,9 +63,8 @@ export function renderSnapshotStrip(months, streak) {
 }
 
 /** 所有快照 (folded): one year at a time (year buttons), newest first; rows expand. */
-export function renderSnapshots(assets, cash) {
+export function renderSnapshots(assets) {
   _snapshots = assets;
-  _carriedCash = cash;
   document.getElementById('snap-history').hidden = !assets.length;
   if (!assets.length) return;
   document.getElementById('snap-history-title').textContent = `所有快照（${assets.length} 筆）`;
@@ -95,12 +93,13 @@ function setSnapshotMode(mode) {
 }
 
 /** New snapshot, dated today unless backfilling a month (date). */
-export function openSnapshotModal(date = todayStr()) {
+export async function openSnapshotModal(date = todayStr()) {
+  // today's cash estimate; a past month starts empty
+  const carried = date === todayStr() && await api('/api/assets/cash').catch(() => null);
   const form = document.getElementById('snapshot-form');
   form.reset();
   form.querySelector('[name="id"]').value = '';
   form.querySelector('[name="date"]').value = date;
-  const carried = date === todayStr() && _carriedCash; // today's cash estimate; a past month starts empty
   if (carried) { // the user corrects it to the real balance
     form.querySelector('[name="cash_twd"]').value = Math.max(0, Math.round(carried.twd));
     form.querySelector('[name="cash_usd"]').value = Math.max(0, Math.round(carried.usd * 100) / 100);

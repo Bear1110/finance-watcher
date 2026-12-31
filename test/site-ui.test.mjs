@@ -10,8 +10,8 @@ const lineOf = (src, i) => src.slice(0, i).split('\n').length;
 
 test('UI: header buttons go secondary → primary, one primary per card at most, on the right', () => {
   for (const [file, src] of sources) {
-    for (const m of src.matchAll(/^( *)<div class="header-actions[^>]*>\n([\s\S]*?)^\1<\/div>/gm)) {
-      const at = [...m[2].matchAll(/<button\b[^>]*class="btn ([^"]*)"/g)].map((b) => b[1].includes('btn-primary'));
+    for (const m of src.matchAll(/^( *)<div class="header-actions[^>]*>(?:\n([\s\S]*?)^\1<\/div>|(.+)<\/div>)/gm)) {
+      const at = [...(m[2] ?? m[3]).matchAll(/<button\b[^>]*class="btn ([^"]*)"/g)].map((b) => b[1].includes('btn-primary'));
       assert.ok(!at.slice(0, -1).includes(true), `${file}:${lineOf(src, m.index)} .btn-primary must be the last button of .header-actions, and the only one`);
     }
   }

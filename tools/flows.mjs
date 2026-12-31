@@ -120,13 +120,20 @@ await flow('總覽：從近期交易賣出，數字跟著變', async (page) => {
   const newest = page.locator('#dash-tx-body tr').first();
   const before = await newest.innerText();
   await page.locator('#dash-tx-body tr', { hasText: '2330' }).first().click();
+  await page.locator('#modal-stock .btn-sell:visible').waitFor();
+  const held = await page.locator('#stock-modal-pos').innerText();
   await page.locator('#modal-stock .btn-sell').click();
   await page.fill('#trade-form [name=shares]', '1');
   await page.fill('#trade-form [name=price]', '123');
   await page.click('#trade-submit-btn');
   const changed = await until(page, () => document.querySelector('#dash-tx-body tr').innerText.includes('123'));
+  const closed = await page.locator('#modal-trade').isHidden();
+  await newest.click();
+  const again = await page.locator('#stock-modal-pos').innerText(); // at once, before fresh numbers arrive
   return [
     [changed && await newest.innerText() !== before, '賣完還在總覽，近期交易已經有這一筆'],
+    [closed && (await page.locator('.toast').allInnerTexts()).some((t) => t.includes('已實現損益')), '賣出視窗自己關掉，提示說已實現損益'],
+    [held && again !== held, '再打開個股，股數已經是賣完的'],
     [await page.evaluate(() => document.body.dataset.tab) === 'dashboard', '沒有跳到別頁'],
   ];
 }, { width: 1440, height: 900, touch: false });

@@ -7,7 +7,7 @@ import { amountField } from './amount.js';
 import { portfolioValues } from './stocks.js';
 import { performance } from './twr.js';
 import { otherAssetsTotal } from './other_assets.js';
-import { assetJSON, listSnapshots, netWorthOf } from './networth.js';
+import { assetJSON, carriedCash, listSnapshots, netWorthOf } from './networth.js';
 
 /** Money can be typed as a sum (the form's data-calc fields); the rate is a plain number. */
 const CALC_FIELDS = { cash_twd: '台幣現金', cash_usd: '美金現金', stock_tw_value: '台股市值', stock_us_value: '美股市值', total_asset: '總資產' };
@@ -92,6 +92,7 @@ async function update(req) {
 }
 
 route('GET', '/api/assets', listSnapshots);
+route('GET', '/api/assets/cash', () => carriedCash()); // prefills a new snapshot; null without one to carry from
 route('POST', '/api/assets', create);
 route('PUT', '/api/assets/{id}', update);
 route('DELETE', '/api/assets/{id}', (req) => { db.remove('asset_snapshots', req.params.id); return { status: 'deleted' }; });

@@ -165,7 +165,7 @@ function placeTour() {
 document.addEventListener('DOMContentLoaded', () => {
   let seen = true;
   try { seen = localStorage.getItem('tourSeen') === '1'; } catch (e) { /* ignore */ }
-  if (!seen && !('loadFailed' in document.body.dataset)) startTour(); // not over app.js's showLoadFailure screen
+  if (!seen && !('loadFailed' in document.body.dataset)) startTour(); // not over boot.js's showLoadFailure screen
 });
 
 // 這個檔的 data-action 等（js/ui/actions.js）

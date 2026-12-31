@@ -80,3 +80,12 @@ test('其他資產: a row left out (counted: 0) is kept for the record but not i
   assert.equal(s.other_assets, 3_000_000);
   assert.equal(s.net_worth, 4_000_000);
 });
+
+test('/api/assets/cash (prefills a new snapshot): trades recorded since the snapshot are already in it', async () => {
+  const { handle } = await import('../js/server/router.js');
+  db._reset({
+    asset_snapshots: [snap({ id: 1, date: '2026-11-01', cash_twd: 1000 })],
+    stock_transactions: [tx({ id: 1, action: 'BUY', shares: 1, price: 300, date: '2026-11-02' })],
+  });
+  assert.equal((await handle('/api/assets/cash')).twd, 700);
+});

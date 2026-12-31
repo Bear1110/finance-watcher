@@ -6,10 +6,10 @@ import { posix } from 'node:path';
 
 const root = new URL('../', import.meta.url);
 const files = readdirSync(new URL('js/', root), { recursive: true }).map((f) => `js/${f.replaceAll('\\', '/')}`).filter((f) => f.endsWith('.js'));
-const imports = new Map(files.map((f) => {
-  const src = readFileSync(new URL(f, root), 'utf8');
-  return [f, [...src.matchAll(/^(?:import|export)\b[^'";]*?['"](\.[^'"]+)['"]/gm)].map((m) => posix.join(posix.dirname(f), m[1]))];
-}));
+const importsBy = (re) => new Map(files.map((f) => [f,
+  [...readFileSync(new URL(f, root), 'utf8').matchAll(re)].map((m) => posix.join(posix.dirname(f), m[1]))]));
+const imports = importsBy(/^(?:import|export)\b[^'";]*?['"](\.[^'"]+)['"]/gm);
+const lazyImports = importsBy(/\bimport\(\s*['"](\.[^'"]+)['"]/g); // 用到才載入：分層照樣要守，但不會有繞圈的問題
 
 /** [誰, 不能 import 什麼, 該怎麼做] */
 const LAYERS = [
@@ -21,7 +21,7 @@ const LAYERS = [
 test('import 只往下層：頁面 → 共用畫面 → 計算', () => {
   for (const [file, deps] of imports) {
     for (const [from, to, how] of LAYERS) {
-      const bad = from.test(file) && deps.find((d) => to.test(d));
+      const bad = from.test(file) && [...deps, ...lazyImports.get(file)].find((d) => to.test(d));
       assert.ok(!bad, `${file} import 了 ${bad}：${how}`);
     }
   }

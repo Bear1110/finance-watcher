@@ -539,24 +539,6 @@ div > .inline-edit:only-child { padding-left: 0; }
 }
 /* --- Modal --- */
 /* A <dialog> covering the viewport: it is the dimmed backdrop, its .modal child is the box */
-/* --- Transaction result box --- */
-.tx-result-box {
-  margin-top: 1rem;
-  padding: 1rem;
-  border-radius: var(--radius-sm);
-  font-size: 0.92rem;
-  font-weight: 500;
-}
-.tx-result-box.success {
-  background: var(--green-bg);
-  color: var(--green);
-  border: 1px solid color-mix(in srgb, var(--green) 20%, transparent);
-}
-.tx-result-box.info {
-  background: var(--accent-subtle);
-  color: var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
-}
 /* --- Choice chips (關於你) --- */
 .chip-btn {
   padding: 8px 20px;

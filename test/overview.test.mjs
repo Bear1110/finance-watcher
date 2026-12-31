@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { growthBetween, yearlyGrowth, monthSummary, avgMonthlyExpense, spendingStats, buildAlerts, snapshotMonths, snapshotStreak } from '../js/server/overview.js';
+import { expenseJSON } from '../js/server/expenses.js';
 
 const snap = (date, stock, total, created_at = `${date} 12:00:00`) => ({ date, created_at, stock_value_twd: stock, total });
 const tx = (o) => ({ currency: 'TWD', fee: 0, tax: 0, created_at: '', ...o });
@@ -78,6 +79,7 @@ test('a type typed into the sheet by hand (支出) is spending in every number, 
   assert.equal(m.expense, 500);
   assert.deepEqual(m.top, [{ category: '飲食', amount: 500 }]);
   assert.equal(avgMonthlyExpense(rows, '2026-03-20', 12), 300);
+  assert.equal(expenseJSON(rows[0]).type, 'expense'); // and on the page: its color, the edit window, saving it again
 });
 
 test('avgMonthlyExpense: full months only, since records began', () => {

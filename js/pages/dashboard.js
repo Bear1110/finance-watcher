@@ -108,7 +108,7 @@ async function showDashboard(ov) {
     renderHero(ov);
     if (!document.getElementById('dash-living')) renderMonth(ov.month, ov.spending); // new quotes or rate arrived: what is being typed stays
     renderGrowthYears(ov.years);
-    renderSnapshots(assets, ov.cash);
+    renderSnapshots(assets);
     renderSnapshotStrip(ov.snapshot_months, ov.snapshot_streak);
     renderRecentTx(transactions);
     renderAlerts([...ov.alerts, ..._dashChecks]);

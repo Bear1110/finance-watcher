@@ -341,7 +341,6 @@ function openTradeModal(action, symbol, market, currency, currentShares, current
     form.querySelector('[name="shares"]').max = currentShares;
   }
 
-  document.getElementById('trade-result').style.display = 'none';
   openForm('modal-trade');
 }
 
@@ -364,18 +363,10 @@ async function submitTrade(e) {
 
   try {
     const result = await api('/api/transactions', { method: 'POST', body: JSON.stringify(data) });
-
-    const resultBox = document.getElementById('trade-result');
-    if (data.action === 'SELL' && result && result.realized_pl != null) {
-      resultBox.style.display = 'block';
-      resultBox.className = 'tx-result-box success';
-      resultBox.innerHTML = `賣出完成！已實現損益 <strong>${plSpan(result.realized_pl, v => fmtPLCur(v, result.currency))}</strong>`;
-      toast(`${stockText(data.symbol)} 賣出 ${data.shares} 股完成`, 'success');
-    } else {
-      toast(`${stockText(data.symbol)} 買入 ${data.shares} 股完成`, 'success');
-      closeDialog('modal-trade');
-    }
-
+    const pl = data.action === 'SELL' && result?.realized_pl != null ? `，已實現損益 ${fmtPLCur(result.realized_pl, result.currency)}` : '';
+    toast(`${stockText(data.symbol)} ${data.action === 'BUY' ? '買入' : '賣出'} ${data.shares} 股完成${pl}`, 'success');
+    closeDialog('modal-trade');
+    fetchStocks().catch(() => {}); // the page on screen may not be 持倉: 個股 and the next trade need the new share count
     reloadPage();
   } catch (err) {
     toast('交易失敗: ' + err.message, 'error');
