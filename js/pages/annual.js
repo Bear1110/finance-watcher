@@ -1,10 +1,10 @@
-// 年度總覽：淨資產、收支、投資、AI 回顧（報稅資料在 annual-tax.js；計算在 js/server/annual.js）。
+// 年度總覽：年度目標、淨資產、收支、投資、AI 回顧（報稅資料在 annual-tax.js；計算在 js/server/annual.js）。
 
 import { renderAnnualTax } from './annual-tax.js';
 import { onAction } from '../ui/actions.js';
 import { GROWTH_PARTS } from '../ui/charts.js';
 import { fillYearFilter } from '../ui/controls.js';
-import { api, catDisplay, changePct, dayLabel, esc, fact, fmtNum, fmtPL, fmtPct, fmtTWD, fold, fullDate, localDateStr, plSpan, rateText, shortDate, toast } from '../ui/core.js';
+import { MASK, api, catDisplay, changePct, dayLabel, esc, fact, fmtNum, fmtPL, fmtPct, fmtTWD, fold, fullDate, localDateStr, plSpan, privacyOn, rateText, shortDate, toast } from '../ui/core.js';
 
 import { undoToast } from '../ui/lists.js';
 import { stockText } from '../ui/stocks.js';
@@ -12,6 +12,7 @@ import { guardSubmit, withBusy } from '../ui.js';
 
 let _annualYear = 0; // the year on screen (0: not chosen yet)
 export let _annualFacts = null; // the numbers on screen
+let _annualGoals = []; // and its goals
 const _annualDrafts = {}; // year -> a pasted reply not saved yet
 /** A stored UTC 'YYYY-MM-DD HH:MM:SS' as a local date */
 const savedAt = (s) => (s ? localDateStr(new Date(s.replace(' ', 'T') + 'Z')).replaceAll('-', '/') : '');
@@ -36,10 +37,9 @@ export async function loadAnnual(year = _annualYear) {
     // The last year's numbers stay, faded, until the new ones are here: the page doesn't collapse and jump
     body.classList.add('is-loading');
     document.getElementById('annual-prompt').value = '';
-    const { facts, prompt } = await api(`/api/annual/${year}`);
+    const shown = await api(`/api/annual/${year}`);
     if (year !== _annualYear) return; // another year was picked meanwhile
-    drawAnnual(facts);
-    document.getElementById('annual-prompt').value = prompt;
+    showAnnual(shown);
     loading.hidden = true;
     body.hidden = false;
     body.classList.remove('is-loading');
@@ -52,9 +52,17 @@ export async function loadAnnual(year = _annualYear) {
   }
 }
 
-/** Draws the year's four cards; without `facts`, the ones on screen again (the privacy eye: at once, nothing worked out). */
+/** What the server gives for a year: its numbers, its goals and the prompt built from them. */
+function showAnnual({ facts, goals, prompt }) {
+  _annualGoals = goals;
+  drawAnnual(facts);
+  document.getElementById('annual-prompt').value = prompt;
+}
+
+/** Draws the year's cards; without `facts`, the ones on screen again (the privacy eye: at once, nothing worked out). */
 export function drawAnnual(facts = _annualFacts) {
   _annualFacts = facts;
+  renderAnnualGoals(facts);
   renderAnnualWorth(facts);
   renderAnnualCashflow(facts.cashflow);
   renderAnnualInvesting(facts);
@@ -69,6 +77,43 @@ const annualBar = (label, share, value, sub = '', color = 'series-expense') => `
     <span class="cat-amt">${value}</span>${sub ? `<span class="cat-sub">${sub}</span>` : ''}
   </div>`;
 const annualRank = (bars) => (bars.length ? `<div class="cat-rank annual-parts">${bars.join('')}</div>` : '');
+
+// A goal's words are the AI's: its amounts are hidden too in privacy mode (not a year, a date or a percent)
+const goalText = (s) => esc(privacyOn() ? s.replace(/(\$\s*)\d[\d,.]*/g, `$1${MASK}`).replace(/\d[\d,.]*(?=\s*[千萬億元])|\d{1,3}(?:,\d{3})+|\d{5,}/g, MASK) : s);
+const GOAL_TAGS = { missed: 'tag-warn', not_yet: 'tag-plain', unknown: 'tag-plain' };
+
+/** 年度目標: the ones set in last year's review, each with this year's number or a box to tick. */
+function renderAnnualGoals({ year, current }) {
+  const goals = _annualGoals;
+  document.getElementById('annual-goals-card').hidden = !goals.length;
+  document.getElementById('annual-goals-meta').textContent = `${goals.filter(g => g.met).length}／${goals.length} ${current ? '目前達標' : '達成'} · 訂在 ${year - 1} 年的回顧`;
+  const num = (g, v) => (g.unit === 'pct' ? rateText(v) : fmtTWD(v));
+  document.getElementById('annual-goals').innerHTML = goals.map((g, i) => {
+    if (g.metric === 'manual') {
+      return `<label class="rec-row annual-goal"><input type="checkbox" data-change="tick-annual-goal" data-i="${i}"${g.done ? ' checked' : ''}>
+        <span class="rec-main"><span class="rec-name">${goalText(g.text)}</span><span class="rec-when">做到了就自己勾</span></span></label>`;
+    }
+    return `<div class="rec-row annual-goal"><div class="rec-main"><span class="rec-name">${goalText(g.text)}</span>
+      <span class="rec-when">${esc(g.label)}${g.value == null ? '' : ` ${num(g, g.value)}`}，目標${g.op_label} ${num(g, g.target)}</span></div>
+      <span class="tag ${GOAL_TAGS[g.status] || ''}">${g.status_label}</span></div>`;
+  }).join('');
+}
+
+/** A tick changes the goal and the prompt that carries it; a failure puts the box back. */
+async function tickAnnualGoal(box) {
+  const year = _annualYear;
+  box.disabled = true;
+  try {
+    const shown = await api(`/api/annual/${year}/goals`, { method: 'PUT', body: JSON.stringify({ text: _annualGoals[box.dataset.i].text, done: box.checked }) });
+    if (year !== _annualYear) return;
+    showAnnual(shown);
+    document.querySelector(`#annual-goals [data-i="${box.dataset.i}"]`)?.focus({ preventScroll: true }); // drawn again: the keyboard stays where it was
+  } catch (err) {
+    box.checked = !box.checked;
+    box.disabled = false;
+    toast('儲存失敗：' + err.message, 'error');
+  }
+}
 
 /** 淨資產: how much it changed in the year, and what that came from. */
 function renderAnnualWorth({ net_worth: nw, prev_net_worth: prev, current }) {
@@ -187,6 +232,10 @@ function renderAnnualReview(reviews) {
   document.getElementById('annual-review-delete').hidden = !mine;
   document.getElementById('annual-saved').innerHTML = mine ? reviewHTML(mine.review)
     : '<p class="form-hint">還沒有這一年的回顧。照下面兩步請你常用的 AI 寫一份，存在這裡；明年的提示詞會帶上它，讓 AI 對照計畫做到了沒有。</p>';
+  const next = document.getElementById('annual-next-goals');
+  const open = y < new Date().getFullYear();
+  next.hidden = !mine?.goals;
+  next.innerHTML = mine?.goals ? `已列出 ${mine.goals} 個 ${y + 1} 年的目標，${open ? `<button type="button" class="inline-edit" data-action="annual-year" data-year="${y + 1}">看 ${y + 1} 年的進度</button>` : `${y + 1} 年打開年度總覽就會顯示進度。`}` : '';
   const make = document.getElementById('annual-make');
   const state = `${y}:${!!mine}`;
   if (make.dataset.state !== state) { make.dataset.state = state; make.open = !mine; } // a redraw leaves it as the user has it
@@ -203,9 +252,11 @@ async function submitAnnualReview() {
   const review = box.value.trim();
   if (!review) return toast('請先貼上 AI 的回覆', 'error');
   try {
-    await api(`/api/annual/${_annualYear}`, { method: 'PUT', body: JSON.stringify({ review }) });
+    const year = _annualYear; // the page may move to another year while it runs
+    const saved = await api(`/api/annual/${year}`, { method: 'PUT', body: JSON.stringify({ review }) });
     box.value = ''; // it's on the page now
-    toast(`已存 ${_annualYear} 年的回顧`, 'success');
+    if (saved.goals_broken) toast('回顧存好了，但目標清單讀不出來：請確認有複製到最後，再貼一次', 'error');
+    else toast(`已存 ${year} 年的回顧${saved.goals ? `和 ${saved.goals} 個目標` : ''}`, 'success');
     await reloadAnnualReviews();
   } catch (err) {
     toast('儲存失敗：' + err.message, 'error');
@@ -224,5 +275,6 @@ onAction({
   'annual-year': (el) => loadAnnual(Number(el.dataset.year)),
   'pick-annual-year': (el) => loadAnnual(Number(el.value)),
   'delete-annual-review': (el) => withBusy(el, deleteAnnualReview),
+  'tick-annual-goal': (el) => tickAnnualGoal(el),
   'save-annual-review': (el, e) => guardSubmit(e.target, () => submitAnnualReview(e)),
 });

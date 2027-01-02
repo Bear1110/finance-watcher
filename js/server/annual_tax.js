@@ -37,6 +37,18 @@ function twTaxed(payouts, bonus) {
   return { dividend, bonus, interest, total: dividend + interest, unknown: { count: unknown.length, amount: sum(unknown, (d) => d.gross) } };
 }
 
+/** The ETFs of `payouts` whose 組成 is known, each with its year's payouts and the 股利所得 / 利息所得 in them. */
+function etfIncome(payouts) {
+  const out = new Map();
+  for (const d of payouts) {
+    const income = isTwEtf(d.symbol) && taxedIncome(d.symbol, d.gross, d.mix);
+    if (!income) continue;
+    const e = out.get(d.symbol) || { symbol: d.symbol, gross: 0, dividend: 0, interest: 0 };
+    out.set(d.symbol, { ...e, gross: e.gross + d.gross, dividend: e.dividend + income.dividend, interest: e.interest + income.interest });
+  }
+  return [...out.values()].sort((a, b) => b.gross - a.gross);
+}
+
 /**
  * One premium behind 已扣二代健保補充保費. `parts` ({ label, pct, amount }): what the rate was applied to
  * (an ETF not looked up: the whole payout, as it was estimated), null when that doesn't give the
@@ -64,7 +76,7 @@ export function taxSummary(inv, usGains) {
     any: gross('TW') > 0 || inv.tw_bonus > 0, dividends: gross('TW'), nhi: inv.TW.withheld, symbols: inv.TW.gross_symbols,
     nhi_rate_pct: NHI_RATE * 100, nhi_threshold: NHI_THRESHOLD,
     nhi_items: inv.tw_payouts.filter((d) => d.withheld).map(nhiItem),
-    has_etf: inv.tw_payouts.some((d) => isTwEtf(d.symbol)), taxed: twTaxed(inv.tw_payouts, inv.tw_bonus),
+    has_etf: inv.tw_payouts.some((d) => isTwEtf(d.symbol)), etfs: etfIncome(inv.tw_payouts), taxed: twTaxed(inv.tw_payouts, inv.tw_bonus),
   };
   const counted = Math.max(0, usGains);
   const us = {

@@ -92,6 +92,8 @@ export const tradeCash = (t) => (t.action === 'BUY'
 export const pctOf = (part, base) => (base > 0 ? part / base * 100 : 0);
 
 export const sum = (rows, f) => rows.reduce((s, r) => s + f(r), 0);
+/** Total per key: Map(key(r) → the sum of f(r)). */
+export const sumBy = (rows, key, f) => rows.reduce((m, r) => m.set(key(r), (m.get(key(r)) || 0) + f(r)), new Map());
 
 /** A filter: rows dated in one year. */
 export const inYear = (year) => (r) => typeof r.date === 'string' && r.date.startsWith(`${year}-`);

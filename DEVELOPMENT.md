@@ -45,6 +45,7 @@ CSS 寫進 `css/site.css`，不要再開小檔（打開速度見 reze-helper 的
 | `expenses.js` | 收支的紀錄、分類、標籤、每月統計；最近 7 天、月曆（`monthDays`，顏色跟這個月花錢日子的中位數比）、記帳視窗的「常用」（`usualItems`，90 天內記過 4 次以上，`/api/expenses/usual`）也在這裡算 |
 | `recurring.js` | 收支頁「每月固定」：從紀錄找出每月固定的同一筆（同類型、分類、幣別、金額；最近 4 個完整月份有 3 個月、上個月也有、每月最多 2 筆、日期前後 5 天內，#標籤 不算），列出這個月還沒記的；「記上」打開預先填好的記帳視窗，✕ 只略過這個月（同步的設定 `recurring_dismissed`）（`/api/expenses/recurring`） |
 | `annual.js` / `annual_tax.js` / `annual_prompt.js` | 年度總覽（`#annual`；依序是數字與存下的回顧、報稅資料、提示詞）：一年的淨資產變化與來源、收支與儲蓄率、固定支出、投資報酬與大盤、交易成本、股利、已實現損益；產生給使用者自己 AI 的年度回顧提示詞（帶上去年存下的回顧，讓 AI 對照計畫）；貼回來的回顧一年一份存在同步的 `annual_reviews` 表（連同當時的數字）。稅務、健保門檻每年可能修法，提示詞只列相關數字和股利計稅方式的粗估（`incometax.js`），請 AI 提醒以官方公告為準 |
+| `annual_goals.js` | 年度目標：從貼回來的回顧最後那段 JSON 讀出目標（存在那一年的 `annual_reviews.goals_json`，顯示時拿掉那段），隔年的年度總覽顯示進度，提示詞帶上結果。能自動算的指標都在 `METRICS`（頁面、提示詞的代號說明共用，要加指標只改這裡）；其他的使用者自己勾 |
 | `profile.js` | 關於你：使用者自填的財務狀況（存成一個 `profile` 設定；每月生活費仍是 `monthly_expense`），帶進 AI 提示詞；「股市大跌時」壓力測試（`/api/profile/stress`） |
 | `names.js` | 股票名稱（代號旁的「台積電」「Apple Inc.」）：台股用證交所公開資料的中文名稱（經代理的 `/tw-names`），其他用 Yahoo 的名稱；存在本機快取表 `stock_names`（不同步），頁面和 AI 提示詞共用。畫面上一律用 `ui/stocks.js` 的 `stockHTML` / `stockText` 顯示股票 |
 | `aiimport.js` | AI 匯入（收支、股票交易、資產快照）：產生只有格式說明的提示詞、寬鬆解析 AI 回覆、預覽與判斷重複、整批寫入；過去日期的資產快照用績效序列補當天的股票市值與匯率 |

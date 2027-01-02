@@ -90,8 +90,8 @@ export const TABLES = {
   // 年度總覽: the AI's review the user pasted back, one per year, with the numbers it was based on (annual.js)
   annual_reviews: {
     synced: true, sheetId: 15, key: 'year', blankUsesDefault: true,
-    columns: { id: 'int', year: 'int', review: 'text', facts_json: 'text', created_at: 'text', updated_at: 'text' },
-    defaults: { facts_json: '{}' },
+    columns: { id: 'int', year: 'int', review: 'text', facts_json: 'text', created_at: 'text', updated_at: 'text', goals_json: 'text' },
+    defaults: { facts_json: '{}', goals_json: '[]' },
   },
   settings: {
     synced: true, sheetId: 1, key: 'key',

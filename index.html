@@ -1088,6 +1088,10 @@
       </div>
       <p class="form-hint" id="annual-loading"><span class="spinner" aria-hidden="true"></span>計算中…</p>
       <div class="grid-2 cards-2 cards-top" id="annual-body" hidden>
+        <div class="card annual-wide" id="annual-goals-card" hidden>
+          <div class="card-header"><h3><span class="annual-y">--</span> 年的目標 <small class="card-meta" id="annual-goals-meta"></small></h3></div>
+          <div id="annual-goals"></div>
+        </div>
         <div>
           <div class="card">
             <div class="card-header"><h3>淨資產變化</h3></div>
@@ -1112,7 +1116,7 @@
             <p class="form-hint chart-note">只是幫你把數字整理好，以財政部當年公告和券商的年度報表為準。海外所得要加上配偶和受扶養親屬的，合計達到門檻才需要計入基本所得額。台股買賣價差目前停徵證所稅，不用申報。</p>
           </div>
         </div>
-        <div class="card annual-recap-card" id="annual-recap-card" hidden>
+        <div class="card annual-wide" id="annual-recap-card" hidden>
           <div class="card-header"><h3><span class="annual-y">--</span> 年的你 <small class="card-meta" id="annual-recap-meta"></small></h3></div>
           <ul class="annual-recap" id="annual-recap"></ul>
         </div>
@@ -1123,6 +1127,7 @@
           <div class="header-actions"><button type="button" class="btn btn-outline btn-sm" id="annual-review-delete" data-action="delete-annual-review" hidden>刪除</button></div>
         </div>
         <div class="annual-review-text" id="annual-saved"></div>
+        <p class="form-hint" id="annual-next-goals" hidden></p>
         <details class="fold" id="annual-make">
           <summary id="annual-make-title">請 AI 寫一份</summary>
           <p class="import-step">1. 選一個 AI</p>

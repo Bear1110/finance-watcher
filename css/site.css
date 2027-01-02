@@ -1271,7 +1271,12 @@ body[data-tab="expenses"] .fab { display: flex; }
 .annual-review-text h4 { margin: 14px 0 4px; font-size: 0.95rem; color: var(--text-heading); }
 .annual-review-text p { margin: 4px 0; }
 .annual-review-text ul { margin: 4px 0; padding-left: 1.3em; }
-.annual-recap-card { grid-column: 1 / -1; }
+.annual-wide { grid-column: 1 / -1; }
+.annual-goal { align-items: center; }
+.annual-goal .rec-name { white-space: normal; overflow-wrap: anywhere; }
+.annual-goal .tag { flex: none; }
+label.annual-goal { cursor: pointer; }
+.annual-goal input[type=checkbox] { flex: none; width: auto; margin: 0; }
 .annual-recap { margin: 0; padding-left: 1.3em; color: var(--text-primary); font-size: 0.9rem; line-height: 1.9; }
 .annual-recap strong { color: var(--text-heading); font-variant-numeric: tabular-nums; }
 @media (min-width: 900px) {

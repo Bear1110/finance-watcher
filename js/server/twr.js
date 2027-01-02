@@ -4,7 +4,8 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { isHistorySell, sellCostBasis, storedUSDTWDRate, twFeeDiscount, cmp, round4, goRound } from './util.js';
+import { isCounted, isHistorySell, pctOf, sellCostBasis, storedUSDTWDRate, sum, toTWD, twFeeDiscount, cmp, round4, goRound } from './util.js';
+import { ledgerOrder } from './ledger.js';
 import { fetchDailyCloses, fetchQuotes, hasProxy, MarketUnavailableError, USDTWD_SYMBOL } from './market.js';
 import { queryDividends } from './dividends.js';
 import {
@@ -119,6 +120,27 @@ export function loadPriceHistory(symbols) {
   }
   for (const list of Object.values(out)) list.sort((a, b) => cmp(a.date, b.date));
   return out;
+}
+
+/**
+ * What was held at the end of `date`, biggest first: [{ symbol, value, pct }] in TWD at that day's close and rate
+ * (a stock without any close: its last trade price, like the 績效 page). null without any price history: an old
+ * trade price for everything says nothing.
+ */
+export function holdingsOn(date, trades, closes, fxAt) {
+  const held = new Map();
+  for (const t of trades.filter((x) => isCounted(x) && x.date <= date).sort(ledgerOrder)) {
+    const h = held.get(t.symbol) || { symbol: t.symbol, currency: t.currency, shares: 0, price: 0 };
+    h.shares += t.action === 'BUY' ? t.shares : -t.shares;
+    if (t.price > 0) h.price = t.price;
+    held.set(t.symbol, h);
+  }
+  const rows = [...held.values()].filter((h) => h.shares > 1e-9);
+  const closeOf = (h) => closes[h.symbol]?.findLast((c) => c.date <= date)?.close;
+  if (rows.length && !rows.some(closeOf)) return null;
+  const valued = rows.map((h) => ({ symbol: h.symbol, value: toTWD(h.shares * (closeOf(h) || h.price), h.currency, fxAt(date)) }));
+  const total = sum(valued, (h) => h.value);
+  return valued.map((h) => ({ ...h, pct: pctOf(h.value, total) })).sort((a, b) => b.value - a.value);
 }
 
 /**

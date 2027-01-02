@@ -53,6 +53,9 @@ const OLD_CACHE = {
   stock_names: [{ symbol: '0050.TW', name: '元大台灣50', fetched_at: '2026-01-01' }],
 };
 const SYNCED = Object.keys(OLD);
+/** 後來才加的欄位（接在最後面）：舊資料沒有，從試算表、備份讀進來要是這個預設值，其他欄位原封不動 */
+const ADDED = { annual_reviews: { goals_json: '[]' } };
+const READ = Object.fromEntries(SYNCED.map((t) => [t, OLD[t].map((r) => ({ ...r, ...ADDED[t] }))]));
 
 /** 舊版 sheets.js 寫進分頁的樣子：第一列欄位名稱（SCHEMA 的順序），null 寫成空白 */
 const COLUMNS = Object.fromEntries(SYNCED.map((t) => [t, Object.keys(OLD[t][0])]));
@@ -189,7 +192,7 @@ test('舊版的試算表、這台沒改東西：同步不寫任何東西（格�
     assert.deepEqual(writes(g), []);
     assert.deepEqual(snapshot(g, id), before);
     assert.equal(g.files.size, 1);
-    for (const t of SYNCED) assert.deepEqual(s.db.all(t), OLD[t], t);
+    for (const t of SYNCED) assert.deepEqual(s.db.all(t), READ[t], t);
   } finally { s.done(); }
 });
 
@@ -248,7 +251,7 @@ test('舊版的試算表、第二台裝置（全新、沒有任何資料）：�
     await s.sync.syncNow();
     assert.equal(s.sync.state.status, 'synced', s.sync.state.error);
     assert.equal(s.sync.currentSheet().id, id);
-    for (const t of SYNCED) assert.deepEqual(s.db.all(t), OLD[t], t);
+    for (const t of SYNCED) assert.deepEqual(s.db.all(t), READ[t], t);
     assert.deepEqual(writes(g), []);
   } finally { s.done(); }
 });
@@ -306,8 +309,8 @@ test('sheetId 照舊（只能新增、不能改號），報價分頁 99 跟資�
     const { QUOTES_TAB, RETIRED_SHEET_IDS } = await s.load('config.js');
     assert.ok(![...Object.values(OLD_IDS), ...RETIRED_SHEET_IDS].includes(QUOTES_TAB.sheetId));
     assert.deepEqual(RETIRED_SHEET_IDS, [7, 8, 12, 13]);
-    // 欄位順序照舊（新建的表第一列跟舊版一樣）
-    for (const t of SYNCED) assert.deepEqual(Object.keys(s.db.SCHEMA[t].columns), COLUMNS[t], t);
+    // 欄位順序照舊，新的接在最後
+    for (const t of SYNCED) assert.deepEqual(Object.keys(s.db.SCHEMA[t].columns), [...COLUMNS[t], ...Object.keys(ADDED[t] || {})], t);
   } finally { s.done(); }
 });
 
@@ -325,7 +328,7 @@ test('舊版下載的備份檔（finance-watcher-backup）：看得懂、全部�
   const groups = info.groups.map((x) => x.key);
   assert.deepEqual(groups.sort(), ['annual', 'assets', 'dividends', 'expenses', 'managed', 'other_assets', 'settings', 'stocks']);
   await handle('/api/backup/import', { method: 'POST', body: { data: file, groups } });
-  for (const t of SYNCED) assert.deepEqual(byId(db.all(t)), byId(OLD[t]), t);
+  for (const t of SYNCED) assert.deepEqual(byId(db.all(t)), byId(READ[t]), t);
   const { AUTO_SETTINGS } = await import('../js/config.js');
   const auto = OLD.settings.filter((r) => AUTO_SETTINGS.includes(r.key)).length; // 匯率照樣傳上去，只是不算進畫面上的筆數
   assert.ok(auto > 0 && db.hasPending());
@@ -334,6 +337,6 @@ test('舊版下載的備份檔（finance-watcher-backup）：看得懂、全部�
   const again = await handle('/api/backup');
   const parsed = JSON.parse(again.content);
   assert.equal(parsed.format, 'finance-watcher-backup');
-  for (const t of SYNCED) assert.deepEqual(byId(parsed.tables[t]), byId(OLD[t]), t);
+  for (const t of SYNCED) assert.deepEqual(byId(parsed.tables[t]), byId(READ[t]), t);
   db._reset({});
 });

@@ -8,7 +8,7 @@ import { isTwEtf } from './lots.js';
 import { amountField } from './amount.js';
 import { addDate, addDays, daysBetween, isDate } from './dates.js';
 import {
-  HttpError, badRequest, body, cmp, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet, storedUSDTWDRate, toTWD,
+  HttpError, badRequest, body, cmp, isBonusShares, isCounted, normalizeSymbolMarket, round4, saveSettingSet, settingFloat, settingSet, storedUSDTWDRate, toTWD, sumBy,
 } from './util.js';
 
 function normalizeDividend(d) {
@@ -130,12 +130,6 @@ export function dividendsBySymbol() {
 const SOURCE_TOP = 5;
 export const OTHER_SOURCE = '其他';
 
-/** Total `amount(row)` per `key(row)`. */
-const sumBy = (rows, key, amount) => {
-  const m = new Map();
-  for (const r of rows) m.set(key(r), (m.get(key(r)) || 0) + amount(r));
-  return m;
-};
 /** A sumBy map as [{ symbol, amount }], biggest first. */
 const sourceParts = (m) => [...m].sort((a, b) => b[1] - a[1]).map(([symbol, amount]) => ({ symbol, amount }));
 

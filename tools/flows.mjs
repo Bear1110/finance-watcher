@@ -473,14 +473,42 @@ await flow('上一頁的捲動位置不被瀏覽器蓋掉；直接開子頁面�
   ];
 });
 
+await flow('年度總覽：回覆裡的目標隔年顯示進度、可以自己勾', async (page) => {
+  const y = new Date().getFullYear();
+  await page.evaluate((year) => { fw.goToTab('annual'); return fw.loadAnnual(year); }, y - 1);
+  await settled(page);
+  const goals = [{ text: '淨資產達到 NT$ 100,000', metric: 'net_worth', op: '>=', target: 100000 }, { text: '最大一檔個股降到 1% 以下', metric: 'max_holding_pct', op: '<=', target: 1 }, { text: '每季看一次持股比例', metric: 'manual' }, { text: '娛樂每月最多 NT$ 5000', metric: 'manual' }];
+  await page.evaluate(() => { document.getElementById('annual-make').open = true; });
+  await page.fill('#annual-review', `## 一句話總結\n存了不少\n\njson\n${JSON.stringify({ goals }, null, 2)}`);
+  await page.locator('#tab-annual .form-actions .btn-primary').click();
+  const link = page.locator('#annual-next-goals button');
+  await link.waitFor({ timeout: 10000 }).catch(() => {});
+  const review = await page.locator('#annual-saved').innerText();
+  await link.click();
+  await page.waitForFunction(() => !document.getElementById('annual-goals-card').hidden && document.querySelector('#annual-goals input'), null, { timeout: 15000 }).catch(() => {});
+  const card = await page.locator('#annual-goals-card').innerText();
+  const masked = await page.evaluate(() => { const eye = document.querySelector('.privacy-toggle'); eye.click(); const t = document.getElementById('annual-goals').innerText; eye.click(); return t; });
+  await page.locator('#annual-goals input').first().check();
+  const inPrompt = await until(page, () => document.getElementById('annual-prompt').value.includes('每季看一次持股比例：使用者標記已完成'));
+  await page.evaluate((year) => fw.loadAnnual(year - 1), y);
+  await page.evaluate((year) => fw.loadAnnual(year), y);
+  return [
+    [!review.includes('goals') && !/json/i.test(review) && review.includes('存了不少'), '存好的回顧不顯示那段程式碼'],
+    [card.includes(`${y} 年的目標`) && /目前達標/.test(card) && /還沒達標/.test(card), `隔年列出目標和目前進度（${card.replace(/\s+/g, ' ')}）`],
+    [!/100,000|5000/.test(masked), '按眼睛，目標裡的金額也遮住'],
+    [inPrompt && await page.locator('#annual-goals input').first().isChecked(), '自己勾的目標記得住，提示詞也帶上'],
+  ];
+});
+
 await flow('年度總覽：產生提示詞、存回顧', async (page) => {
   // the fixture only has an ETF payout without its 組成, which isn't counted as 股利所得
   await page.evaluate((d) => fw.api('/api/dividends/batch', { method: 'POST', body: JSON.stringify([{ symbol: '2330.TW', amount: 10000, withheld: 0, date: d }]) }), `${new Date().getFullYear()}-01-02`);
   await page.evaluate(() => fw.goToTab('annual'));
   await settled(page);
   await page.waitForFunction(() => document.getElementById('annual-prompt').value.length > 0);
-  const prompt = await page.locator('#annual-prompt').inputValue();
   const thisYear = new Date().getFullYear();
+  await page.evaluate((y) => fw.loadAnnual(y), thisYear); // 1、2 月打開時是去年
+  const prompt = await page.locator('#annual-prompt').inputValue();
   await page.fill('#annual-review', '今年的回覆');
   await page.evaluate((y) => fw.loadAnnual(y - 1), thisYear);
   const other = await page.locator('#annual-review').inputValue();

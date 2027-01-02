@@ -21,6 +21,9 @@ export const effectiveCount = (weights) => {
  * The quote says what it is; without one (offline) a 台股 ETF still shows by its code. */
 export const isFund = (h) => (h.type ? h.type === 'ETF' || h.type === 'MUTUALFUND' : isTwEtf(h.symbol));
 
+/** isFund by `holding` while it is held; one sold since has no quote left: its code and name say so. */
+export const isFundSymbol = (symbol, holding, name = '') => isFund(holding || { symbol }) || (!holding && /\b(ETF|Fund|QQQ)\b/i.test(name));
+
 /**
  * holdings: as /api/stocks returns them; cash: carriedCash() or null; rate: USD/TWD; other: 其他資產 counted in net worth (TWD). TW/US split is by market, USD exposure by currency.
  */

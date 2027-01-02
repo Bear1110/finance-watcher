@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import * as db from '../js/db.js';
 import { handle } from '../js/server/router.js';
 import { yearCashflow, yearInvesting, yearReturns } from '../js/server/annual.js';
+import { isFundSymbol } from '../js/server/portfolio.js';
+import { holdingsOn } from '../js/server/twr.js';
+import { METRICS, goalProgress, splitGoals } from '../js/server/annual_goals.js';
 import { taxSummary, usdGainsTWD, yearSalary } from '../js/server/annual_tax.js';
-import { annualPrompt } from '../js/server/annual_prompt.js';
+import { annualPrompt, previousText } from '../js/server/annual_prompt.js';
 import { yearRecap } from '../js/server/annual_recap.js';
 import { noteTags } from '../js/server/expenses.js';
 
@@ -98,10 +101,12 @@ const facts = {
   cashflow: yearCashflow([], 2026, '2026-12-25'),
   investing: { TW: { buys: 0, sells: 0, trades: 0, realized: 0, dividends: 30_000, withheld: 0, biggest_dividend: 30_000 }, US: { trades: 0, dividends: 0 }, dividend_symbols: [{ symbol: '0050.TW', amount: 30_000 }], total: { dividends: 30_000, withheld: 0, realized: 0 } },
   costs: { year: '2026', total: 1200, cost_pct: 0.1, turnover_pct: 5 },
-  tax: { any: true, tw: { any: true, dividends: 30_000, nhi: 633, symbols: [], taxed: { dividend: 20_000, bonus: 0, interest: 0, unknown: { count: 1, amount: 10_000 } } }, us: { any: true, dividends: 3_000, withheld: 900, realized: -5_000, realized_counted: 0, overseas: 3_000, symbols: [] } },
+  tax: { any: true, tw: { any: true, dividends: 30_000, nhi: 633, nhi_threshold: 20_000, nhi_rate_pct: 2.11, etfs: [{ symbol: '0050.TW', gross: 30_000, dividend: 6_000, interest: 300 }], symbols: [], taxed: { dividend: 20_000, bonus: 0, interest: 0, unknown: { count: 1, amount: 10_000 } } }, us: { any: true, dividends: 3_000, withheld: 900, realized: -5_000, realized_counted: 0, overseas: 3_000, symbols: [] } },
   dividend_choice: { salary: { amount: 800_000, source: 'records' }, est: { best: 'combined', combined: -700, separate: 5_600, threshold: 1_500_000 } },
   returns: { to: '2026-12-24', partial: false, markets: { ALL: 12.3, TW: 12.3, US: null }, bench: [{ label: '台灣50 (0050)', pct: 15 }] },
   holdings: [{ symbol: '0050.TW', value: 1, pct: 100 }],
+  top_stock_pct: 0,
+  assets: { date: '2026-12-25', cash: 300_000, tw: 1_000_000, us: 0, other: 0 },
 };
 
 test('annualPrompt: the year so far, the answer format, last year\'s review to follow up', () => {
@@ -123,6 +128,97 @@ test('annualPrompt: the year so far, the answer format, last year\'s review to f
   assert.match(p, /以財政部、健保署當年度公告為準/);
   assert.doesNotMatch(p, /undefined|NaN/);
   assert.doesNotMatch(annualPrompt(facts, {}), /去年的計畫/);
+});
+
+test('annualPrompt: what the numbers mean, and how to answer', () => {
+  const records = [
+    rec({ type: 'income', category: '薪資', amount: 800_000, date: '2026-01-05' }), rec({ type: 'income', category: '股利', amount: 200_000, date: '2026-07-05' }),
+    rec({ amount: 300_000, date: '2026-03-01' }), rec({ note: '#旅行', amount: 100_000, date: '2026-04-01' }),
+    rec({ type: 'income', category: '薪資', amount: 700_000, date: '2025-01-05' }), rec({ type: 'income', category: '其他收入', amount: 50_000, date: '2025-02-05' }),
+    rec({ amount: 250_000, date: '2025-03-01' }), rec({ note: '#搬家', amount: 400_000, date: '2025-04-01' }),
+  ];
+  const past = { ...facts, current: false, net_worth: { ...facts.net_worth, to: '2026-12-20' }, cashflow: yearCashflow(records, 2026, '2027-01-02') };
+  const p = annualPrompt(past, {});
+  assert.match(p, /收入分類（括號是去年）：薪資 800,000（700,000）、股利 200,000（沒有）、其他收入 0（50,000）/);
+  assert.match(p, /一般支出（兩年都不含 #標籤）NT\$ 300,000（去年 250,000，\+20\.00%）/); // not −38% against a year with its one-offs
+  assert.match(p, /儲蓄率 60\.0%（去年 13\.3%）；只看工作收入的儲蓄率（工作收入－全部支出）÷ 工作收入＝50\.0%（去年 7\.1%）/);
+  assert.match(p, /淨資產只算到 2026-12-20/);
+  assert.match(p, /2026 年底持股/);
+  assert.match(p, /現金 300,000（23\.1%）、台股 1,000,000（76\.9%）/);
+  assert.match(p, /達 20,000 才扣，費率 2\.11%/);
+  assert.match(p, /0050\.TW 配息 30,000，股利所得 6,000、利息所得 300/);
+  assert.match(p, /換算成台幣、含匯差/);
+  assert.match(p, /不要在結尾反問/);
+  for (const k of Object.keys(METRICS)) assert.ok(p.includes(`  - ${k}：`), k);
+  assert.doesNotMatch(p, /undefined|NaN/);
+});
+
+test('previousText: a long review keeps 明年的目標 and what follows, then its beginning', () => {
+  const plan = '明年的目標：3 個\n1. 存到 100 萬\n明年要追蹤的指標\n- 儲蓄率';
+  for (const heading of ['', '## ', '**', '## 7. ']) {
+    const t = previousText(`開頭\n${'很長的分析。'.repeat(1500)}\n${heading}${plan}`);
+    assert.ok(t.startsWith('開頭') && t.endsWith(plan), heading);
+    assert.ok(t.length < 6100);
+  }
+  assert.equal(previousText('短的'), '短的');
+  assert.match(previousText('沒有目標。'.repeat(2000)), /以下省略/);
+  const long = previousText(`開頭\n## 明年的目標\n${'很長的目標。'.repeat(1500)}`);
+  assert.match(long, /^（前面省略）\n## 明年的目標/);
+  assert.ok(long.length < 6100);
+});
+
+const GOALS = '{"goals":[{"text":"工作收入儲蓄率 {70%}","metric":"work_saving_rate","op":">=","target":"70%"},{"text":"每季看一次持股","metric":"manual"}]}';
+
+test('splitGoals: the list at the end of a reply, however it was copied; the review without it', () => {
+  for (const block of [`\`\`\`json\n${GOALS}\n\`\`\``, `json\n${GOALS}`, `JSON\n\n${GOALS}`, GOALS]) {
+    const r = splitGoals(`## 總結\n存了不少\n\n${block}`);
+    assert.equal(r.review, '## 總結\n存了不少', block);
+    assert.deepEqual(r.goals, [{ text: '工作收入儲蓄率 {70%}', metric: 'work_saving_rate', op: '>=', target: 70 }, { text: '每季看一次持股', metric: 'manual', done: false }]);
+  }
+  const started = Date.now();
+  splitGoals(`回顧 ${' '.repeat(5000)}x${'\n'.repeat(20000)}${GOALS}`);
+  assert.ok(Date.now() - started < 500, '貼上很多空白也不能卡住');
+  const none = splitGoals('只有回顧');
+  assert.deepEqual([none.goals, none.broken], [null, false]);
+  for (const bad of ['{"goals":[{"text":"沒貼完', '{"goals":[{"text":"a",}]}', '{"goals":[]}']) { // the review is kept as pasted
+    assert.deepEqual(splitGoals(`回顧\n${bad}`), { review: `回顧\n${bad}`, goals: null, broken: true });
+  }
+});
+
+test('splitGoals: a goal the app can\'t measure is ticked by hand; the direction follows the number when it isn\'t given', () => {
+  const read = (goals) => splitGoals(JSON.stringify({ goals })).goals;
+  assert.deepEqual(read([{ text: 'a', metric: 'toString', target: 5 }, { text: 'b', metric: 'expense' }, { text: 'c', metric: 'net_worth', target: 0 }, 'd']).map((g) => g.metric), Array(4).fill('manual'));
+  assert.deepEqual(read([{ text: 'a', metric: 'plain_expense', target: '600,000' }, { text: 'b', metric: 'saving_rate', op: '≥', target: 0.6 }, { text: 'c', metric: 'max_holding_pct', op: '<', target: 1 }])
+    .map((g) => [g.op, g.target]), [['<=', 600_000], ['>=', 60], ['<=', 1]]);
+  assert.equal(read([{ text: '一樣' }, { text: '一樣' }, { text: '' }, null]).length, 1);
+});
+
+test('goalProgress: settled when the year is over, or when the number can\'t come back', () => {
+  const at = (metric, op, target, current, f = facts) => goalProgress([{ text: 'x', metric, op, target }], { ...f, current })[0];
+  const spent = { ...facts, cashflow: yearCashflow([rec({ amount: 500, date: '2026-01-05' })], 2026, '2026-12-25') };
+  assert.deepEqual([at('net_worth', '>=', 1_200_000, true).status, at('net_worth', '>=', 1_200_000, false).status], ['on_track', 'done']);
+  assert.deepEqual([at('net_worth', '>=', 2_000_000, true).status, at('net_worth', '>=', 2_000_000, false).status], ['not_yet', 'missed']);
+  assert.deepEqual([at('dividends', '>=', 20_000, true).status, at('dividends', '>=', 40_000, true).status], ['done', 'not_yet']);
+  assert.deepEqual([at('expense', '<=', 400, true, spent).status, at('expense', '<=', 600, true, spent).status], ['missed', 'on_track']); // over budget already
+  assert.equal(at('max_holding_pct', '<=', 30, true).value, 0); // only funds
+  assert.equal(at('expense', '<=', 600, true).status, 'unknown'); // nothing recorded: not 0 spent
+  const manual = (done, current) => goalProgress([{ text: 'x', metric: 'manual', done }], { ...facts, current })[0].status;
+  assert.deepEqual([manual(true, true), manual(false, true), manual(false, false)], ['done', 'not_yet', 'missed']);
+  const p = annualPrompt(facts, { previous: { year: 2025, review: 'x' }, goals: goalProgress([{ text: '存到 120 萬', metric: 'net_worth', op: '>=', target: 1_200_000 }, { text: '買保險', metric: 'manual', done: true }], facts) });
+  assert.match(p, /- 存到 120 萬：淨資產 NT\$ 1,300,000，目標至少 NT\$ 1,200,000 → 目前達標\n- 買保險：使用者標記已完成/);
+});
+
+test('holdingsOn: what was held that day at its close; later trades, managed accounts and history sales left out', () => {
+  const t = (o) => ({ market: 'TW', currency: 'TWD', action: 'BUY', account_id: null, ...o });
+  const trades = [
+    t({ id: 1, symbol: '2330.TW', shares: 100, price: 500, date: '2025-02-01' }), t({ id: 2, symbol: '2330.TW', action: 'SELL', shares: 40, price: 600, date: '2026-03-01' }),
+    t({ id: 3, symbol: '2330.TW', action: 'SELL', shares: 60, price: 900, date: '2027-01-02' }), t({ id: 4, symbol: 'VOO', market: 'US', currency: 'USD', shares: 1, price: 400, date: '2026-01-01' }),
+    t({ id: 5, symbol: '9999.TW', shares: 10, price: 20, date: '2026-01-01' }), t({ id: 6, symbol: '0050.TW', shares: 10, price: 20, date: '2026-01-01', account_id: 7 }),
+  ];
+  const closes = { '2330.TW': [{ date: '2026-12-30', close: 800 }, { date: '2027-01-04', close: 950 }], VOO: [{ date: '2026-12-31', close: 500 }] };
+  assert.deepEqual(holdingsOn('2026-12-31', trades, closes, () => 30).map((h) => [h.symbol, h.value]), [['2330.TW', 48_000], ['VOO', 15_000], ['9999.TW', 200]]);
+  assert.equal(holdingsOn('2026-12-31', trades, {}, () => 30), null);
+  assert.deepEqual(holdingsOn('2020-12-31', trades, closes, () => 30), []);
 });
 
 const call = (method, url, b) => handle(url, { method, body: b === undefined ? undefined : JSON.stringify(b) });
@@ -255,4 +351,36 @@ test('yearRecap: an empty year', () => {
   assert.equal(r.records, 0);
   assert.equal(r.span_days, 365);
   assert.deepEqual([r.streak, r.top_category, r.top_note, r.priciest_day, r.busiest_month, r.quietest_month, r.per_day, r.best_sale, r.payout_months], Array(9).fill(null));
+});
+
+test('goals: saved with the review, followed the year after, ticked by hand, kept by a reply without a list', async () => {
+  const y = Number(db.today().slice(0, 4));
+  const saved = await call('PUT', `/api/annual/${y - 1}`, { review: `回顧\n\`\`\`json\n${GOALS}\n\`\`\`` });
+  assert.deepEqual([saved.review, saved.goals], ['回顧', 2]);
+  assert.equal((await call('GET', `/api/annual/${y - 1}`)).goals.length, 0); // they are next year's
+  const page = await call('GET', `/api/annual/${y}`);
+  assert.deepEqual(page.goals.map((g) => g.status), ['unknown', 'not_yet']);
+  const ticked = await call('PUT', `/api/annual/${y}/goals`, { text: '每季看一次持股', done: true });
+  assert.equal(ticked.goals[1].status, 'done');
+  assert.match(ticked.prompt, /每季看一次持股：使用者標記已完成/);
+  await assert.rejects(call('PUT', `/api/annual/${y}/goals`, { text: '工作收入儲蓄率 {70%}', done: true }), /找不到/); // worked out, not ticked
+  await assert.rejects(call('PUT', `/api/annual/${y - 1}/goals`, { text: 'x', done: true }), /找不到/);
+  // a rewrite with the same goal keeps its tick; one without a list keeps the goals; one cut off says so
+  await call('PUT', `/api/annual/${y - 1}`, { review: `重寫 ${GOALS}` });
+  assert.equal((await call('GET', `/api/annual/${y}`)).goals[1].done, true);
+  const plain = await call('PUT', `/api/annual/${y - 1}`, { review: '沒有清單' });
+  assert.deepEqual([plain.goals, plain.goals_broken], [0, false]);
+  assert.equal((await call('GET', '/api/annual/reviews'))[0].goals, 2);
+  assert.equal((await call('PUT', `/api/annual/${y - 1}`, { review: '回顧 {"goals":[' })).goals_broken, true);
+  await assert.rejects(call('PUT', `/api/annual/${y - 1}`, { review: GOALS }), /只有目標清單/);
+  const { rows } = await call('DELETE', `/api/annual/${y - 1}`);
+  await call('POST', '/api/annual/restore', { rows });
+  assert.equal((await call('GET', `/api/annual/${y}`)).goals.length, 2);
+});
+
+test('isFundSymbol: a fund sold since has no quote: its code or name says so', () => {
+  assert.deepEqual(['0050.TW', 'QQQ', '2330.TW', 'AAPL'].map((s) => isFundSymbol(s, undefined, { QQQ: 'Invesco QQQ Trust, Series 1' }[s])), [true, true, false, false]);
+  assert.equal(isFundSymbol('VOO', undefined, 'Vanguard S&P 500 ETF'), true);
+  assert.equal(isFundSymbol('NTRS', undefined, 'Northern Trust Corporation'), false);
+  assert.equal(isFundSymbol('VOO', { symbol: 'VOO', type: 'ETF' }), true);
 });

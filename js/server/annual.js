@@ -6,17 +6,21 @@
 
 import * as db from '../db.js';
 import { route } from './router.js';
-import { badRequest, body, storedUSDTWDRate, round2, inYear, isBonusShares, sum } from './util.js';
+import { badRequest, body, storedUSDTWDRate, round2, inYear, isBonusShares, sum, sumBy } from './util.js';
 import { USDTWD_SYMBOL } from './market.js';
 import { queryDividends, isUnverified, payoutMixes } from './dividends.js';
 import { buildOverview } from './overview.js';
-import { performance, perfBenchmarks, loadPriceHistory } from './twr.js';
+import { performance, perfBenchmarks, loadPriceHistory, holdingsOn } from './twr.js';
 import { rateOn } from './twr_calc.js';
 import { allRecords, pctChange, savingRate, spendingInsights, catName, WORK_INCOME } from './spending.js';
 import { itemKey } from './recurring.js';
 import { dividendChoice, taxSummary, usdGainsTWD, yearSalary } from './annual_tax.js';
 import { annualPrompt } from './annual_prompt.js';
+import { goalProgress, goalsOf, keepDone, splitGoals } from './annual_goals.js';
 import { yearRecap } from './annual_recap.js';
+import { isFundSymbol } from './portfolio.js';
+import { listSnapshots } from './networth.js';
+import { includeOtherAssets } from './other_assets.js';
 import { allNames } from './names.js';
 import { getProfile } from './profile.js';
 
@@ -40,7 +44,7 @@ export function yearCashflow(records, year, today) {
     const work = sum(rows.filter((e) => e.type === 'income' && WORK_INCOME.has(e.category)), (e) => e.amount_twd);
     const expense = sum(rows.filter((e) => e.type !== 'income'), (e) => e.amount_twd);
     const tagged = sum(rows.filter((e) => e.type !== 'income' && e.tags.length), (e) => e.amount_twd);
-    return { income, work_income: work, expense, net: income - expense, tagged, saving_rate: savingRate(income, expense), months: new Set(rows.map((e) => e.date.slice(0, 7))).size };
+    return { income, work_income: work, expense, net: income - expense, tagged, plain_expense: expense - tagged, saving_rate: savingRate(income, expense), work_saving_rate: savingRate(work, expense), months: new Set(rows.map((e) => e.date.slice(0, 7))).size };
   };
   // Fixed costs: the same expense (type, category, currency, amount) in FIXED_MONTHS months or more of the year
   const items = new Map();
@@ -57,6 +61,9 @@ export function yearCashflow(records, year, today) {
   const fixed = [...fixedKeys].map((k) => items.get(k))
     .map((it) => ({ category: catName(it.latest.category), note: it.latest.note || '', months: it.months.size, total: it.total }))
     .sort((a, b) => b.total - a.total);
+  const incomeBy = (rows) => sumBy(rows.filter((e) => e.type === 'income'), (e) => catName(e.category), (e) => e.amount_twd);
+  const income = incomeBy(cur);
+  const incomeBefore = incomeBy(prev);
   const now = totals(cur);
   const before = prev.length ? totals(prev) : null;
   return {
@@ -65,6 +72,10 @@ export function yearCashflow(records, year, today) {
     prev: before,
     income_change: before && pctChange(now.income, before.income),
     expense_change: before && pctChange(now.expense, before.expense),
+    plain_change: before && pctChange(now.plain_expense, before.plain_expense), // #標籤 left out of both years
+    // every category either year had, biggest first (one that stopped is worth seeing too)
+    income_categories: [...new Set([...income.keys(), ...incomeBefore.keys()])]
+      .map((category) => ({ category, amount: income.get(category) || 0, prev: incomeBefore.get(category) || 0 })).sort((a, b) => b.amount - a.amount || b.prev - a.prev),
     // the 收支 page's own comparison: `prev` and `change` leave out #標籤 records on both sides (`plain`)
     categories: spendingInsights(records, { year, today, history: false }).categories.filter((c) => c.type === 'expense' && c.amount > 0)
       .map(({ category, amount, plain, prev, change }) => ({ category: catName(category), amount, plain, prev, change })),
@@ -77,7 +88,7 @@ export function yearCashflow(records, year, today) {
 }
 
 /** Total per stock, biggest first: [{ symbol, amount }]. */
-const perSymbol = (rows, value) => [...rows.reduce((m, r) => m.set(r.symbol, (m.get(r.symbol) || 0) + value(r)), new Map())]
+const perSymbol = (rows, value) => [...sumBy(rows, (r) => r.symbol, value)]
   .map(([symbol, amount]) => ({ symbol, amount })).sort((a, b) => b.amount - a.amount);
 
 /**
@@ -147,6 +158,12 @@ export function yearReturns(perf, year) {
   };
 }
 
+/** 現金、股票、其他資產 at the year's last snapshot, as net worth counts them (TWD at its rate); null without one. */
+function snapshotAssets(year) {
+  const s = listSnapshots().find((x) => inYear(year)(x));
+  return s ? { date: s.date, cash: s.total_asset - s.stock_value_twd, tw: s.stock_tw_value, us: s.stock_value_twd - s.stock_tw_value, other: includeOtherAssets() ? s.other_assets : 0 } : null;
+}
+
 /** Everything the 年度總覽 shows and the prompt is built from. */
 export async function annualFacts(year) {
   const today = db.today();
@@ -175,6 +192,13 @@ export async function annualFacts(year) {
     trades: own.filter((t) => inYear(year)(t) && !t.is_transfer && !isBonusShares(t)),
     dividends: queryDividends(String(year)),
   });
+  // What is held now, or at the end of a year that is over
+  const held = current
+    ? (built?.portfolio?.rows || []).filter((h) => h.value > 0).map(({ symbol, value, weight }) => ({ symbol, value, pct: weight }))
+    : holdingsOn(`${year}-12-31`, own, loadPriceHistory([...new Set(own.map((t) => t.symbol))]), fxAt);
+  const names = allNames();
+  const fund = ({ symbol }) => isFundSymbol(symbol, built?.stocks?.holdings.find((h) => h.symbol === symbol), names[symbol]);
+  const parts = current && ov?.cash ? ov.parts : null;
   return {
     year,
     today,
@@ -191,10 +215,10 @@ export async function annualFacts(year) {
     returns: yearReturns(perf, year),
     // 交易成本 as the 績效 page counts it (from the 起算日, at each day's rate)
     costs: perf?.costs?.years.find((c) => c.year === String(year)) || null,
-    // Holdings only exist as of today: listed for the year still in progress
-    holdings: current && built ? built.stocks.holdings.filter((h) => h.market_value_twd > 0)
-      .map((h) => ({ symbol: h.symbol, value: h.market_value_twd, pct: built.stocks.total_value_twd > 0 ? (h.market_value_twd / built.stocks.total_value_twd) * 100 : 0 }))
-      .sort((a, b) => b.value - a.value).slice(0, 10) : null,
+    holdings: held?.slice(0, 10) ?? null,
+    // the biggest single company's share (a fund's weight says nothing about concentration); only funds: 0
+    top_stock_pct: held?.length ? held.find((h) => !fund(h))?.pct ?? 0 : null,
+    assets: current ? parts && { date: today, cash: parts.cash_twd + parts.cash_usd, tw: parts.tw, us: parts.us, other: parts.other } : snapshotAssets(year),
   };
 }
 
@@ -225,7 +249,8 @@ function yearParam(v) {
   return y;
 }
 
-route('GET', '/api/annual/reviews', () => listReviews());
+/** Saved reviews, newest first; `goals`: how many it set for the year after. */
+route('GET', '/api/annual/reviews', () => listReviews().map((r) => ({ ...r, goals: goalsOf(r).length })));
 
 /** Years with anything recorded (收支, trades, dividends, snapshots, a review), newest first, always including this one. */
 route('GET', '/api/annual/years', () => {
@@ -244,20 +269,46 @@ route('GET', '/api/annual/years', () => {
   return { years: list, default: early ? thisYear - 1 : thisYear };
 });
 
-/** The year's numbers and its prompt, from one computation */
+/** What the page shows of a year: its numbers, the goals set a year before with how they are going, and the prompt. */
+function yearPage(facts) {
+  const previous = reviewOf(facts.year - 1);
+  const goals = goalProgress(goalsOf(previous), facts);
+  return { facts, goals, prompt: annualPrompt(facts, { profile: getProfile(), names: allNames(), previous, goals }) };
+}
+
 route('GET', '/api/annual/{year}', async (req) => {
-  const year = yearParam(req.params.year);
-  lastFacts = await annualFacts(year);
-  return { facts: lastFacts, prompt: annualPrompt(lastFacts, { profile: getProfile(), names: allNames(), previous: reviewOf(year - 1) }) };
+  lastFacts = await annualFacts(yearParam(req.params.year));
+  return yearPage(lastFacts);
 });
 
+/** Saves the AI's reply; the goals at its end are next year's. A reply without them leaves the list that was there. */
 route('PUT', '/api/annual/{year}', async (req) => {
   const year = yearParam(req.params.year);
-  const review = String(body(req).review ?? '').trim();
-  if (!review) throw badRequest('請貼上 AI 的回覆');
-  if (review.length > REVIEW_MAX) throw badRequest(`回覆太長（${review.length} 字），最多 ${REVIEW_MAX} 字`);
+  const text = String(body(req).review ?? '').trim();
+  if (!text) throw badRequest('請貼上 AI 的回覆');
+  if (text.length > REVIEW_MAX) throw badRequest(`回覆太長（${text.length} 字），最多 ${REVIEW_MAX} 字`);
+  const { review, goals, broken } = splitGoals(text);
+  if (!review) throw badRequest('只有目標清單，沒有回顧：請貼上 AI 回覆的整段內容');
   const facts = await factsFor(year);
-  return db.upsert(TABLE, { year, review, facts_json: JSON.stringify(keepFacts(facts)), updated_at: db.nowSQL() });
+  const kept = goalsOf(reviewOf(year));
+  const row = db.upsert(TABLE, {
+    year, review, facts_json: JSON.stringify(keepFacts(facts)), updated_at: db.nowSQL(),
+    ...(goals && { goals_json: JSON.stringify(keepDone(goals, kept)) }),
+  });
+  return { ...row, goals: goals?.length ?? 0, goals_broken: broken };
+});
+
+/** 勾選 a goal of `year` the app can't measure: { text, done }. Returns the page's goals and prompt again. */
+route('PUT', '/api/annual/{year}/goals', async (req) => {
+  const year = yearParam(req.params.year);
+  const { text, done } = body(req);
+  const row = reviewOf(year - 1);
+  const goals = goalsOf(row);
+  const goal = goals.find((g) => g.metric === 'manual' && g.text === text);
+  if (!goal) throw badRequest('找不到這個目標，請重新整理');
+  goal.done = !!done;
+  db.upsert(TABLE, { year: row.year, goals_json: JSON.stringify(goals) });
+  return yearPage(await factsFor(year));
 });
 
 // Returns the removed row, for 復原 (POST /api/annual/restore puts it back unless that year has a new one)
