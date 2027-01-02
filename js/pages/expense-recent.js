@@ -4,7 +4,7 @@ import { editExpense, fillExpenseForm, openExpenseModal, resetExpenseForm, showE
 import { _expAll, countTotals, expRowHTML, noteHTML } from './expense-records.js';
 import { recentDays } from '../server/expenses.js';
 import { onAction } from '../ui/actions.js';
-import { api, applyIcons, catDisplay, dayLabel, esc, fmtNum, fmtTWD, plClass, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';
+import { api, applyIcons, catDisplay, dayLabel, esc, fmtNum, fmtTWD, shortDate, toast, todayStr, weekdayChar } from '../ui/core.js';
 import { goToTab } from '../ui/nav.js';
 import { onRowOpen } from '../ui.js';
 
@@ -72,7 +72,7 @@ export async function renderRecurring() {
           <span class="rec-name">${esc(catDisplay(r.category))}${r.note ? ` <small class="text-muted">${esc(r.note)}</small>` : ''}</span>
           <span class="rec-when${r.overdue ? ' text-warn' : ''}">${when}</span>
         </div>
-        <span class="rec-amount ${r.type === 'income' ? plClass(1) : ''}">${r.type === 'income' ? '+' : ''}${amount}</span>
+        <span class="rec-amount${r.type === 'income' ? ' rec-income' : ''}">${r.type === 'income' ? '+' : ''}${amount}</span>
         <span class="rec-actions">
           <button type="button" class="btn btn-outline btn-sm btn-icon" data-action="dismiss-recurring" data-i="${i}" aria-label="這個月不用" title="這個月不用"><span class="i" data-icon="x"></span></button>
           <button type="button" class="btn btn-primary btn-sm" data-action="record-recurring" data-i="${i}">記上</button>

@@ -371,6 +371,30 @@ await flow('匯入持倉：儲存並再記一檔，沒快照時先看股票市�
   ];
 }, { data: {} });
 
+await flow('新使用者的版面和顏色', async (page) => {
+  const top = (sel) => page.locator(sel).evaluate((el) => el.getBoundingClientRect().top);
+  await until(page, () => !document.getElementById('getting-started').hidden);
+  return [
+    [await top('.hero-card') < await top('#getting-started'), '淨資產在最上面，「開始使用」在它下面'],
+    [await page.evaluate(() => document.documentElement.dataset.updown) === 'red-up', '新使用者預設紅漲綠跌'],
+  ];
+}, { data: {} });
+
+await flow('老使用者沒選過漲跌顏色：維持綠漲紅跌', async (page) => [[await page.evaluate(() => document.documentElement.dataset.updown) === 'green-up', `原本看到的顏色不變（${await page.evaluate(() => document.documentElement.dataset.updown)}）`]]);
+
+await flow('手機收支頁：往下滑時 ＋ 先藏起來', async (page) => {
+  await page.evaluate(() => fw.goToTab('expenses'));
+  await settled(page);
+  const fab = page.locator('.fab');
+  const shown = await fab.isVisible();
+  await page.mouse.wheel(0, 800);
+  await page.waitForTimeout(600);
+  const hiddenDown = !(await fab.isVisible());
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(600);
+  return [[shown && hiddenDown, '往下滑時藏起來'], [await fab.isVisible(), '往上滑又出現']];
+});
+
 await flow('開始使用（老使用者）', async (page) => [[!(await page.locator('#getting-started').isVisible()), '三步都做過就不出現']]);
 
 /** Taps a bottom-nav tab like a person: scrolled down, the bar is a dot that first opens on a tap. */

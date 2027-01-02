@@ -221,7 +221,8 @@ node tools/updates.mjs               # 建置後的網站：離線打開、有�
 - 數字卡片：`.dash-stats` 網格 + `.stat-card`（`.stat-label` / `.stat-value` / `.stat-sub`），用 `setStat(id, html, sub)` 寫入。一排 4 張；分組時上方加 `.stats-group-label`。
 - **配色**：`css/site.css` 的 `:root` 是唯一的顏色來源（Warm Minimal 深色）：三層底色 `--bg-primary`（頁面）／`--bg-card`（卡片）／`--bg-input`（輸入框、hover），用底色深淺分層、少用框線陰影。半透明底用 `color-mix(in srgb, var(--x) 10%, transparent)`（舊瀏覽器的備援在 `:root` 下面的 `@supports`）。圖表不能用 `var()`：讀 `THEME`（載入時讀一次）或 `cssVar('--x')`。
 - 成功／警告／危險（`--green` / `--yellow` / `--red`）**不能是唯一的訊號**：配 ✓ ⚠ 圖示、+/−、或文字。實心綠／紅按鈕上的字用 `--on-status-fill`（深色；白字在上面不到 3:1）。
-- 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕是深藍淡底配淺藍字（`--accent-tint` / `--accent-on-tint`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。
+- 藍色：亮藍 `--accent` 只給小東西（文字、連結、圖示、圓點）；大面積用沉穩的藍：實心塊配 `--on-accent-fill` 字用 `--accent-fill`（選到的日期、切換按鈕、右下 ＋），主要按鈕跟選到的切換按鈕同一組實心藍（本站把 `--accent-tint` / `--accent-on-tint` 設成 `--accent-fill` / `--on-accent-fill`，`.btn-primary` 已經套好），勾選框也用 `--accent-fill`。
+- 收入藍、支出橘（`--series-income` / `--series-expense`），全站一樣（圖表、記帳視窗的收入／支出、明細金額）；紅綠只給漲跌賺賠。「匯入持倉」這種不是買賣的標籤用灰色 `.tag-neutral`。
 - 金額與百分比用 `fmtTWD` / `fmtPL` / `fmtPct` / `fmtWan`，正負色用 `plSpan(v, fmt)` / `plClass(v)`。
 - 長條用 `.source-bar.cat-track`；多個來源堆疊加 `.lt-stack`，顏色 `--lt-0`…`--lt-5`（`--lt-5` 是「其他」）。列表的一列用 `.pf-row`（`.pf-row-head` / `.pf-row-sub`）。
 - 折線圖用 `drawLines` + `chartLine`（% 的加 `...PCT_AXIS`），大盤線顏色用 `BENCH_COLORS`。數字顯示在圖的上方，不用跳出的小框。線上的記號（買賣點、最大跌幅）用 `marks`，正負分色用 `under`。長條圖用網頁本身畫（`.month-bars`），不用圖表庫。

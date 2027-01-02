@@ -3,6 +3,7 @@
 import { loadBackupGroups } from './backup.js';
 import { loadCategorySettings } from './categories.js';
 import { loadOtherAssets } from './other-assets.js';
+import * as db from '../db.js';
 import { onAction } from '../ui/actions.js';
 import { renderCloudStatus } from '../ui/cloud.js';
 import { openForm, rememberSelect } from '../ui/controls.js';
@@ -112,7 +113,7 @@ async function savePerfStartDate(date) {
 /** Typed by keyboard, a date changes with every part of it: wait for the last one (min: a year still being typed is 0002). */
 const onPerfStartInput = debounce((input) => { if (input.validity.valid) savePerfStartDate(input.value); }, 700);
 
-/** Up/down colors: 'green-up' (default) or 'red-up' (Taiwan / Asia). Pure CSS: <html data-updown>. */
+/** Up/down colors: 'red-up' (Taiwan / Asia; the default for someone new) or 'green-up'. Pure CSS: <html data-updown>. */
 function setUpDown(mode) {
   document.documentElement.dataset.updown = mode;
 }
@@ -120,6 +121,10 @@ function setUpDown(mode) {
 /** 顯示: both remembered on this device, applied before the first page is drawn. 字體大小 is js/fontsize.js's (it already applied it). */
 export function initDisplay() {
   document.getElementById('font-size').value = document.documentElement.dataset.font || 'm';
+  // Never chosen: someone new gets 紅漲綠跌 (台股的習慣); someone who already has records keeps the 綠漲紅跌 they've been seeing
+  try {
+    if (localStorage.getItem('upDown') == null) localStorage.setItem('upDown', db.dataCount() ? 'green-up' : 'red-up');
+  } catch { /* storage blocked: the select's first option */ }
   rememberSelect('updown', 'upDown');
   setUpDown(document.getElementById('updown').value);
 }

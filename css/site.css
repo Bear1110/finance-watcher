@@ -3,7 +3,7 @@
 /* ================================================================ 色票、整頁 */
 
 /* --- CSS Variables / Theme --- */
-:root { --accent-hover: #8ab1ff; --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent); --accent-fill: #3461a3; --accent-fill-hover: #3d6db3; --on-accent-fill: #ffffff; --on-status-fill: #1a1209; --accent-tint: #25324a; --accent-tint-hover: #2c3b57; --accent-on-tint: #a9c4ff; --green-bg: color-mix(in srgb, var(--green) 10%, transparent); --red-bg: color-mix(in srgb, var(--red) 10%, transparent); --yellow-bg: color-mix(in srgb, var(--yellow) 10%, transparent); --series-income: var(--accent); --series-expense: #e8925f; --focus-outline: 2px solid var(--accent); --tour-dim: rgba(0, 0, 0, 0.62); --hero-from: #22262e; --hero-to: #262230; }
+:root { --accent-hover: #8ab1ff; --accent-subtle: color-mix(in srgb, var(--accent) 12%, transparent); --accent-fill: #3461a3; --accent-fill-hover: #3d6db3; --on-accent-fill: #ffffff; --on-status-fill: #1a1209; --accent-tint: var(--accent-fill); --accent-tint-hover: var(--accent-fill-hover); --accent-on-tint: var(--on-accent-fill); --green-bg: color-mix(in srgb, var(--green) 10%, transparent); --red-bg: color-mix(in srgb, var(--red) 10%, transparent); --yellow-bg: color-mix(in srgb, var(--yellow) 10%, transparent); --series-income: var(--accent); --series-expense: #e8925f; --focus-outline: 2px solid var(--accent); --tour-dim: rgba(0, 0, 0, 0.62); --hero-from: #22262e; --hero-to: #262230; }
 /* Browsers without color-mix() (Safari < 16.2, Chrome < 111): the same tints as plain rgba(). Elsewhere a missing
    color-mix() only drops a decorative border or the heatmap's tint (its cells show the % too). */
 @supports not (color: color-mix(in srgb, red 50%, transparent)) {
@@ -214,6 +214,15 @@ thead th { text-transform: uppercase; cursor: default; user-select: none; }
 .tag-buy {
   background: color-mix(in srgb, var(--up) 10%, transparent);
   color: var(--up);
+  padding: 0.15rem 0.5rem;
+  border-radius: 3px;
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+/* 匯入持倉不是買賣，不用漲跌色 */
+.tag-neutral {
+  background: var(--bg-input);
+  color: var(--text-secondary);
   padding: 0.15rem 0.5rem;
   border-radius: 3px;
   font-weight: 600;
@@ -627,13 +636,14 @@ div > .inline-edit:only-child { padding-left: 0; }
   font-size: 0.9rem;
   transition: all 0.2s;
 }
+/* 收入藍、支出橘，全站一樣（跟每月收支圖同一組 --series-*）；漲跌的紅綠只給賺賠 */
 .type-btn[data-type="expense"].active {
-  background: var(--red);
+  background: var(--series-expense);
   color: var(--on-status-fill);
 }
 .type-btn[data-type="income"].active {
-  background: var(--green);
-  color: var(--on-status-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent-fill);
 }
 @media (max-width: 599px) {
   /* --- Control strips scroll sideways instead of wrapping off-screen --- */
@@ -1131,7 +1141,10 @@ body[data-tab="expenses"] .fab { display: flex; }
   .fab {
     right: 1rem;
     bottom: calc(var(--tabbar-space) + 1rem);
+    transition: background var(--transition), transform var(--transition), opacity var(--transition), visibility var(--transition);
   }
+  /* Scrolling down (the tab bar shrinks to a dot, js/tabbar.js) it gets out of the way of what's being read; back up it returns */
+  .tabbar-collapsed .fab { transform: translateY(24px); opacity: 0; visibility: hidden; }
 }
 /* --- 收支 dialog: currency picker beside the amount, rate row for foreign currencies --- */
 .amount-row { display: flex; gap: 6px; }
@@ -1193,7 +1206,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 .cal-box { display: flex; flex-direction: column; align-items: center; height: 54px; padding-top: 4px; border-radius: var(--radius-sm); }
 .cal-day b { font-size: 0.8rem; font-weight: 500; line-height: 1.3; }
 .cal-day small { height: 1.25em; font-size: 0.68rem; line-height: 1.25; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cal-day .cal-in { color: color-mix(in srgb, var(--green) 55%, white); } /* readable on the darkest day too */
+.cal-day .cal-in { color: color-mix(in srgb, var(--series-income) 70%, white); } /* readable on the darkest day too */
 .cal-day[data-level="0"] b { color: var(--text-muted); }
 .cal-day[data-level="1"] .cal-box { background: color-mix(in srgb, var(--series-expense) 9%, transparent); }
 .cal-day[data-level="2"] .cal-box { background: color-mix(in srgb, var(--series-expense) 18%, transparent); }
@@ -1234,7 +1247,7 @@ body[data-tab="expenses"] .fab { display: flex; }
 }
 .exp-row .e-amt { text-align: right; font-size: 1rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .exp-row .e-amt .cell-sub { font-size: 0.78rem; font-weight: 400; color: var(--text-secondary); opacity: 1; }
-.exp-income .e-amt { color: var(--green); }
+.exp-income .e-amt, .rec-amount.rec-income { color: var(--series-income); }
 .exp-income .e-amt::before { content: '+'; }
 .rec-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--divider); }
 .rec-row:first-child { border-top: 0; padding-top: 0; }

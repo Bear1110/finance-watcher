@@ -175,11 +175,14 @@ function renderGettingStarted(done) {
   card.hidden = !done || n === GS_STEPS.length || gsHidden();
   if (card.hidden) return;
   document.getElementById('gs-progress').textContent = `${n}／${GS_STEPS.length} 完成`;
-  // the data check's rows (check-item): a numbered step, or ✓ once it's done
-  document.getElementById('gs-steps').innerHTML = GS_STEPS.map((s, i) => `<li class="check-item${done[s.key] ? ' check-ok' : ''}">
-      <div class="check-title"><span class="check-icon">${done[s.key] ? '✓' : `${i + 1}.`}</span><span>${s.text}</span>
-        ${done[s.key] ? '' : `<button type="button" class="btn btn-primary btn-sm" data-action="gs-step" data-step="${i}">${s.label}</button>`}</div>
-      <div class="check-detail">${done[s.key] ? '已完成' : s.hint}</div>
+  // the data check's rows (check-item): what's done folded into one ✓ line (the card stays short on a phone), then each numbered step left
+  const finished = GS_STEPS.filter(s => done[s.key]);
+  document.getElementById('gs-steps').innerHTML = (finished.length ? `<li class="check-item check-ok">
+      <div class="check-title"><span class="check-icon">✓</span><span>已完成：${finished.map(s => s.text).join('、')}</span></div>
+    </li>` : '') + GS_STEPS.map((s, i) => done[s.key] ? '' : `<li class="check-item">
+      <div class="check-title"><span class="check-icon">${i + 1}.</span><span>${s.text}</span>
+        <button type="button" class="btn btn-primary btn-sm" data-action="gs-step" data-step="${i}">${s.label}</button></div>
+      <div class="check-detail">${s.hint}</div>
     </li>`).join('');
   document.getElementById('gs-storage').innerHTML = auth.getEmail() ? '紀錄會同步到你 Google 雲端硬碟裡的試算表。'
     : '紀錄先存在這台裝置；想換裝置也看得到，到 <a href="#settings" data-action="go-tab" data-go="settings">設定 › 帳號與同步</a> 用 Google 登入。';

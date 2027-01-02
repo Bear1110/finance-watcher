@@ -98,7 +98,7 @@ export function refreshQuotes(btn, reload) {
 /** A trade's 買／賣 tag; 配股 and 匯入持倉 (js/server/stocks.js txnJSON flags) are named as such. */
 export function txTagHTML(t) {
   const label = t.transfer ? '匯入持倉' : t.bonus ? '配股' : t.action === 'BUY' ? '買' : '賣';
-  return `<span class="${t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${label}</span>`;
+  return `<span class="${t.transfer ? 'tag-neutral' : t.action === 'BUY' ? 'tag-buy' : 'tag-sell'}">${label}</span>`;
 }
 
 /** A trade's cells in a .tx-table (交易, 總覽's 近期交易): stock and 買／賣, shares @ price, money moved, P&L of a sell. */

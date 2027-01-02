@@ -36,7 +36,7 @@ test('文字顏色在頁面、卡片、輸入框三層底色上都過 4.5:1', ()
 
 test('實心按鈕上的字過 4.5:1', () => {
   const pairs = [['on-accent-fill', 'accent-fill'], ['on-accent-fill', 'accent-fill-hover'], ['accent-on-tint', 'accent-tint'], ['accent-on-tint', 'accent-tint-hover'],
-    ['on-status-fill', 'green'], ['on-status-fill', 'red']];
+    ['on-status-fill', 'green'], ['on-status-fill', 'red'], ['on-status-fill', 'series-expense']]; // 記帳視窗選到「支出」是橘底
   for (const [fg, bg] of pairs) {
     const r = ratio(token(fg), token(bg));
     assert.ok(r >= 4.5, `--${fg} 在 --${bg} 上只有 ${r.toFixed(2)}:1`);

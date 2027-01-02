@@ -86,16 +86,6 @@
       <!-- A failed load is the one data-status line worth the top of the page (renderDataStatus); freshness sits in the hero -->
       <div class="data-status" id="data-status" role="alert" hidden></div>
 
-      <!-- 開始使用: three first steps for a new user (renderGettingStarted); hidden once done or dismissed -->
-      <div class="card" id="getting-started" hidden>
-        <div class="card-header">
-          <h3>開始使用 <small class="card-meta" id="gs-progress"></small></h3>
-          <button type="button" class="btn btn-outline btn-sm" data-action="hide-getting-started">不用了</button>
-        </div>
-        <ol class="gs-steps" id="gs-steps"></ol>
-        <p class="form-hint card-hint" id="gs-storage"></p>
-      </div>
-
       <!-- Net worth hero: how much, how this year went, what it is made of -->
       <div class="hero-card" data-tour="net-worth">
         <div class="hero-label">淨資產</div>
@@ -110,6 +100,16 @@
           <span class="ds-items" id="data-status-items"></span>
           <button type="button" class="ds-action" id="ds-refresh" data-action="refresh-dashboard-quotes" hidden><span class="i" data-icon="refresh"></span>更新</button>
         </div>
+      </div>
+
+      <!-- 開始使用: three first steps for a new user (renderGettingStarted), under the net worth so that stays on top; hidden once done or dismissed -->
+      <div class="card" id="getting-started" hidden>
+        <div class="card-header">
+          <h3>開始使用 <small class="card-meta" id="gs-progress"></small></h3>
+          <button type="button" class="btn btn-outline btn-sm" data-action="hide-getting-started">不用了</button>
+        </div>
+        <ol class="gs-steps" id="gs-steps"></ol>
+        <p class="form-hint card-hint" id="gs-storage"></p>
       </div>
 
       <!-- Things worth acting on (only when there are any) -->
@@ -1258,8 +1258,8 @@
         <div class="settings-row">
           <div><strong>漲跌顏色</strong><p class="form-hint">台股習慣紅漲綠跌，美股習慣綠漲紅跌。現在是 <span class="positive">▲ 漲</span> <span class="negative">▼ 跌</span></p></div>
           <select id="updown" data-segmented aria-label="漲跌顏色" data-change="set-up-down">
-            <option value="green-up">綠漲紅跌</option>
             <option value="red-up">紅漲綠跌</option>
+            <option value="green-up">綠漲紅跌</option>
           </select>
         </div>
       </div>
