@@ -177,6 +177,7 @@
               <h3 title="時間加權報酬（TWR）：衡量投資的選擇好不好，買賣的時點與金額不影響報酬率；只算股票部位，以台幣計。賺賠是實際的錢。">投資績效 ⓘ</h3>
               <button type="button" class="btn btn-outline btn-sm" data-action="go-tab" data-go="stocks" data-sub="performance">看走勢</button>
             </div>
+            <p class="form-hint card-hint" id="perf-dash-note" hidden>匯入持倉的股票從匯入那天的市價算起，持倉頁的損益則是跟你填的均價比，所以兩邊可能不一樣，甚至一正一負。</p>
             <div id="perf-dash-body"><div class="empty-state">載入中…</div></div>
           </div>
 
@@ -1410,6 +1411,7 @@
         <div class="form-actions">
           <button type="button" class="btn btn-outline" data-action="close-modal">取消</button>
           <button type="submit" class="btn btn-primary">儲存</button>
+          <button type="submit" class="btn btn-outline" data-continue="1" title="儲存後保留市場和買入日期，繼續記下一檔">儲存並再記一檔</button>
         </div>
       </form>
     </div>

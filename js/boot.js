@@ -41,7 +41,6 @@
   }
 
   function showLoadFailure() {
-    document.body.dataset.loadFailed = ''; // tour.js doesn't start over it
     const box = document.createElement('div');
     box.className = 'load-failure';
     box.setAttribute('role', 'alert');

@@ -13,7 +13,7 @@
 | 檔案 | 負責 |
 | --- | --- |
 | `js/ui.js`、`js/db.js`、`js/cloud/*`、`js/update.js`、`js/fontsize.js`、`css/style.css` 等 | reze-helper 範本的共用檔（`reze.lock.json` 列的那些）：不在這裡改，改 reze-helper 再用它的 `tools/sync.mjs` 帶過來。訊息 `toast`、圖示、按鈕式選單（`data-segmented`）、手機清單（`initListTables`）、進行中的按鈕（`withBusy`）、字體大小（三段，`finance-watcher.fontSize`）都在這裡 |
-| `js/ui/*.js` | 兩頁以上會用的東西：`nav.js`（網址、換頁、重畫眼前這頁）、`core.js`（格式、跳脫、`api()`；範本的 `toast`、圖示等也從這裡轉出去）、`controls.js`（年份按鈕、ⓘ 說明、各自的視窗、打字確認）、`forms.js`（金額算式、防連按）、`lists.js`（手機清單、選取刪除、復原）、`stocks.js`（股票名稱、持股和交易的一列）、`trade-form.js`（記交易的視窗）、`charts.js`、`datacheck.js`（資料檢查） |
+| `js/ui/*.js` | 兩頁以上會用的東西：`nav.js`（網址、換頁、重畫眼前這頁）、`core.js`（格式、跳脫、`api()`；範本的 `toast`、圖示等也從這裡轉出去）、`controls.js`（年份按鈕、ⓘ 說明、各自的視窗、打字確認）、`forms.js`（金額算式、防連按）、`lists.js`（手機清單、選取刪除、復原）、`stocks.js`（股票名稱、持股和交易的一列）、`trade-form.js`（記交易的視窗）、`charts.js`、`datacheck.js`（資料檢查）、`getting-started.js`（「開始使用」三步的字和順序，總覽的清單和導覽共用） |
 | `js/pages/*.js` | 一頁一個檔（`holdings.js` 持倉、`expenses.js` 收支…，檔頭寫負責什麼）。只有這一頁用的放這裡，第二頁也要用時移到 `js/ui/` |
 | `js/app.js` | 每一頁怎麼載入、啟動（DOMContentLoaded） |
 | `js/main.js` | 入口：載入本機資料、登記 `/api`、開始同步，import 畫面程式；`window.fw` 只給 `tools/` 的瀏覽器檢查用 |
@@ -53,6 +53,7 @@ CSS 寫進 `css/site.css`，不要再開小檔（打開速度見 reze-helper 的
 
 - `js/config.js` 的 `TABLES` 定義每張表的欄位型別與 sheetId；有 sheetId 的表同步到試算表，`price_history*`、`stock_names` 只是本機快取。資料層（`js/db.js`、`js/cloud/*`）是範本的，舊版的 `fw.db.v1`／`fw.cache.v1` 第一次打開時搬成每表一個鍵（`fw.t.<表>.v1`），待同步的修改一起搬（`test/site-compat.test.mjs`）
 - 每次寫入先存 localStorage 並記為待同步（`pending`），之後：讀整份試算表 → 以列為單位套上本機的修改（最後寫入者勝）→ 寫回有變動的分頁
+- 程式自己存的設定（自動抓的匯率）列在 `js/config.js` 的 `AUTO_SETTINGS`：照常同步，但不算進右上角的待同步筆數（不然什麼都沒記就顯示「未登入 · 2」）
 - 新增列的 id 以時間產生（範本 `db.js` 的 `nextId`：`Date.now()*100+亂數`，一定比表裡現有的大），兩台裝置離線新增不會撞號；匯入的舊 id 保留，外鍵（`account_id`）不用轉換
 - 列的身分：多數表用 `id`，`stock_holdings` 用 `symbol`，`settings` 用 `key`
 - 分頁用固定 sheetId 辨識，使用者改分頁名稱不會壞；欄位依標題名稱對應

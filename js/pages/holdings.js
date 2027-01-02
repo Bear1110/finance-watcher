@@ -5,6 +5,7 @@ import { onAction } from '../ui/actions.js';
 import { THEME, chartLine, cssVar, drawLines } from '../ui/charts.js';
 import { openForm, rememberSelect, searchWords } from '../ui/controls.js';
 import { agoText, api, debounce, esc, fact, fmt, fmtCur, fmtNum, fmtPLCur, fmtPct, fmtPrice, plClass, plSpan, recentDate, setStat, toast, todayStr } from '../ui/core.js';
+import { fillForm } from '../ui/forms.js';
 import { goToTab, reloadPage } from '../ui/nav.js';
 
 import { MARKET_LABEL, cellSub, dayChangeHTML, fmtYield, holdingCells, refreshQuotes, stockHTML, stockName, stockText, symCode, symLinkHTML, txTagHTML } from '../ui/stocks.js';
@@ -293,10 +294,17 @@ async function submitHolding(e) {
   };
 
   try {
-    await api('/api/stocks', { method: 'POST', body: JSON.stringify(data) });
-    toast('持倉已匯入（含買入交易紀錄）', 'success');
-    closeDialog('modal-holding');
-    reloadPage();
+    const saved = await api('/api/stocks', { method: 'POST', body: JSON.stringify(data) });
+    if (e.submitter?.dataset.continue) {
+      // Keep the market and date; clear the stock for the next one
+      toast(`${stockText(saved.symbol)} 已匯入，繼續記下一檔`, 'success');
+      fillForm(form, { symbol: '', shares: '', avg_cost: '', note: '' });
+      form.querySelector('[name="symbol"]').focus();
+    } else {
+      toast('持倉已匯入（含買入交易紀錄）', 'success');
+      closeDialog('modal-holding');
+    }
+    reloadPage(); // also opened from 總覽's 開始使用
   } catch (err) {
     toast('新增失敗: ' + err.message, 'error');
   }

@@ -9,6 +9,7 @@ import { monthBack } from '../server/dates.js';
 import { onAction } from '../ui/actions.js';
 import { GROWTH_PARTS, THEME, chartLine, drawLines, wanTick, weekdayIndexes } from '../ui/charts.js';
 import { api, changeHtml, changePlainText, changePct, esc, fmtNum, fmtPL, fmtPLCur, fmtPct, fmtTWD, fold, fullDate, localDateStr, painted, plClass, plSpan, rateText, recentDate, sharePct, shortDate, toast, todayStr } from '../ui/core.js';
+import { GETTING_STARTED } from '../ui/getting-started.js';
 import { CHECK_ICONS, _dashChecks, checkActionBtn, setDashChecks, checkItemsHtml, dataCheckWarnings, getDataCheck } from '../ui/datacheck.js';
 import { saveSetting } from '../ui/forms.js';
 import { goToTab, reloadPage } from '../ui/nav.js';
@@ -159,11 +160,12 @@ function renderAlerts(alerts) {
 
 // ---- 開始使用 (總覽): the first three things to record, each one tap away ----
 const GS_HIDDEN_KEY = 'fw.gettingStartedHidden';
-const GS_STEPS = [
-  { key: 'expense', text: '記第一筆收支', hint: '吃飯、交通、薪水都可以，之後每天記一下', label: '記一筆', run: () => { goToTab('expenses'); openExpenseModal(); } },
-  { key: 'stock', text: '記你的持股', hint: '輸入目前的股數和均價就好，不用補過去每筆交易', label: '匯入持倉', run: () => { goToTab('stocks', 'holdings'); openHoldingModal(); } },
-  { key: 'snapshot', text: '記這個月的資產快照', hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: () => openSnapshotModal() },
-];
+const GS_ACTIONS = {
+  expense: { hint: '吃飯、交通、薪水都可以，之後每天記一下', label: '記一筆', run: () => { goToTab('expenses'); openExpenseModal(); } },
+  stock: { hint: '輸入目前的股數和均價就好，不用補過去每筆交易', label: '匯入持倉', run: () => { goToTab('stocks', 'holdings'); openHoldingModal(); } },
+  snapshot: { hint: '填銀行和券商的現金，股票市值會自己算，之後每月記一次看淨資產走勢', label: '記快照', run: () => openSnapshotModal() },
+};
+const GS_STEPS = GETTING_STARTED.map(s => ({ ...s, ...GS_ACTIONS[s.key] }));
 const gsHidden = () => { try { return localStorage.getItem(GS_HIDDEN_KEY) === '1'; } catch { return false; } };
 
 /** done: overview.getting_started ({ expense, stock, snapshot } booleans, worked out on the server). */
@@ -203,19 +205,28 @@ function renderHero(ov) {
   const $ = id => document.getElementById(id);
   const year = ov.years.find(y => y.current);
   $('dash-trend').hidden = $('dash-comp-bar').hidden = ov.net_worth == null; // nothing to draw before the first snapshot
-  if (ov.net_worth == null) {
-    $('dash-net-worth').textContent = '--';
-    ['dash-moves', 'dash-year-parts', 'dash-comp-bar', 'dash-comp-legend'].forEach(id => { $(id).innerHTML = ''; });
-    $('dash-net-date').textContent = '尚無快照，請新增';
-    return;
-  }
-  $('dash-net-worth').textContent = fmtTWD(ov.net_worth);
   const d = ov.day;
   const markets = d ? [ov.parts.tw > 0 && `台股 ${fmtPL(d.tw)}`, ov.parts.us > 0 && `美股 ${fmtPL(d.us)}`].filter(Boolean) : [];
   const move = (label, value, tip) => `<div title="${esc(tip)}"><span>${label}</span><strong>${value}</strong></div>`;
+  const dayMove = d && move('今日', changeHtml(d.prev_value + d.pl, d.prev_value) || plSpan(d.pl, fmtPL),
+    `股票最近一個交易日的漲跌，不含匯率${markets.length > 1 ? `：${markets.join('、')}` : ''}`);
+  if (ov.net_worth == null) {
+    ['dash-moves', 'dash-year-parts', 'dash-comp-bar', 'dash-comp-legend'].forEach(id => { $(id).innerHTML = ''; });
+    $('dash-net-date').title = '';
+    if (ov.stocks_only == null) {
+      $('dash-net-worth').textContent = '--';
+      $('dash-net-date').textContent = '尚無快照，請新增';
+      return;
+    }
+    // Stocks but no snapshot yet: their value, said to be without cash
+    $('dash-net-worth').textContent = fmtTWD(ov.stocks_only);
+    $('dash-moves').innerHTML = dayMove || '';
+    $('dash-net-date').innerHTML = '目前只有股票市值，還沒加現金 · <button type="button" class="inline-edit" data-action="new-snapshot">記快照加上現金</button>';
+    return;
+  }
+  $('dash-net-worth').textContent = fmtTWD(ov.net_worth);
   $('dash-moves').innerHTML = [
-    d && move('今日', changeHtml(d.prev_value + d.pl, d.prev_value) || plSpan(d.pl, fmtPL),
-      `股票最近一個交易日的漲跌，不含匯率${markets.length > 1 ? `：${markets.join('、')}` : ''}`),
+    dayMove,
     year && year.start > 0 && move('今年', changeHtml(year.start + year.change, year.start),
       `今年 1/1（或之前最後一筆快照）到現在，淨資產多了多少：\n${growthLegend()}`),
   ].filter(Boolean).join('');
@@ -399,6 +410,8 @@ const growthBarHtml = (g) => `<div class="source-bar" aria-hidden="true">${segme
 /** 總覽: 今年／1 年／全部 for all markets, each against the first benchmark (0050) over the same days. */
 async function renderDashPerf() {
   const body = document.getElementById('perf-dash-body');
+  const note = document.getElementById('perf-dash-note');
+  note.hidden = true;
   let data;
   try {
     data = await getPerf();
@@ -408,6 +421,7 @@ async function renderDashPerf() {
   }
   const periods = (data.periods || []).filter(p => ['YTD', '1Y', 'ALL'].includes(p.key) && p.markets.ALL?.twr != null);
   document.getElementById('perf-dash').hidden = !periods.length; // no trades yet
+  note.hidden = !data.has_imported;
   if (!periods.length) return;
   const bench = (data.benchmarks || [])[0];
   body.innerHTML = `<div class="table-wrap"><table class="scroll-grid num-table perf-mini">

@@ -126,6 +126,8 @@ export const QUOTES_TAB = { sheetId: 99, title: 'quotes' };
 
 // 設定還沒存過時的值（db.getSetting）
 export const SETTING_DEFAULTS = { usd_twd_rate: '32.0' };
+// 程式自己存的設定（自動抓的 USD/TWD 匯率，server/util.js 的 persistRate）：照常同步，但不算進右上角的待同步筆數
+export const AUTO_SETTINGS = ['usd_twd_rate', 'usd_twd_rate_updated_at'];
 
 // 自訂清單（reze-helper 的 js/lists.js）：這個網站沒有
 export const LISTS = {};

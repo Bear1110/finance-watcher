@@ -94,3 +94,13 @@ test('pending edits of a retired table (budgets) left in localStorage are droppe
     db._reset({});
   }
 });
+
+test('the auto-fetched rate syncs but is not counted as a change (a brand-new visitor sees no "未登入 · 2")', async () => {
+  const { persistRate } = await import('../js/server/util.js');
+  db._reset({});
+  persistRate(33.1, new Date());
+  assert.ok(db.hasPending(), 'the rate still goes to the sheet');
+  assert.equal(db.pendingCount(), 0, 'every setting persistRate writes belongs in AUTO_SETTINGS (js/config.js)');
+  db.setSetting('monthly_expense', '50000'); // a setting the user saved is counted
+  assert.equal(db.pendingCount(), 1);
+});

@@ -20,7 +20,7 @@
 //   blankUsesDefault（文字欄位空白也套預設，finance-watcher 的舊規則）、normalize(row)（轉完型別後再整理一次）、
 //   format: { 欄位: (值) => 試算表的格子 }（寫進試算表時怎麼寫，例如 headack 的用藥）。
 
-import { APP_ID, TABLES, LOG_TABS, SETTING_DEFAULTS, RETIRED_SHEET_IDS, STORAGE_PREFIX, LEGACY_KEYS, LEGACY_OUTBOX } from './site.js';
+import { APP_ID, TABLES, LOG_TABS, SETTING_DEFAULTS, AUTO_SETTINGS, RETIRED_SHEET_IDS, STORAGE_PREFIX, LEGACY_KEYS, LEGACY_OUTBOX } from './site.js';
 import { tr } from './strings.js';
 
 export { RETIRED_SHEET_IDS };
@@ -853,8 +853,10 @@ export function hasPending() {
   return Object.values(pending).some((v) => v.up.size || v.del.size);
 }
 
+/** 還有幾筆沒同步（給使用者看的）：程式自己存的設定（site.js 的 AUTO_SETTINGS）不算，但照常同步（hasPending 有算） */
 export function pendingCount() {
-  return Object.values(pending).reduce((n, v) => n + v.up.size + v.del.size, 0);
+  const counted = (name, keys) => (name === 'settings' ? [...keys].filter((k) => !AUTO_SETTINGS.includes(k)).length : keys.size);
+  return Object.entries(pending).reduce((n, [name, v]) => n + counted(name, v.up) + counted(name, v.del), 0);
 }
 
 /** Mark every synced row as changed (first push to a new sheet, after import). */

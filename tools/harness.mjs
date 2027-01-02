@@ -44,7 +44,7 @@ export async function seededContext(browser, base, { width = 390, height = 844, 
     localStorage.clear();
     if (f.db) localStorage.setItem('fw.db.v1', JSON.stringify(f.db));
     if (f.cache) localStorage.setItem('fw.cache.v1', JSON.stringify(f.cache));
-    localStorage.setItem('tourSeen', '1');
+    localStorage.setItem('tourSeen', '1'); // versions before 2027-01 opened the tour by themselves (before/after shots of an old commit)
     sessionStorage.setItem('seeded', '1');
   }, data);
   return ctx;

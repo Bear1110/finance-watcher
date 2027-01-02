@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { PAGE_SCRIPTS, STYLES } from './sources.mjs';
+import { GETTING_STARTED } from '../js/ui/getting-started.js';
 
 // This site's own UI rules, over index.html and the HTML that the page scripts build (the ones every site shares: ui.test.mjs).
 const root = new URL('../', import.meta.url);
@@ -47,6 +48,15 @@ test('every tour step points at something on the page (data-tour in index.html)'
   const targets = [...PAGE_SCRIPTS.find(([f]) => f === 'js/tour.js')[1].matchAll(/^ {4}target: '([\w-]+)'/gm)].map((m) => m[1]);
   assert.ok(targets.length);
   for (const t of targets) assert.ok(html.includes(`data-tour="${t}"`), `js/tour.js: nothing in index.html has data-tour="${t}"`);
+});
+
+test('the tour only opens from 設定 (first visit is 總覽\'s 開始使用) and suggests the same order as 開始使用', () => {
+  const tour = PAGE_SCRIPTS.find(([f]) => f === 'js/tour.js')[1];
+  assert.ok(!/DOMContentLoaded|tourSeen/.test(tour),
+    'js/tour.js: don\'t start the tour by itself; 開始使用 on 總覽 guides a first visit, the tour opens from 設定 (data-action="start-tour")');
+  const order = GETTING_STARTED.map((s) => s.key);
+  const inTour = [...tour.matchAll(/^ {4}gs: '(\w+)'/gm)].map((m) => m[1]);
+  assert.deepEqual(inTour, order, 'js/tour.js: the steps marked gs come in the order of GETTING_STARTED (js/ui/getting-started.js)');
 });
 
 test('UI: money fields take typed sums (data-calc); shares, prices, rates and % stay plain numbers', () => {

@@ -326,7 +326,10 @@ test('舊版下載的備份檔（finance-watcher-backup）：看得懂、全部�
   assert.deepEqual(groups.sort(), ['annual', 'assets', 'dividends', 'expenses', 'managed', 'other_assets', 'settings', 'stocks']);
   await handle('/api/backup/import', { method: 'POST', body: { data: file, groups } });
   for (const t of SYNCED) assert.deepEqual(byId(db.all(t)), byId(OLD[t]), t);
-  assert.equal(db.pendingCount(), SYNCED.reduce((n, t) => n + OLD[t].length, 0) + 1); // 每一列都要傳上去，原本的 99 要從試算表刪掉
+  const { AUTO_SETTINGS } = await import('../js/config.js');
+  const auto = OLD.settings.filter((r) => AUTO_SETTINGS.includes(r.key)).length; // 匯率照樣傳上去，只是不算進畫面上的筆數
+  assert.ok(auto > 0 && db.hasPending());
+  assert.equal(db.pendingCount(), SYNCED.reduce((n, t) => n + OLD[t].length, 0) + 1 - auto); // 每一列都要傳上去，原本的 99 要從試算表刪掉
   // 新版下載的備份跟舊版同一個格式
   const again = await handle('/api/backup');
   const parsed = JSON.parse(again.content);

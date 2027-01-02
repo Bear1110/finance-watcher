@@ -1,5 +1,5 @@
 {
-  "reze": "36f56b4",
+  "reze": "f801ee6",
   "local": [],
   "files": {
     "css/style.css": "b7b3b011bb1225cfd2c4e6590bdee942cbdbd3b6ef9bb1c6def6cbacb6d63465",
@@ -9,13 +9,13 @@
     "js/cloud/sheet-choice.js": "57b9aca81bd12b995d45b2c9eb0226c303f9e49587e3ca746c5a950178baa9fc",
     "js/cloud/sheets.js": "4c8de0c56f192b82aacc5af5c98660b31d0df811470cc46a1580a65c84fc2034",
     "js/cloud/sync.js": "70fdf3a42438637791dff09d09013964f4e018e23a1d49ff96e663bc5774991f",
-    "js/db.js": "cee1b9e6115380325541e786dd3cd3cbe4d8c52e7d4af24755cefc415c14226d",
+    "js/db.js": "3b3e74a527ae2e19e7c7d090d4ebee1bbe6c20d9103df4ccd72b90e7ed09f9c2",
     "js/fields.js": "a72cc4b183fb3625ff3be5a0b44601acbbf1d545f5377afb20f83b81e9e7815f",
     "js/fontsize.js": "efbe4f2d723b644359ef731d69b23fd220df44683a9b4cd45370e3bfe4b0729f",
     "js/install.js": "dcf19d3c7b8d331e4359c2c1910f057bebb92fa537ba54b9d393b9a220031546",
     "js/lists.js": "859643580e70e4ccf6b755238dd693a5bcf58df12b6a3484f0d8a183f5706356",
     "js/logs.js": "1984dd9888feb0067779982a42bf2b0400949b4cac7a0eeb89be8a02fca15c04",
-    "js/site.js": "4120272bdf093e6c96e3c8a035abd871cf18a558777d33c427b1317e7403038b",
+    "js/site.js": "5100e14fd4158acee705538670e459c83a1562de28eea55fdd18b047e8a68720",
     "js/strings.js": "50cb329f270ba55b0470d87b4d22c4c5ad115f7ee2fa33e32616ade4e342b90e",
     "js/tabbar.js": "21dee3b09a46526c4b2c91bef243186cdbcfff070184de14ce72ca5315e92981",
     "js/ui.js": "3a039be904e6c24c513f983f9049dc2b75cd9389cc2fb010b278227d0972b600",

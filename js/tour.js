@@ -1,11 +1,13 @@
 // 新手導覽：聚光燈框住畫面上的一塊，旁邊的說明卡有「上一步／下一步」。
-// 第一次開啟網站自動跑一次（localStorage 'tourSeen'），之後可從設定頁的「使用導覽」重新開始。
+// 不會自動跳出（第一次打開由總覽的「開始使用」清單帶），從設定頁的「開始導覽」打開。
+// 建議的順序跟「開始使用」一樣，字和順序都從 ui/getting-started.js 來（步驟的 gs；排列順序由 test/site-ui.test.mjs 對）。
 // 每一步可指定要切到哪個分頁（tab / subtab）與要框住的元素（target = index.html 裡的 data-tour 值）；
 // 找不到元素或元素沒顯示時，說明卡改放畫面中央。
 
 import { currentTab, goToTab } from './ui/nav.js';
 import { onAction } from './ui/actions.js';
 import { placeNear } from './ui.js';
+import { GETTING_STARTED, gsStepTitle } from './ui/getting-started.js';
 
 
 const TOUR_STEPS = [
@@ -20,15 +22,15 @@ const TOUR_STEPS = [
     body: '淨資產 = 現金（最新快照加計之後的股票買賣與股利）+ 即時股票市值（+ 其他資產，可在設定選擇是否計入）。<br>下面是今年的變化與資產組成；往下是淨資產走勢、每月快照、本月收支、投資績效。淨資產下面出現黃色提醒時，代表有事值得處理。',
   },
   {
-    tab: 'dashboard',
-    target: 'snapshots',
-    title: '資產快照（建議第一步）',
-    body: '每個月記一次快照：只要填銀行和券商裡的台幣、美金現金，股票市值會自動帶入；之後的股票買賣與股利會自動推算進現金。<br>像集點卡一樣，每個月一格：打勾的是記過了，空的點一下就能補記。',
+    tab: 'expenses',
+    target: 'add-expense',
+    gs: 'expense',
+    body: '右下角的 ＋ 記一筆收入或支出（總覽也有「記一筆」）。已經在別的 App 記帳？用「AI 匯入」把截圖或報表整理後一次匯入。',
   },
   {
     tab: 'stocks', subtab: 'holdings',
     target: 'holdings-actions',
-    title: '股票：先匯入持倉',
+    gs: 'stock',
     body: '用「匯入持倉」把現在手上的股票（代號、股數、均價）建好就能開始，不用補登過去的交易。<br>之後的買賣，點那一檔股票再按「買」或「賣」記錄。',
   },
   {
@@ -38,10 +40,10 @@ const TOUR_STEPS = [
     body: '<b>績效</b>：報酬率、市值走勢、月報酬、和大盤比較<br><b>損益</b>：賣掉的股票賺賠多少、勝率<br><b>股利</b>：自動跟 Yahoo 比對，沒記的勾一勾就好；也看得到接下來哪些股利、什麼時候入帳<br><b>分析</b>：持股權重、穿透持股、股市大跌時<br><b>交易</b>：所有買賣紀錄',
   },
   {
-    tab: 'expenses',
-    target: 'add-expense',
-    title: '收支',
-    body: '右下角的 ＋ 記一筆收入或支出（總覽也有「記一筆」）。已經在別的 App 記帳？用「AI 匯入」把截圖或報表整理後一次匯入。',
+    tab: 'dashboard',
+    target: 'snapshots',
+    gs: 'snapshot',
+    body: '每個月記一次快照：只要填銀行和券商裡的台幣、美金現金，股票市值會自動帶入；之後的股票買賣與股利會自動推算進現金。<br>像集點卡一樣，每個月一格：打勾的是記過了，空的點一下就能補記。',
   },
   {
     tab: 'settings',
@@ -52,7 +54,7 @@ const TOUR_STEPS = [
   {
     tab: 'dashboard',
     title: '開始吧',
-    body: '建議順序：<br>1. 股票 › 匯入持倉<br>2. 總覽 › 新增一筆資產快照<br>3. 登入 Google 開始同步<br><br>想再看一次，到設定頁按「使用導覽」。',
+    body: `建議照總覽「開始使用」的順序：<br>${GETTING_STARTED.map(s => gsStepTitle(s.key)).join('<br>')}<br>想換裝置也看得到，再到設定登入 Google 開始同步。<br><br>想再看一次，到設定頁按「開始導覽」。`,
   },
 ];
 
@@ -89,7 +91,6 @@ function startTour() {
   document.addEventListener('keydown', onTourKey);
   addEventListener('resize', placeTour);
   addEventListener('scroll', placeTour, { passive: true, capture: true });
-  try { localStorage.setItem('tourSeen', '1'); } catch (e) { /* ignore */ }
   showTourStep(0);
 }
 
@@ -129,7 +130,7 @@ function showTourStep(i) {
 
   const { els } = tour;
   els.step.textContent = `${i + 1} / ${TOUR_STEPS.length}`;
-  els.title.textContent = step.title;
+  els.title.textContent = step.gs ? gsStepTitle(step.gs) : step.title;
   els.body.innerHTML = step.body;
   els.prev.style.visibility = i ? '' : 'hidden';
   els.next.textContent = i === TOUR_STEPS.length - 1 ? '完成' : '下一步';
@@ -160,13 +161,6 @@ function placeTour() {
     placeNear(card, { ...hole, bottom: hole.top + hole.height }, r ? 12 : -card.offsetHeight / 2, 16);
   });
 }
-
-// First visit; registered after app.js's own DOMContentLoaded init, so the tabs are set up.
-document.addEventListener('DOMContentLoaded', () => {
-  let seen = true;
-  try { seen = localStorage.getItem('tourSeen') === '1'; } catch (e) { /* ignore */ }
-  if (!seen && !('loadFailed' in document.body.dataset)) startTour(); // not over boot.js's showLoadFailure screen
-});
 
 // 這個檔的 data-action 等（js/ui/actions.js）
 onAction({

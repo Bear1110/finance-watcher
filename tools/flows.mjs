@@ -326,6 +326,51 @@ await flow('開始使用（新使用者）', async (page) => {
   ];
 }, { data: {} });
 
+await flow('第一次打開不跳導覽', async (page) => {
+  await page.evaluate(() => localStorage.removeItem('tourSeen')); // the fixture marks it seen (for older versions)
+  await reloadApp(page);
+  const auto = await page.locator('.tour-card').count();
+  const gs = await until(page, () => !document.getElementById('getting-started').hidden);
+  await page.evaluate(() => fw.goToTab('settings'));
+  await page.locator('[data-action="start-tour"]').click();
+  const manual = await page.locator('.tour-card').isVisible();
+  return [
+    [auto === 0, '導覽沒有自己跳出來'],
+    [gs, '總覽顯示「開始使用」'],
+    [manual, '設定頁的「開始導覽」還能打開'],
+  ];
+}, { data: {} });
+
+await flow('匯入持倉：儲存並再記一檔，沒快照時先看股票市值', async (page) => {
+  await page.locator('#getting-started').getByRole('button', { name: '匯入持倉' }).click();
+  const form = page.locator('#holding-form');
+  const fill = async (symbol, shares, cost) => {
+    await form.locator('[name="symbol"]').fill(symbol);
+    await form.locator('[name="shares"]').fill(shares);
+    await form.locator('[name="avg_cost"]').fill(cost);
+  };
+  await form.locator('[name="date"]').fill('2026-06-01');
+  await fill('2330', '100', '1000');
+  await form.getByRole('button', { name: '儲存並再記一檔' }).click();
+  await until(page, () => document.querySelector('#holding-form [name="symbol"]').value === '');
+  const kept = await page.locator('#modal-holding[open]').count() === 1 && await form.locator('[name="date"]').inputValue() === '2026-06-01'
+    && await form.locator('[name="shares"]').inputValue() === '';
+  const focused = await page.evaluate(() => document.activeElement?.name);
+  await fill('0050', '10', '150');
+  await form.locator('[name="avg_cost"]').press('Enter'); // Enter is the plain 儲存
+  await until(page, () => !document.querySelector('#modal-holding[open]'));
+  const held = (await page.evaluate(async () => (await fw.handle('/api/stocks', { method: 'GET' })).holdings.map((h) => h.symbol))).sort();
+  await page.evaluate(() => fw.goToTab('dashboard'));
+  await until(page, () => /NT\$/.test(document.getElementById('dash-net-worth').textContent));
+  return [
+    [kept, '存好後視窗還開著，日期留著、股數清空'],
+    [focused === 'symbol', `游標回到股票代號（${focused}）`],
+    [held.join() === '0050.TW,2330.TW', `兩檔都匯入（${held.join('、')}）`],
+    [/NT\$/.test(await page.locator('#dash-net-worth').innerText()) && (await page.locator('#dash-net-date').innerText()).includes('還沒加現金'),
+      `淨資產先顯示股票市值並註明還沒加現金（${await page.locator('#dash-net-worth').innerText()}）`],
+  ];
+}, { data: {} });
+
 await flow('開始使用（老使用者）', async (page) => [[!(await page.locator('#getting-started').isVisible()), '三步都做過就不出現']]);
 
 /** Taps a bottom-nav tab like a person: scrolled down, the bar is a dot that first opens on a tap. */

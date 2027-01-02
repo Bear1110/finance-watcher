@@ -224,6 +224,8 @@ export async function buildOverview(opts) {
   const overview = {
     today,
     net_worth: netWorth,
+    // Before the first snapshot there is no cash to add: 總覽 shows the stocks alone, said so
+    stocks_only: netWorth == null && stocks.holdings.length ? stocks.total_value_twd : null,
     missing_quotes: stocks.missing_quotes,
     quote_status: stocks.quote_status,
     quotes_saved: stocks.quotes_saved,

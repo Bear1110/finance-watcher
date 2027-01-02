@@ -345,6 +345,8 @@ export async function performance() {
     rolling,
     benchmarks: perfBenchmarks.map(({ symbol, label }) => ({ symbol, label })),
     missing: res.missing,
+    // 匯入持倉 start at that day's market price, not the average cost 持倉 compares with: 總覽 says so
+    has_imported: txns.some((t) => t.transfer),
     costs: yearlyCosts(txns, series.dates, series.value.ALL, series.fx),
     series,
   };

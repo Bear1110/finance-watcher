@@ -21,6 +21,8 @@ export const TABLES = config.TABLES ?? {};
 export const RETIRED_SHEET_IDS = config.RETIRED_SHEET_IDS ?? [];
 /** 設定還沒存過時的值（db.getSetting） */
 export const SETTING_DEFAULTS = config.SETTING_DEFAULTS ?? {};
+/** 程式自己存的設定（例如自動抓的匯率）：照常同步，但不算進畫面上「還有幾筆沒同步」（db.pendingCount） */
+export const AUTO_SETTINGS = config.AUTO_SETTINGS ?? [];
 /** 自訂清單（js/lists.js） */
 export const LISTS = config.LISTS ?? {};
 /** 網站自己的圖示（js/ui.js 跟共用圖示合併） */
